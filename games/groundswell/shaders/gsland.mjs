@@ -26,10 +26,10 @@ export function surface({ TSL, p, base, caster }) {
   const L = P.y.div(p.unit.x).toVar(); // the height in levels
   const lv = L.add(0.35).toVar();
   // a terrace's turf: greener low, golden, then russet and bare as it climbs; neighbours differ a little more, odd from even
-  let grass = mix(vec3(0.155, 0.275, 0.060), vec3(0.205, 0.320, 0.066), smoothstep(1.6, 2.4, lv));
-  grass = mix(grass, vec3(0.280, 0.350, 0.080), smoothstep(2.6, 3.4, lv));
-  grass = mix(grass, vec3(0.400, 0.410, 0.085), smoothstep(3.6, 4.4, lv));
-  grass = mix(grass, vec3(0.450, 0.350, 0.110), smoothstep(4.6, 5.4, lv));
+  let grass = mix(vec3(0.150, 0.270, 0.060), vec3(0.175, 0.300, 0.062), smoothstep(1.6, 2.4, lv));
+  grass = mix(grass, vec3(0.215, 0.315, 0.070), smoothstep(2.6, 3.4, lv));
+  grass = mix(grass, vec3(0.280, 0.320, 0.085), smoothstep(3.6, 4.4, lv));
+  grass = mix(grass, vec3(0.350, 0.300, 0.110), smoothstep(4.6, 5.4, lv));
   grass = mix(grass, vec3(0.420, 0.280, 0.140), smoothstep(5.6, 6.4, lv));
   grass = mix(grass, vec3(0.360, 0.310, 0.250), smoothstep(6.6, 7.4, lv));
   const odd = abs(fract(L.mul(0.5)).sub(0.5)).mul(2.0);
@@ -85,11 +85,11 @@ export function surface({ TSL, p, base, caster }) {
   col = col.mul(mix(float(1.0), float(0.74), smoothstep(0.50, 0.70, cloud)));
   // the reach
   const rt = texture(p.reach, P.xz.mul(0.0078125).add(0.5)).toVar();
-  const far = smoothstep(0.52, 0.44, rt.x).mul(p.unit.z);
+  const far = smoothstep(0.52, 0.44, rt.x).mul(p.unit.z).mul(p.unit.y);
   const grey = col.x.mul(0.3).add(col.y.mul(0.55)).add(col.z.mul(0.15));
-  col = mix(col, vec3(grey.mul(0.52), grey.mul(0.60), grey.mul(0.74)), far.mul(0.5));
-  const ashore = smoothstep(0.45, 0.65, L);
-  const line = float(1).sub(smoothstep(0.0, 0.011, abs(rt.x.sub(0.502)))).mul(p.unit.y);
+  col = mix(col, vec3(grey.mul(0.52), grey.mul(0.60), grey.mul(0.74)), far.mul(0.30));
+  const ashore = smoothstep(0.45, 0.65, L).mul(smoothstep(-0.10, 0.10, sin(P.x.mul(3.3)).mul(sin(P.z.mul(3.3)))));
+  const line = float(1).sub(smoothstep(0.0, 0.011, abs(rt.x.sub(0.502)))).mul(p.unit.y).mul(0.8);
   const line2 = float(1).sub(smoothstep(0.0, 0.010, abs(rt.y.sub(0.502)))).mul(p.unit.y);
   return {
     color: vec4(col.mul(base.color.rgb), 1),

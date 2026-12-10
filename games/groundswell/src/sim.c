@@ -129,8 +129,11 @@ bool gs_reach(const gs_world *g, int faction, int px, int pz) {
 }
 
 /* what shaping a point answers (its cascade left in TMP) */
+static int FALLS; /* the home of its own that the last shape tried would pull down (index), or -1 */
+int gs_shape_falls(void) { return FALLS; }
 static int shape_try(const gs_world *g, int faction, int px, int pz, int dir, bool force, float *cost) {
   *cost = 0;
+  FALLS = -1;
   if (px < 0 || pz < 0 || px >= GS_P || pz >= GS_P) return GS_NO_MOVE;
   if (!gs_reach(g, faction, px, pz)) return GS_NO_REACH;
   int moved = cascade(g, px, pz, dir);
@@ -148,7 +151,7 @@ static int shape_try(const gs_world *g, int faction, int px, int pz, int dir, bo
           int o = g->occ[tz][tx], c = g->claim[tz][tx];
           if (o && g->st[o - 1].alive) {
             if (g->st[o - 1].faction != faction) return GS_NO_THEIRS;
-            own = true;
+            own = true, FALLS = o - 1;
           }
           if (c && g->st[c - 1].alive && g->st[c - 1].faction != faction) return GS_NO_THEIRS;
         }
@@ -177,6 +180,9 @@ int gs_shape(gs_world *g, int faction, int px, int pz, int dir, bool force) {
       if (TMPH(x, z) != g->h[z][x]) {
         g->h[z][x] = TMPH(x, z);
         mark_land(g, x, z);
+        for (int dz = -1; dz <= 0; dz++)
+          for (int dx = -1; dx <= 0; dx++)
+            if (x + dx >= 0 && z + dz >= 0 && x + dx < GS_W && z + dz < GS_W) g->bare[z + dz][x + dx] = 1;
       }
   g->shaped_points += moved;
   g->shaped_by[faction] += moved;

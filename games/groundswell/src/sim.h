@@ -132,6 +132,7 @@ typedef struct gs_world {
   int16_t occ[GS_W][GS_W];      /* settlement index + 1 standing on the tile */
   int16_t claim[GS_W][GS_W];    /* settlement index + 1 whose field the tile is */
   uint8_t wet_was[GS_W][GS_W];
+  uint8_t bare[GS_W][GS_W];     /* ground a god has shaped: no trees on it */
   gs_walker wk[GS_MAX_WALKERS];
   gs_settle st[GS_MAX_SETTLE];
   int nwk, nst;                 /* high-water marks of the arrays */
@@ -174,6 +175,8 @@ void gs_tick(gs_world *g); /* (its events, and those of the shaping since the la
  * round it included), or why it cannot (GS_NO_...: at the top, the bottom or the rim; no mana; no people of its own
  * near; the rival's fields; a home of its own that would fall, unless force) */
 int gs_shape(gs_world *g, int faction, int px, int pz, int dir, bool force);
+/* the home of the faction's own that the last gs_shape, refused with GS_NO_OWN, would have pulled down (index) */
+int gs_shape_falls(void);
 /* the same, touching nothing: what it would answer, and its price */
 int gs_shape_test(const gs_world *g, int faction, int px, int pz, int dir, float *cost);
 /* the next point to shape so the square of tiles round (tx, tz), r tiles each way, comes to height h: the nearest to

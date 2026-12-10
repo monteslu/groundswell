@@ -156,6 +156,13 @@ t3_geometry *gm_tunic(void) {
   for (int i = -1; i <= 1; i += 2) ball((float)i * 0.185f, 0.595f, 0, 0.072f, 0.070f, 0.075f, 7, 0, 0, 0, dim(w, 0.8f), dim(w, 1.1f)); /* the sleeves' caps */
   return done();
 }
+t3_geometry *gm_sash(void) { /* a broad belt with its end hanging, and a kerchief over the shoulders */
+  col w = rgb(1, 1, 1);
+  round_(0, 0.385f, 0, 0.152f, 0.140f, 0.085f, 10, 0, dim(w, 0.75f), w);
+  box(0.10f, 0.22f, 0.135f, 0.07f, 0.18f, 0.025f, 0, w);
+  ball(0, 0.605f, 0, 0.212f, 0.095f, 0.145f, 10, 0, 0, 0.60f, dim(w, 0.85f), dim(w, 1.1f));
+  return done();
+}
 t3_geometry *gm_head(void) {
   col s = rgb(1, 1, 1), hair = rgb(0.16f, 0.10f, 0.07f);
   round_(0, 0.64f, 0, 0.055f, 0.050f, 0.08f, 7, 0, dim(s, 0.7f), dim(s, 0.8f));

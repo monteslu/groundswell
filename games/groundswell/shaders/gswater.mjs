@@ -66,9 +66,9 @@ export function surface({ TSL, p, base, caster }) {
   const glitter = smoothstep(1.27, 1.40, spark.add(heave.mul(0.05))).mul(smoothstep(0.15, 0.8, depth));
   let col = mix(tint.add(sky.mul(fres)), vec3(0.88, 0.94, 0.97), foam);
   const rt = texture(p.reach, xz.mul(0.0078125).add(0.5)).toVar();
-  const far = smoothstep(0.52, 0.44, rt.x).mul(p.unit.z);
+  const far = smoothstep(0.52, 0.44, rt.x).mul(p.unit.z).mul(p.unit.y);
   col = mix(col, col.mul(0.75).add(vec3(0.012, 0.016, 0.026)), far.mul(0.5));
-  const line = float(1).sub(smoothstep(0.0, 0.011, abs(rt.x.sub(0.502)))).mul(p.unit.y);
+  const line = float(1).sub(smoothstep(0.0, 0.011, abs(rt.x.sub(0.502)))).mul(p.unit.y).mul(smoothstep(-0.10, 0.10, sin(xz.x.mul(3.3)).mul(sin(xz.y.mul(3.3))))).mul(0.8);
   const line2 = float(1).sub(smoothstep(0.0, 0.010, abs(rt.y.sub(0.502)))).mul(p.unit.y);
   const alpha = clamp(mix(smoothstep(0.0, 0.9, depth).mul(0.40).add(0.28), float(0.94), k).add(foam.mul(0.4)).add(line), 0, 0.97).mul(smoothstep(0.0, 0.02, depth));
   return {

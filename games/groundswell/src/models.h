@@ -6,6 +6,7 @@
 
 /* a person, a metre tall, looking along +z. The tunic takes the people's colour, the head and the bare arms the skin's */
 t3_geometry *gm_tunic(void);
+t3_geometry *gm_sash(void); /* over a tunic of plain cloth: the people's colour */
 t3_geometry *gm_head(void);
 t3_geometry *gm_hair(int kind); /* 0 short, 1 long, 2 a bun: an instance's colour; 3 a straw hat */
 t3_geometry *gm_arm(void); /* hangs from the shoulder, at the origin */

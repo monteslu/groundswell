@@ -179,14 +179,14 @@ static void counts(const hud_state *h) {
   text(h->sans, "YOUR PEOPLE", 46, 36, 24, TEAM[0], CW_ALIGN_LEFT);
   snprintf(b, sizeof b, "%d", g->pop[0]);
   text(h->serif, b, 46, 60, 60, INK, CW_ALIGN_LEFT);
-  snprintf(b, sizeof b, "%d homes", g->settles[0]);
+  snprintf(b, sizeof b, g->settles[0] == 1 ? "%d home" : "%d homes", g->settles[0]);
   text(h->sans, b, 216, 70, 24, QUIET, CW_ALIGN_LEFT);
   snprintf(b, sizeof b, "%d walking", g->walkers[0]);
   text(h->sans, b, 216, 100, 24, QUIET, CW_ALIGN_LEFT);
   cw_r2d_rect(cw_rect_make(46, 142, 348, 1.5f), rgba(1, 1, 1, 0.14f));
   snprintf(b, sizeof b, "RIVAL  %d", g->pop[1]);
   text(h->sans, b, 46, 152, 24, TEAM[1], CW_ALIGN_LEFT);
-  snprintf(b, sizeof b, "%d homes", g->settles[1]);
+  snprintf(b, sizeof b, g->settles[1] == 1 ? "%d home" : "%d homes", g->settles[1]);
   text(h->sans, b, 216, 152, 24, QUIET, CW_ALIGN_LEFT);
   if (h->rival) {
     pic_hand(cw_v2(60, 202), 26, TEAM[1]);
@@ -417,9 +417,9 @@ static void marks(const hud_state *h) {
       }
     }
   }
-  if (h->guard > 0.01f && gv_project(h->ui->cur_x, gv_ground(h->ui->cur_x, h->ui->cur_z), h->ui->cur_z, &sx, &sy)) {
-    cw_r2d_circle(cw_v2(sx, sy), 64, 0, rgba(0.25f, 0.02f, 0.02f, 0.45f));
-    cw_r2d_arc(cw_v2(sx, sy), 50, 64, -1.5708f, -1.5708f + 6.2831853f * h->guard, 48, rgba(1.0f, 0.25f, 0.15f, 1));
+  const gs_settle *doom = h->guard > 0.01f && h->ui->doomed >= 0 && h->ui->doomed < g->nst ? &g->st[h->ui->doomed] : NULL;
+  if (doom && gv_project((float)doom->tx + 0.5f, gv_ground((float)doom->tx + 0.5f, (float)doom->tz + 0.5f) + 0.5f, (float)doom->tz + 0.5f, &sx, &sy)) {
+    cw_r2d_arc(cw_v2(sx, sy), 62, 76, -1.5708f, -1.5708f + 6.2831853f * h->guard, 48, rgba(1.0f, 0.25f, 0.15f, 1));
   }
 }
 static void banner(const hud_state *h) {

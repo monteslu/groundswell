@@ -19,6 +19,8 @@ typedef struct gv_ui {
   int shaping;           /* +1 raising, -1 lowering, 0 neither: the cursor's ring pulses */
   bool barred;           /* nothing may be shaped here */
   float guard;           /* 0..1: a home of the player's own would fall, and how long the button has been held on it */
+  int doomed;            /* that home (index), or -1: it shows red */
+  bool edge;             /* show the reach's edge though the cursor is not by it (a press was refused) */
   bool reach;            /* show how far the god reaches */
   bool zone, zone_tool;  /* a square of tiles shows round (zone_x, zone_z): a home's there, or the level tool's */
   int zone_x, zone_z, zone_h;

@@ -29,15 +29,15 @@ void gm_miniature(bool on, float focus, float dt) {
     float ndc = d * 2.0 - 1.0; \
     float z = -(u_pz.y - ndc * u_pz.w) / (ndc * u_pz.z - u_pz.x); \
     float k = smoothstep(0.0, 1.0, clamp((abs(z - u_lens.x) - u_lens.y) / u_lens.z, 0.0, 1.0)); \
-    float edge = max(smoothstep(0.80, 1.0, uv.y) * 0.8, (1.0 - smoothstep(0.0, 0.16, uv.y)) * 0.35); \
-    return d >= 1.0 ? 1.0 : max(edge, z < u_lens.x ? k * u_lens.w : k); \
+    float top = smoothstep(0.78, 0.98, uv.y); float low = 1.0 - smoothstep(0.04, 0.20, uv.y); \
+    return d >= 1.0 ? 1.0 : max(top, low) * max(0.75, k) * (uv.y < 0.5 ? u_lens.w : 1.0); \
   })
 #define WGSL_COC S( \
   fn coc(uv: vec2f) -> f32 { \
     let z = cw_load(u_depth, uv).r; \
     let k = smoothstep(0.0, 1.0, clamp((abs(z - u.u_lens.x) - u.u_lens.y) / u.u_lens.z, 0.0, 1.0)); \
-    let edge = max(smoothstep(0.80, 1.0, uv.y) * 0.8, (1.0 - smoothstep(0.0, 0.16, uv.y)) * 0.35); \
-    return select(max(edge, select(k, k * u.u_lens.w, z < u.u_lens.x)), 1.0, z > 1e30); \
+    let top = smoothstep(0.78, 0.98, uv.y); let low = 1.0 - smoothstep(0.04, 0.20, uv.y); \
+    return select(max(top, low) * max(0.75, k) * select(1.0, u.u_lens.w, uv.y < 0.5), 1.0, z > 1e30); \
   })
 
 static const char *DOWN_FS = GLSL_COC S(

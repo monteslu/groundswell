@@ -52,8 +52,10 @@ static struct {
   bool placing, levelling;          /* the flag tool, the level tool */
   int lev_x, lev_z, lev_h;          /* the level tool's square */
   bool lev_on;                      /* its button is down */
+  int shape_px, shape_pz;           /* the point the press is on */
+  int doomed;                       /* the home that would fall (guard > 0) */
   float guard;                      /* how long the button has been held on a home of the player's own, 0..1 */
-  int barred_t;                     /* ticks since the reach was last refused */
+  int barred_t;                     /* counts down from a refusal for want of reach: the edge of it shows */
   gs_god rival;
   bool has_rival;
   int level;                        /* the rival's */
@@ -208,9 +210,10 @@ static void next_poi(void) {
 /* ── shaping ─────────────────────────────────────────────────────────── */
 static void refused(int why) {
   if (why == GS_NO_MANA) warn("Not enough mana: your people's faith fills the bar.");
-  else if (why == GS_NO_REACH) warn("None of your people are near enough: you shape the land inside the blue line.");
+  else if (why == GS_NO_REACH) G.barred_t = 100, warn("None of your people are near enough: you shape the land inside the blue edge.");
   else if (why == GS_NO_THEIRS) warn("The rival's fields will not move for you.");
 }
+#define PRESS_MOST 3 /* levels */
 #define GUARD_T 100 /* ticks of holding before a home of the player's own falls */
 static void shape_hold(void) {
   bool up = cw_action_pressed(0, G.raise), dn = cw_action_pressed(0, G.lower);
@@ -219,17 +222,23 @@ static void shape_hold(void) {
   if (!dir) { G.guard = 0; return; }
   if (G.shape_wait > 0) { G.shape_wait--; return; }
   int px = (int)lroundf(G.cur_x), pz = (int)lroundf(G.cur_z);
-  int r = gs_shape(&G.g, 0, px, pz, dir, G.guard >= 1);
+  /* a press heaves or digs so far and no further (its slopes widen with every level): the next press goes on */
+  if (G.shape_n >= PRESS_MOST && px == G.shape_px && pz == G.shape_pz) return;
+  if (px != G.shape_px || pz != G.shape_pz) G.shape_px = px, G.shape_pz = pz, G.shape_n = G.shape_n < 2 ? G.shape_n : 2;
+  bool felled = G.guard >= 1;
+  int r = gs_shape(&G.g, 0, px, pz, dir, felled);
   if (r > 0) {
     G.shape_n++;
     cw_input_rumble(0, 0.25f, 0.12f, 60);
     /* faster the longer it is held */
     G.shape_wait = G.shape_n < 2 ? 18 : G.shape_n < 4 ? 12 : G.shape_n < 8 ? 8 : 5;
-    if (G.guard >= 1) G.guard = 0, G.shape_n = 0, G.shape_wait = 40;
+    if (felled) G.shape_wait = 40;
+    G.guard = 0;
   } else if (r == GS_NO_OWN) {
     /* a home of the player's own would fall: only a long, felt press does it */
-    if (G.guard == 0) warn("That would pull down your own home. Keep holding if you mean it.");
+    G.doomed = gs_shape_falls();
     G.guard = fminf(1, G.guard + 1.0f / GUARD_T);
+    if (G.guard > 0.28f && G.guard < 0.28f + 1.5f / GUARD_T) warn("That pulls down your own home. Keep holding if you mean it.");
     if (G.ticks % 12 == 0) cw_input_rumble(0, 0.15f + 0.6f * G.guard, 0.1f, 90);
   } else {
     refused(r);
@@ -508,6 +517,8 @@ static void fill_ui(void) {
   ui->cursor = G.in_match && G.focus == F_MAP && G.g.phase != GS_OVER;
   ui->barred = !gs_reach(&G.g, 0, ui->pt_x, ui->pt_z);
   ui->guard = G.guard;
+  ui->doomed = G.guard > 0 ? G.doomed : -1;
+  ui->edge = G.barred_t > 0;
   ui->reach = G.in_match && G.g.phase < GS_CLASH;
   ui->hand = G.in_match && G.has_rival && G.g.phase < GS_CLASH && G.focus != F_ROUND && (G.rival.intent != GS_INTENT_REST || G.rival.proj);
   ui->hand_x = G.rival.x, ui->hand_z = G.rival.z, ui->hand_shaping = G.rival.shaping != 0;
@@ -579,6 +590,7 @@ static void render(void *u, double alpha) {
   float dt = last > 0 ? (float)fminf(0.1f, (float)(now - last)) : 1.0f / 60;
   last = now;
   if (G.banner_a > 0) G.banner_a -= dt;
+  if (G.barred_t > 0) G.barred_t--;
   if (G.built) {
     if (!G.in_match) {
       /* the title: a slow drift over the land */
