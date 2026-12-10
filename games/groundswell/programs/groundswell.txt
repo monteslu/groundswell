@@ -1,0 +1,3 @@
+# r187 program states Groundswell draws (tools/programs.mjs fills this list from the game's runs)
+# extend: ../shaders/gsland.mjs
+# extend: ../shaders/gswater.mjs

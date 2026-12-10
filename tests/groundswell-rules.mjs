@@ -1,0 +1,45 @@
+// Groundswell's rules with no engine and no GPU (groundswell_soak, games/groundswell/src/soak.c), on several seeds:
+//   settle   the newcomer bot levels ground round its homes: a home reaches a hall (tier 4) within three minutes.
+//            CONTROL: nobody shapes, and no home gets past a homestead (tier 3: its starting patch of flat ground).
+//   channel  a channel dug two wide and fourteen long from the shore inland: the sea runs up it, ten or more of its
+//            tiles wet within a minute. CONTROL: nobody digs, and nothing inland is wet.
+//   flag     the rally flag on the island and the mode go-to-flag: people stand at the flag and one leads within a
+//            minute and a half. CONTROL: no flag.
+//   the same world twice gives the same hash (the rules are deterministic)
+//   node tests/groundswell-rules.mjs [--soak <path>]
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const argv = process.argv.slice(2);
+const soak = argv.includes('--soak') ? resolve(argv[argv.indexOf('--soak') + 1])
+  : [join(ROOT, 'build/native/games/groundswell/groundswell_soak')].find(existsSync);
+if (!soak || !existsSync(soak)) { console.error('no groundswell_soak: build it (scripts/build.sh), or --soak <path>'); process.exit(2); }
+function run(...args) {
+  const r = spawnSync(soak, args.map(String), { encoding: 'utf8', maxBuffer: 1 << 26 });
+  if (r.status !== 0) throw new Error(`${args.join(' ')}: exit ${r.status}`);
+  return r.stdout.trim().split('\n').map((l) => JSON.parse(l));
+}
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
+
+for (const seed of [1, 2, 3, 4]) {
+  const s = run('--seed', seed, '--seconds', 180);
+  const end = s.at(-1);
+  check(end.max_tier >= 4, `seed ${seed}: the bot grew a home to tier ${end.max_tier} (a hall or better) in 3 minutes`);
+  const c = run('--seed', seed, '--seconds', 180, '--bot', 'idle').at(-1);
+  check(c.max_tier < 4, `seed ${seed}, control (nobody shapes): no home past tier ${c.max_tier}`);
+  const ch = run('--seed', seed, '--scenario', 'channel', '--seconds', 60).at(-2);
+  check(ch.channel_wet >= 10, `seed ${seed}: the sea ran up the dug channel (${ch.channel_wet} of 14 tiles wet)`);
+  const cc = run('--seed', seed, '--scenario', 'channel', '--seconds', 60, '--bot', 'idle').at(-2);
+  check(cc.channel_wet < 4, `seed ${seed}, control (no channel dug): ${cc.channel_wet} of 14 tiles wet`);
+  const fl = run('--seed', seed, '--scenario', 'flag', '--seconds', 90).at(-2);
+  check(fl.at_flag > 0 && fl.leader === 1, `seed ${seed}: people came to the rally flag (${fl.at_flag} there, a leader)`);
+  const fc = run('--seed', seed, '--seconds', 90, '--bot', 'idle').at(-2);
+  check(fc.at_flag === 0 && fc.leader === 0, `seed ${seed}, control (no flag): nobody at a flag, no leader`);
+}
+const a = run('--seed', 5, '--seconds', 60).at(-1), b = run('--seed', 5, '--seconds', 60).at(-1);
+check(a.hash === b.hash, `deterministic: seed 5 twice, hash ${a.hash} and ${b.hash}`);
+process.exit(failed ? 1 : 0);

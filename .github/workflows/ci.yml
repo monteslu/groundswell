@@ -1,0 +1,147 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  # pull requests: one run per branch, the newest wins. Pushes and tags: one group per commit, so a push to main never
+  # cancels the run a tag waits for
+  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GAMES: "groundswell"
+
+# groundswell ships as one dual GL + WebGPU cart (.wasc), built against the prebuilt cart SDK pinned in
+# scripts/deps.lock (cartwheel-engine's release asset): only the game compiles.
+jobs:
+  carts:
+    name: Cart
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the tags, for the version
+          filter: tree:0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build mesa-vulkan-drivers libvulkan1 libgles2 libegl1 libegl-mesa0 libgl1-mesa-dri
+      - name: Cache dependencies
+        uses: actions/cache@v6
+        with:
+          path: deps
+          key: deps-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/deps.lock', 'scripts/fetch-deps.sh') }}
+      - name: Fetch the SDKs
+        run: scripts/fetch-deps.sh
+      # controls are shown with the engine's button prompts (cartwheel/prompt.h), never a maker's button names
+      - name: Check prompts
+        run: node deps/cartwheel-engine/tools/check-prompts.mjs games/groundswell
+      # the game binds no keys and names none: every wasmcart host maps the keyboard to pad 0 (the control must fail)
+      - name: Keys guard
+        run: node tests/check-no-keys.mjs && node tests/check-no-keys.mjs --control
+      - name: Build the carts (the game and its self-playing groundswell_auto)
+        run: |
+          [ "${GITHUB_EVENT_NAME}" = pull_request ] || export RELEASE=1
+          TARGETS=cart-wgpu scripts/build.sh groundswell groundswell_auto
+      - name: Cart art
+        run: node tests/cart-art.mjs groundswell
+      - name: Cart version
+        run: node tests/cart-version.mjs groundswell
+      - name: Smoke test (the cart in wasmcart's Node host on lavapipe, WebGPU)
+        run: VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json node tests/cart-smoke.mjs --frames 60 groundswell
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cart-smoke
+          path: out/cart-smoke/
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: carts
+          path: build/cart-wgpu/carts/groundswell.wasc
+          retention-days: 30
+      # the release's cart (one dual GL + WebGPU cart: a host picks WebGPU where it has it and GL otherwise)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-carts
+          path: build/cart-wgpu/carts/groundswell.wasc
+          retention-days: 30
+          if-no-files-found: error
+
+  rules:
+    name: Rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # the rules with no engine and no GPU: the newcomer bot grows homes a tier, the sea runs up a dug channel and the
+      # people reach the rally flag, on several seeds; the controls (nobody shapes, no channel, no flag) must fail
+      - name: Build the soak
+        run: cc -O2 -std=c11 -Wall -o soak games/groundswell/src/soak.c games/groundswell/src/sim.c games/groundswell/src/bot.c -lm
+      - name: Rules check
+        run: node tests/groundswell-rules.mjs --soak ./soak
+
+  release:
+    name: Release
+    needs: carts
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # a v* tag publishes the cart as a GitHub release
+      actions: read # the tagged commit's run on main
+    steps:
+      - uses: actions/checkout@v7 # CHANGELOG.md: the release notes
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # tag only commits whose push to main has a green run: a tag pushed with its commit waits for that run
+      - name: The tagged commit is green on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 90); do
+            c=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push \
+              --commit "$GITHUB_SHA" --limit 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+            case "$c" in
+              "completed success") echo "main is green for $GITHUB_SHA"; exit 0 ;;
+              completed*) echo "main's run for $GITHUB_SHA ended $c: fix main, then rerun this tag's run" >&2; exit 1 ;;
+              *) echo "main's run for $GITHUB_SHA: ${c:-not started} (waited $i min)"; sleep 60 ;;
+            esac
+          done
+          echo "no green CI run on main for $GITHUB_SHA after 90 minutes" >&2; exit 1
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-carts
+          path: files
+      - name: The cart is the tag's version
+        run: node tests/cart-version.mjs --dir files
+      - name: Release (v* tags)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l files
+          for g in $GAMES; do [ -f files/$g.wasc ] || { echo "no $g.wasc" >&2; exit 1; }; done
+          # the notes are the version's CHANGELOG.md section
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '$1 == "##" { if (on) exit; on = ($2 == v) ; next } on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "CHANGELOG.md has no ## $v section" >&2; exit 1; }
+          cat notes.md
+          if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file notes.md
+          fi
+          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber files/*.wasc

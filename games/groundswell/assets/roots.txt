@@ -1,0 +1,2 @@
+scenes/main.cwscene
+fonts/Cinzel.ttf

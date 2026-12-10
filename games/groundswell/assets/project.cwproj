@@ -1,0 +1,23 @@
+; Groundswell project settings (packed into the carts: the actions and their bindings)
+name = groundswell
+app = groundswell
+main_scene = scenes/main.cwscene
+app_id = org.cartwheel.groundswell
+; the d-pad and the left stick move the cursor alike; A raises land and B lowers it while held; X goes to the bottom
+; bar and back; Y jumps to the next point of interest; the shoulders turn the view; select opens the overview map;
+; start pauses (the engine's shell). The game binds no keys: every host maps the keyboard to pad 0.
+input.move_left = pad:left, axis:lx-@0.2
+input.move_right = pad:right, axis:lx+@0.2
+input.move_up = pad:up, axis:ly-@0.2
+input.move_down = pad:down, axis:ly+@0.2
+input.raise = pad:south
+input.lower = pad:east
+input.bar = pad:west
+input.poi = pad:north
+input.view_left = pad:lshoulder
+input.view_right = pad:rshoulder
+input.map = pad:back
+render.width = 1920
+render.height = 1080
+render.msaa = 4
+render.vsync = true

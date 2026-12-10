@@ -1,0 +1,15 @@
+# Groundswell: a god game. Shape the land so your people settle, grow and spread; send them to the rally flag.
+#   groundswell        the game
+#   groundswell_auto   the newcomer bot plays it through the pad (hosts that send no input, the gates, timing)
+#   groundswell_soak   the rules and the bot with no window and no GPU (native only; tests/groundswell-rules.mjs)
+set(GS_SIM src/sim.c src/bot.c)
+set(GS_SRC src/main.c src/view.c src/hud.c ${GS_SIM})
+set(CW_PROGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/programs/groundswell.txt)
+cw_add_app(groundswell SOURCES ${GS_SRC} PACK ${CMAKE_CURRENT_SOURCE_DIR}/assets/roots.txt)
+cw_add_app(groundswell_auto SOURCES ${GS_SRC} PACK ${CMAKE_CURRENT_SOURCE_DIR}/assets/roots.txt)
+target_compile_definitions(groundswell_auto PRIVATE GROUNDSWELL_AUTOPILOT=1)
+add_dependencies(groundswell_auto_pack groundswell_pack)
+if(NOT CW_CART)
+  add_executable(groundswell_soak src/soak.c ${GS_SIM})
+  target_link_libraries(groundswell_soak PRIVATE m)
+endif()
