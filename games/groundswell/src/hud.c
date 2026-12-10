@@ -15,7 +15,7 @@ static const cw_color INK = { 0.97f, 0.95f, 0.90f, 1 }, QUIET = { 0.72f, 0.74f, 
 static const cw_color TEAM[GS_FACTIONS] = { { 0.40f, 0.65f, 1.0f, 1 }, { 1.0f, 0.42f, 0.32f, 1 } };
 
 static float text(cw_font f, const char *s, float x, float y, float size, cw_color c, cw_text_align al) {
-  cw_text_style st = { .size = size, .color = c, .shadow_color = rgba(0, 0, 0, 0.75f * c.a), .shadow_offset = cw_v2(0, size * 0.06f), .shadow_softness = size * 0.12f };
+  cw_text_style st = { .size = size, .color = c, .shadow_color = rgba(0, 0, 0, 0.75f * c.a), .shadow_offset = cw_v2(0, size * 0.04f), .shadow_softness = size * 0.06f };
   cw_text_metrics m = cw_font_measure(f, s, &st);
   if (al == CW_ALIGN_CENTER) x -= m.width * 0.5f;
   else if (al == CW_ALIGN_RIGHT) x -= m.width;

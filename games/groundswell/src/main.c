@@ -141,7 +141,7 @@ static void edge_scroll(void) {
   ground_dirs(&rx, &rz, &fx, &fz);
   float dx = G.cur_x - G.cam_x, dz = G.cur_z - G.cam_z;
   float a = dx * rx + dz * rz, b = dx * fx + dz * fz; /* right, forward */
-  const float RX = 13.5f, FWD = 9.5f, BACK = 6.5f;
+  const float RX = 11.0f, FWD = 8.0f, BACK = 5.0f;
   float ox = a > RX ? a - RX : a < -RX ? a + RX : 0, ob = b > FWD ? b - FWD : b < -BACK ? b + BACK : 0;
   G.cam_x += rx * ox + fx * ob, G.cam_z += rz * ox + fz * ob;
   clamp_cam();
@@ -227,7 +227,7 @@ static const char *hint_text(void) {
   if (G.hints_done == 1) {
     /* until one of their homes is a hall (tier 4), or a good while has passed */
     for (int i = 0; i < g->nst; i++)
-      if (g->st[i].alive && g->st[i].faction == 0 && g->st[i].tier >= 4) G.hints_done = 2;
+      if (g->shaped_points >= 12 && g->st[i].alive && g->st[i].faction == 0 && g->st[i].tier >= 4) G.hints_done = 2;
     if (g->tick > 150 * GS_TPS) G.hints_done = 2;
     return "Flatten ground beside your people's homes: each level green tile is a field, and more fields make a bigger home.";
   }
@@ -440,7 +440,7 @@ static void render(void *u, double alpha) {
     gv_frame(&G.g, &G.ui, G.focus != F_MAP ? 1.0f : (float)alpha, dt);
   }
   if (G.warn_a > 0) G.warn_a -= dt;
-  if (G.in_match && cw_shell_hud_shown()) {
+  if (G.in_match && cw_shell_hud_shown() && !cw_test_env("GROUNDSWELL_NO_HUD")) {
     if (G.focus == F_OVERVIEW && (!G.map_tick || G.g.tick - G.map_tick > 30)) {
       hud_map_pixels(&G.g, G.map_px);
       if (!G.map_tex.id) G.map_tex = cw_texture_from_pixels(GS_W, GS_W, G.map_px, &(cw_texture_desc){ 0 });

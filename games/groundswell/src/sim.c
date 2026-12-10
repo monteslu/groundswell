@@ -10,7 +10,7 @@ const char *const GS_MODE_NAME[GS_MODE_COUNT] = { "Settle", "Gather", "Fight", "
 
 /* people a tier holds, and how fast it grows (people a second) */
 static const int CAP[GS_TIERS + 1] = { 0, 3, 6, 12, 24, 40 };
-static const float RATE[GS_TIERS + 1] = { 0, 0.05f, 0.09f, 0.14f, 0.20f, 0.26f };
+static const float RATE[GS_TIERS + 1] = { 0, 0.12f, 0.17f, 0.22f, 0.27f, 0.32f };
 #define SPEED (1.45f / GS_TPS)          /* tiles a tick */
 #define MANA_PER_PERSON (0.2f / GS_TPS) /* mana a person a tick */
 #define SITE_R 11                        /* how far a walker looks for a place to settle (tiles) */
@@ -229,7 +229,7 @@ void gs_new(gs_world *g, uint32_t seed) {
   /* the first settlements and walkers */
   gs_found(g, 0, 34, 66, 2);
   gs_found(g, 1, 94, 60, 2);
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 6; i++) {
     gs_spawn_walker(g, 0, 33.5f + (float)(i % 2) * 2.0f, 64.5f + (float)(i / 2) * 4.0f, 1);
     gs_spawn_walker(g, 1, 93.5f + (float)(i % 2) * 2.0f, 58.5f + (float)(i / 2) * 4.0f, 1);
   }
@@ -249,9 +249,11 @@ static bool field_ok(const gs_world *g, int x, int z, int h) {
 }
 
 int gs_site(const gs_world *g, int tx, int tz, int faction, int *fields) {
-  (void)faction;
   if (fields) *fields = 0;
   if (!room_for(g, tx, tz)) return 0;
+  /* one's own people never build on their own fields, so a home keeps the ground it has */
+  int c = g->claim[tz][tx];
+  if (c && g->st[c - 1].alive && g->st[c - 1].faction == faction) return 0;
   int h = g->h[tz][tx], n = 0;
   for (int dz = -2; dz <= 2; dz++)
     for (int dx = -2; dx <= 2; dx++) {
@@ -906,7 +908,7 @@ void gs_tick(gs_world *g) {
     }
     if (s->pop > cap) s->pop = (int16_t)cap; /* (a tier lost: the overflow leaves below) */
     if (s->pop >= cap) {
-      int out = imax(1, cap / 2);
+      int out = (cap + 1) / 2; /* half of them set out */
       int w = gs_spawn_walker(g, s->faction, (float)s->tx + 0.5f, (float)s->tz + 0.5f, out);
       if (w >= 0) {
         s->pop = (int16_t)(s->pop - out);

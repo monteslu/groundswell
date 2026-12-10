@@ -3,9 +3,8 @@
 // sea bed under the water; crops in rows on a settlement's fields.
 //   gs (per vertex)  x crop (0..1), y wet, z flat, w whose field (0 the player's people, 1 the rival's)
 //   noise            a tiling noise (red)
-//   time             seconds
 export const name = 'gsland';
-export const params = { noise: { texture: true, wrap: 'repeat', filter: 'linear', mipmaps: true }, time: 'float' };
+export const params = { noise: { texture: true, wrap: 'repeat', filter: 'linear', mipmaps: true } };
 
 export function surface({ TSL, p, base, caster }) {
   if (caster) return {};

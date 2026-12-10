@@ -26,14 +26,24 @@ try {
   for (const c of all('--cmd')) console.log(c, JSON.stringify(await h.command(c)));
   await h.step(SETTLE);
   let k = 0;
-  const per = Math.ceil(FRAMES / pads.length);
-  for (const p of pads) {
+  /* --pad "east,right" (an even share of --frames), or "east@20" (that many frames), or a repeat "4*east@20;right@6" */
+  const steps = pads.flatMap((p) => {
+    const m = /^(\d+)\*(.*)$/.exec(p);
+    const one = (m ? m[2] : p).split(';');
+    return Array.from({ length: m ? +m[1] : 1 }, () => one).flat();
+  });
+  const per = Math.ceil(FRAMES / steps.length);
+  let t = 0;
+  for (const p0 of steps) {
+    const [p, n] = p0.split('@');
+    const N = n ? +n : per;
     const port = {};
     for (const b of p.split(',').filter(Boolean)) port[b] = true;
     await call('input', { op: 'set', ports: [port] }, h.session);
     const looks = [];
-    for (let f = EVERY; f <= per; f += EVERY) looks.push({ frame: f, shot: join(dir, `${String(k++).padStart(3, '0')}.png`) });
-    await h.looks(per, looks);
+    for (let f = 1; f <= N; f++) if ((t + f) % EVERY === 0) looks.push({ frame: f, shot: join(dir, `${String(k++).padStart(3, '0')}.png`) });
+    t += N;
+    await h.looks(N, looks);
   }
   await call('input', { op: 'set', ports: [{}] }, h.session);
   const st = await h.state();

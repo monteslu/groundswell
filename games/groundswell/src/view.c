@@ -232,7 +232,11 @@ static void build_water(const gs_world *g, int cx, int cz) {
           if (gr < lo) lo = gr;
           if (g->w[tz][tx] > 0.012f) s += gr + g->w[tz][tx], vx += g->vx[tz][tx], vz += g->vz[tz][tx], n += 1;
         }
-      float ground = (float)g->h[clampi(pz, 0, GS_P - 1)][clampi(px, 0, GS_P - 1)];
+      /* the ground under the point, softened over its neighbours (the tint of the sea bed's steps smooths out) */
+      float ground = 0;
+      for (int dz = -1; dz <= 1; dz++)
+        for (int dx = -1; dx <= 1; dx++)
+          ground += (float)g->h[clampi(pz + dz, 0, GS_P - 1)][clampi(px + dx, 0, GS_P - 1)] * (float)((dx ? 1 : 2) * (dz ? 1 : 2)) / 16.0f;
       float y, dep;
       if (n > 0) {
         y = s / n * GV_UNIT, dep = y - ground * GV_UNIT, any = true;
@@ -241,6 +245,7 @@ static void build_water(const gs_world *g, int cx, int cz) {
       S[b][a] = y;
       pos[k * 3] = (float)px - OFF, pos[k * 3 + 1] = y, pos[k * 3 + 2] = (float)pz - OFF;
       float sp = sqrtf(vx * vx + vz * vz);
+      if (sp > 0.25f) vx *= 0.25f / sp, vz *= 0.25f / sp, sp = 0.25f;
       wd[k * 4] = dep, wd[k * 4 + 1] = vx, wd[k * 4 + 2] = vz, wd[k * 4 + 3] = sp;
     }
   for (int b = 0; b < WV; b++)
@@ -409,8 +414,8 @@ static void frame_walkers(const gs_world *g, float alpha) {
     float x = w->px + (w->x - w->px) * alpha, z = w->pz + (w->z - w->pz) * alpha;
     if (!near_view(x, z, VIEW_R)) continue;
     float y = gv_ground(x, z);
-    float s = 1.0f + 0.16f * log2f((float)w->str);
-    if (s > 2.2f) s = 2.2f;
+    float s = 1.35f * (1.0f + 0.14f * log2f((float)w->str));
+    if (s > 2.6f) s = 2.6f;
     bool moving = fabsf(w->x - w->px) + fabsf(w->z - w->pz) > 1e-5f;
     bool fight = w->state == GS_W_BATTLE || w->state == GS_W_SIEGE;
     float ph = V.time * (fight ? 14.0f : 9.0f) + (float)(w->id % 97) * 0.7f;
@@ -470,20 +475,20 @@ static void frame_buildings(const gs_world *g, float dt) {
     if (s->tier == 1) {
       put(V.roof, nr++, x, y, z, t->rr * k, t->rh * k, t->rr * k, ry + PI * 0.25f, rgb(0.86f, 0.80f, 0.66f));
     } else {
-      put(V.wall, nw++, x, y, z, t->w * k, t->h * k, t->d * k, ry, wallc);
+      put(V.wall, nw++, x, y - 0.3f, z, t->w * k, t->h * k + 0.3f, t->d * k, ry, wallc); /* (walls reach into the ground) */
       put(V.roof, nr++, x, y + t->h * k, z, t->rr * k, t->rh * k, t->rr * k, ry + PI * 0.25f, ROOF[s->faction]);
-      if (s->tier == 3) put(V.wall, nw++, x + 0.32f * k, y, z + 0.18f * k, 0.28f * k, 0.24f * k, 0.30f * k, ry, wallc);
+      if (s->tier == 3) put(V.wall, nw++, x + 0.32f * k, y - 0.3f, z + 0.18f * k, 0.28f * k, 0.24f * k + 0.3f, 0.30f * k, ry, wallc);
       if (s->tier == 4) put(V.wall, nw++, x + 0.26f * k, y + t->h * k, z - 0.2f * k, 0.1f * k, 0.38f * k, 0.1f * k, ry, rgb(0.4f, 0.38f, 0.36f));
       if (s->tier == 5) {
         /* the curtain wall: four low walls, a tower at each corner */
         float c = 0.78f * k, th = 0.32f * k, l = 1.56f * k;
-        put(V.wall, nw++, x, y, z - c, l, th, 0.12f * k, 0, wallc);
-        put(V.wall, nw++, x, y, z + c, l, th, 0.12f * k, 0, wallc);
-        put(V.wall, nw++, x - c, y, z, 0.12f * k, th, l, 0, wallc);
-        put(V.wall, nw++, x + c, y, z, 0.12f * k, th, l, 0, wallc);
+        put(V.wall, nw++, x, y - 0.4f, z - c, l, th + 0.4f, 0.12f * k, 0, wallc);
+        put(V.wall, nw++, x, y - 0.4f, z + c, l, th + 0.4f, 0.12f * k, 0, wallc);
+        put(V.wall, nw++, x - c, y - 0.4f, z, 0.12f * k, th + 0.4f, l, 0, wallc);
+        put(V.wall, nw++, x + c, y - 0.4f, z, 0.12f * k, th + 0.4f, l, 0, wallc);
         for (int q = 0; q < 4; q++) {
           float ox = q & 1 ? c : -c, oz = q & 2 ? c : -c;
-          put(V.tower, nt++, x + ox, y, z + oz, 0.17f * k, 0.62f * k, 0.17f * k, 0, wallc);
+          put(V.tower, nt++, x + ox, y - 0.5f, z + oz, 0.17f * k, 0.62f * k + 0.5f, 0.17f * k, 0, wallc);
           put(V.troof, ntr++, x + ox, y + 0.62f * k, z + oz, 0.22f * k, 0.3f * k, 0.22f * k, 0, ROOF[s->faction]);
         }
       }
@@ -703,7 +708,7 @@ static void frame_effects(float dt) {
 /* ── the camera ──────────────────────────────────────────────────────── */
 float gv_yaw(void) { return V.yaw; }
 #define PITCH 0.86f
-#define DIST 50.0f
+#define DIST 42.0f
 static void frame_camera(const gv_ui *ui, float dt) {
   float goal = PI * 0.25f + (float)ui->quarter * PI * 0.5f;
   V.yaw += (goal - V.yaw) * fminf(1, dt * 7);
@@ -778,7 +783,6 @@ void gv_frame(const gs_world *g, const gv_ui *ui, float alpha, float dt) {
     if (sky.active) V.sun_dir[0] = sky.sun_direction.x, V.sun_dir[1] = sky.sun_direction.y, V.sun_dir[2] = sky.sun_direction.z;
     V.sun_dir[3] = V.time;
     cw_surface_set_global("gswater", "sun", V.sun_dir, 4);
-    cw_surface_set_global("gsland", "time", &V.time, 1);
   }
   /* the land: new targets for the chunks the rules changed; the shown heights ease to them */
   for (int cz = 0; cz < GS_CHUNKS; cz++)
@@ -871,8 +875,8 @@ void gv_init(cw_node root) {
   V.soft = soft_texture();
   /* the land */
   {
-    static const cw_surface_param lp[] = { { "noise", CW_SURFACE_TEXTURE }, { "time", CW_SURFACE_FLOAT } };
-    cw_surface_register(&(cw_surface_desc){ .name = "gsland", .params = lp, .param_count = 2 });
+    static const cw_surface_param lp[] = { { "noise", CW_SURFACE_TEXTURE } };
+    cw_surface_register(&(cw_surface_desc){ .name = "gsland", .params = lp, .param_count = 1 });
     V.land_mat = t3_mesh_standard_material_new(0xffffff);
     V.land_mat->roughness = 0.94f;
     cw_surface_apply(V.land_mat, "gsland");
@@ -921,7 +925,8 @@ void gv_init(cw_node root) {
         t3_release(V.water_geo[cz][cx]);
       }
     /* the open sea: four sheets round the world */
-    const float S = GS_SEA * GV_UNIT, E = 700, H = OFF;
+    /* a hair lower than the world's own water and a tile under it, so no crack shows where the meshes meet */
+    const float S = GS_SEA * GV_UNIT - 0.012f, E = 700, H = OFF - 1.0f;
     const float rects[4][4] = { { -E, -E, E, -H }, { -E, H, E, E }, { -E, -H, -H, H }, { H, -H, E, H } };
     for (int r = 0; r < 4; r++) {
       t3_geometry *geo = t3_geometry_new();

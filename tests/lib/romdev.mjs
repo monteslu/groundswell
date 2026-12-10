@@ -91,9 +91,9 @@ export async function openCart(app, { gpu = 'gl', seed = 1, tag = '', load = {} 
       }
     },
     // one schedule on absolute frames ([{frame, buttons|button, until}]), then the frames up to `to` stepped in one call
-    async timeline(entries, to) {
-      await call('input', { op: 'timeline', timeline: entries }, session);
-      if (to > frame) await h.step(to - frame);
+    async timeline(entries, to) { /* the call itself runs the frames, to `to` (or the last window's end) */
+      const r = await call('input', { op: 'timeline', timeline: entries, ...(to ? { untilFrame: to } : {}) }, session, { timeoutMs: 600000 });
+      frame = r && r.frameCount !== undefined ? r.frameCount : frame + ((r && r.framesRun) || 0);
     },
     async command(text, maxFrames = 8) {
       const r = await call('wasm', { op: 'command', text, maxFrames }, session);
