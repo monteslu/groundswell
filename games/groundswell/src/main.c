@@ -374,6 +374,7 @@ static void sim_tick(void) {
       if (e->a == GS_OVER) G.banner_a = 0;
     }
   }
+  G.g.nev = 0;
 }
 
 /* a test's scene (GROUNDSWELL_STAGE=show: the program survey's, every kind of thing at once; or a debug command) */
@@ -811,7 +812,7 @@ static void menu_update(cw_shell_screen screen, void *u) {
   (void)u;
   G.ticks++;
   if (!G.built) return;
-  if (!G.in_match) gs_tick(&G.g);
+  if (!G.in_match) gs_tick(&G.g), G.g.nev = 0;
 #if GROUNDSWELL_AUTOPILOT
   if (screen == CW_SHELL_TITLE && !G.in_match) cw_shell_start(1);
 #endif

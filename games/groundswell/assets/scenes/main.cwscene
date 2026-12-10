@@ -13,7 +13,7 @@ ground_color = color(0.46, 0.36, 0.24, 1)
 hemi_energy = 1.25
 
 [node name="Sky" parent="." type="ProceduralSky"]
-time_of_day = 14.9
+time_of_day = 14.3
 latitude = 38
 declination = 18
 north = 200

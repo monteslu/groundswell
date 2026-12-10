@@ -7,6 +7,7 @@
 /* a person, a metre tall, looking along +z. The tunic takes the people's colour, the head and the bare arms the skin's */
 t3_geometry *gm_tunic(void);
 t3_geometry *gm_head(void);
+t3_geometry *gm_hair(int kind); /* 0 short, 1 long, 2 a bun: an instance's colour; 3 a straw hat */
 t3_geometry *gm_arm(void); /* hangs from the shoulder, at the origin */
 t3_geometry *gm_leg(void); /* hangs from the hip, at the origin */
 t3_geometry *gm_spear(void);
@@ -25,6 +26,11 @@ float gm_home_half(int tier);
 /* the parts' feet, for the grounding check: corners (x, z) of what stands on the ground; the count */
 int gm_home_feet(int tier, float out[][2], int cap);
 t3_geometry *gm_tree(int kind); /* 0 a broadleaf, 1 a fir, 2 a birch, 3 a boulder: trunk and crown in one */
+t3_geometry *gm_flowers(void);
+t3_geometry *gm_wing(void); /* a gull's, out along x */
+t3_geometry *gm_gull(void);
+t3_geometry *gm_boat(void); /* its water line at y 0, its bow along +z */
+t3_geometry *gm_bucket(void);
 t3_geometry *gm_pole(void);     /* a metre tall */
 t3_geometry *gm_cloth(void);    /* a flag's cloth, a metre long along x from its pole, 0.6 tall about y 0 */
 t3_geometry *gm_hand(void);     /* an open hand, palm down, its middle at y 0 */

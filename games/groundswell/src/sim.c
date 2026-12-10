@@ -407,8 +407,8 @@ void gs_showcase(gs_world *g, int cx, int cz) {
       if (x < 3 || z < 3 || x > GS_P - 4 || z > GS_P - 4) continue;
       /* across the screen to the right, and up it (the first view's own directions) */
       float u = ((float)(x - cx) - (float)(z - cz)) * 0.7071f, v = -((float)(x - cx) + (float)(z - cz)) * 0.7071f;
-      float n = fbm(99u, (float)x * 0.11f, (float)z * 0.11f) - 0.5f, sh = u + 6.0f + v * 0.18f + n * 6.0f;
-      float hgt = sh < 0 ? fmaxf(-3, sh * 0.7f + 0.4f) : 1.0f + sh * 0.20f + fmaxf(0, v) * 0.16f + n * 2.5f + fmaxf(0, u - 4) * 0.25f;
+      float n = fbm(99u, (float)x * 0.075f, (float)z * 0.075f) - 0.5f, sh = u + 6.0f + v * 0.18f + n * 6.0f;
+      float hgt = sh < 0 ? fmaxf(-3, sh * 0.7f + 0.4f) : 1.1f + sh * 0.13f + fmaxf(0, v) * 0.10f + n * 2.6f;
       int hi = (int)floorf(hgt + 0.5f);
       g->h[z][x] = (int8_t)(hi < GS_HMIN ? GS_HMIN : hi > 9 ? 9 : hi);
     }
@@ -1220,7 +1220,6 @@ static void match_tick(gs_world *g) {
 
 /* ── the tick ─────────────────────────────────────────────────────────── */
 void gs_tick(gs_world *g) {
-  g->nev = 0;
   g->tick++;
   water(g);
   sites(g, (int)(g->tick * 4 % GS_W), (int)(g->tick * 4 % GS_W) + 4);

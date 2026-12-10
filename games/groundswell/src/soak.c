@@ -74,6 +74,7 @@ int main(int argc, char **argv) {
       dug++;
     }
     gs_tick(g);
+    g->nev = 0;
     gs_hint hint = gs_hints_next(&hints, g);
     if (t % GS_TPS == 0) hint_s[hint]++;
     P.hint = hint;

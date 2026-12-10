@@ -36,12 +36,15 @@ export function surface({ TSL, p, base, caster }) {
   const reachF = float(6.0);
   const r = mix(rip(flow.mul(ph1.mul(reachF))), rip(flow.mul(ph2.mul(reachF))), wph).toVar();
   const fast = smoothstep(0.05, 0.20, wd.w);
-  const slope = r.mul(mix(float(0.15), float(0.30), fast));
+  // the swell: two long waves running in across each other, under the ripples
+  const s1 = sin(xz.x.mul(0.62).add(xz.y.mul(0.95)).add(t.mul(0.9))), s2 = sin(xz.x.mul(1.35).sub(xz.y.mul(0.55)).add(t.mul(1.25)));
+  const heave = s1.mul(0.6).add(s2.mul(0.4)).toVar();
+  const slope = r.mul(mix(float(0.17), float(0.30), fast)).add(vec2(s1.mul(0.030).add(s2.mul(0.035)), s1.mul(0.045).sub(s2.mul(0.015))));
   const nW = normalize(vec3(slope.x, float(1), slope.y));
   const n = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz).toVar();
   // the tint by depth
-  const k = smoothstep(0.15, 1.75, depth);
-  const tint = mix(p.shallow.rgb, p.deep.rgb, k).mul(r.x.add(r.y).mul(0.10).add(1));
+  const k = float(1).sub(pow(float(2.718), depth.mul(-1.25)));
+  const tint = mix(p.shallow.rgb, p.deep.rgb, k).mul(r.x.add(r.y).mul(0.12).add(1)).mul(heave.mul(0.07).mul(k).add(1));
   // the sky mirrored, by fresnel
   const V = normalize(positionView.negate());
   const ndv = clamp(dot(n, V), 0, 1);
@@ -58,18 +61,21 @@ export function surface({ TSL, p, base, caster }) {
   const crest = smoothstep(0.80, 0.99, roll).mul(near).mul(smoothstep(0.25, 0.6, fn));
   const wash = float(1).sub(smoothstep(0.03, 0.17, depth.add(sin(t.mul(0.9).add(fm.mul(12.0))).mul(0.035))));
   const foam = clamp(crest.mul(0.75).add(wash.mul(fn.mul(0.9).add(0.25))).add(fast.mul(smoothstep(0.35, 0.7, fn)).mul(0.8)), 0, 1).mul(smoothstep(0.0, 0.01, depth)).toVar();
+  // the sun's sparkle: specks that come and go
+  const spark = texture(p.ripples, xz.mul(0.55).add(vec2(t.mul(0.031), t.mul(0.017)))).x.add(texture(p.ripples, xz.mul(0.47).sub(vec2(t.mul(0.023), t.mul(-0.029)))).y);
+  const glitter = smoothstep(1.27, 1.40, spark.add(heave.mul(0.05))).mul(smoothstep(0.15, 0.8, depth));
   let col = mix(tint.add(sky.mul(fres)), vec3(0.88, 0.94, 0.97), foam);
-  const rt = texture(p.reach, xz.mul(p.unit.y).add(0.5)).toVar();
+  const rt = texture(p.reach, xz.mul(0.0078125).add(0.5)).toVar();
   const far = smoothstep(0.52, 0.44, rt.x).mul(p.unit.z);
   col = mix(col, col.mul(0.75).add(vec3(0.012, 0.016, 0.026)), far.mul(0.5));
-  const line = float(1).sub(smoothstep(0.0, 0.011, abs(rt.x.sub(0.502)))).mul(p.unit.z);
-  const line2 = float(1).sub(smoothstep(0.0, 0.010, abs(rt.y.sub(0.502)))).mul(p.unit.z);
+  const line = float(1).sub(smoothstep(0.0, 0.011, abs(rt.x.sub(0.502)))).mul(p.unit.y);
+  const line2 = float(1).sub(smoothstep(0.0, 0.010, abs(rt.y.sub(0.502)))).mul(p.unit.y);
   const alpha = clamp(mix(smoothstep(0.0, 0.9, depth).mul(0.40).add(0.28), float(0.94), k).add(foam.mul(0.4)).add(line), 0, 0.97).mul(smoothstep(0.0, 0.02, depth));
   return {
     color: vec4(col.mul(base.color.rgb), 1),
     opacity: alpha.mul(base.opacity),
     normal: n,
-    emissive: base.emissive.add(sky.mul(fres).mul(0.45)).add(glint).add(tint.mul(0.20)).add(foam.mul(0.10)).add(vec3(0.16, 0.50, 1.10).mul(line)).add(vec3(0.85, 0.12, 0.05).mul(line2.mul(0.7))),
+    emissive: base.emissive.add(sky.mul(fres).mul(0.45)).add(glint).add(vec3(1.0, 0.95, 0.85).mul(glitter.mul(0.55))).add(tint.mul(0.20)).add(foam.mul(0.10)).add(vec3(0.16, 0.50, 1.10).mul(line)).add(vec3(0.85, 0.12, 0.05).mul(line2.mul(0.7))),
     roughness: mix(base.roughness, float(0.7), foam),
   };
 }

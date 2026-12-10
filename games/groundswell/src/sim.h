@@ -169,7 +169,7 @@ typedef struct gs_world {
 } gs_world;
 
 void gs_new(gs_world *g, uint32_t seed);
-void gs_tick(gs_world *g);
+void gs_tick(gs_world *g); /* (its events, and those of the shaping since the last, wait in ev: set nev 0 when they are read) */
 /* raise (dir +1) or lower (-1) one lattice point for a faction, spending mana: the points moved (the hill or pit
  * round it included), or why it cannot (GS_NO_...: at the top, the bottom or the rim; no mana; no people of its own
  * near; the rival's fields; a home of its own that would fall, unless force) */

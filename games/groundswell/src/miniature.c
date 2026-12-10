@@ -6,10 +6,10 @@
 #include "cartwheel/gpu.h"
 #include "three.h"
 
-#define SHARP 3.6f /* metres each side of the focus that stay sharp */
-#define SOFT 8.0f  /* and over which the blur then grows to all of it */
+#define SHARP 3.4f /* metres each side of the focus that stay sharp */
+#define SOFT 6.5f  /* and over which the blur then grows to all of it */
 #define NEAR_BLUR 0.5f /* how much of it in front of the focus, where homes being worked on may lie */
-#define BLUR 13.0f /* its radius, pixels of a 1080 line picture */
+#define BLUR 15.0f /* its radius, pixels of a 1080 line picture */
 
 static struct { float amount, focus; unsigned down, disc, fill, comp; } M;
 
@@ -29,13 +29,15 @@ void gm_miniature(bool on, float focus, float dt) {
     float ndc = d * 2.0 - 1.0; \
     float z = -(u_pz.y - ndc * u_pz.w) / (ndc * u_pz.z - u_pz.x); \
     float k = smoothstep(0.0, 1.0, clamp((abs(z - u_lens.x) - u_lens.y) / u_lens.z, 0.0, 1.0)); \
-    return d >= 1.0 ? 1.0 : z < u_lens.x ? k * u_lens.w : k; \
+    float edge = max(smoothstep(0.80, 1.0, uv.y) * 0.8, (1.0 - smoothstep(0.0, 0.16, uv.y)) * 0.35); \
+    return d >= 1.0 ? 1.0 : max(edge, z < u_lens.x ? k * u_lens.w : k); \
   })
 #define WGSL_COC S( \
   fn coc(uv: vec2f) -> f32 { \
     let z = cw_load(u_depth, uv).r; \
     let k = smoothstep(0.0, 1.0, clamp((abs(z - u.u_lens.x) - u.u_lens.y) / u.u_lens.z, 0.0, 1.0)); \
-    return select(select(k, k * u.u_lens.w, z < u.u_lens.x), 1.0, z > 1e30); \
+    let edge = max(smoothstep(0.80, 1.0, uv.y) * 0.8, (1.0 - smoothstep(0.0, 0.16, uv.y)) * 0.35); \
+    return select(max(edge, select(k, k * u.u_lens.w, z < u.u_lens.x)), 1.0, z > 1e30); \
   })
 
 static const char *DOWN_FS = GLSL_COC S(

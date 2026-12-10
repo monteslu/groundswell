@@ -161,7 +161,6 @@ t3_geometry *gm_head(void) {
   round_(0, 0.64f, 0, 0.055f, 0.050f, 0.08f, 7, 0, dim(s, 0.7f), dim(s, 0.8f));
   ball(0, 0.825f, 0.012f, 0.138f, 0.150f, 0.140f, 12, 0, 0, 0, dim(s, 0.75f), s);
   ball(0, 0.81f, 0.150f, 0.026f, 0.030f, 0.030f, 5, 0, 0, 0, s, s); /* a nose */
-  ball(0, 0.865f, -0.030f, 0.150f, 0.135f, 0.140f, 10, 0.10f, 5, 0.42f, hair, dim(hair, 1.6f));
   for (int i = -1; i <= 1; i += 2) ball((float)i * 0.052f, 0.845f, 0.138f, 0.020f, 0.026f, 0.016f, 5, 0, 0, 0, dim(hair, 0.4f), dim(hair, 0.4f)); /* eyes */
   return done();
 }
@@ -370,9 +369,12 @@ t3_geometry *gm_tree(int kind) {
   }
   case 1: { /* a fir: skirts of boughs */
     round_(0, -0.2f, 0, 0.08f, 0.05f, 0.5f, 6, 0, dim(bark, 0.5f), bark);
+    static const float FY[4] = { 0.20f, 0.52f, 0.82f, 1.10f }, FB[4] = { 0.43f, 0.36f, 0.27f, 0.18f }, FT[4] = { 0.24f, 0.18f, 0.12f, 0.0f }, FH[4] = { 0.40f, 0.36f, 0.34f, 0.40f };
     for (int i = 0; i < 4; i++) {
       float t = (float)i / 3.0f;
-      round_(0, 0.20f + 0.30f * (float)i, 0, 0.40f - 0.25f * t, 0.02f, 0.52f - 0.08f * t, 9, 0.4f * (float)i, rgb(0.035f, 0.13f, 0.055f), rgb(0.10f + 0.05f * t, 0.30f + 0.08f * t, 0.12f));
+      /* (closed underneath: an open skirt's shadow has holes in it) */
+      round_(0, FY[i] - 0.002f, 0, 0.02f, FB[i], 0.002f, 11, 0.4f * (float)i, rgb(0.03f, 0.10f, 0.04f), rgb(0.03f, 0.10f, 0.04f));
+      round_(0, FY[i], 0, FB[i], FT[i], FH[i], 11, 0.4f * (float)i, rgb(0.035f, 0.13f, 0.055f), rgb(0.10f + 0.05f * t, 0.30f + 0.08f * t, 0.12f));
     }
     break;
   }
@@ -389,6 +391,67 @@ t3_geometry *gm_tree(int kind) {
     ball(0.26f, 0.0f, 0.12f, 0.16f, 0.14f, 0.15f, 6, 0.4f, 12, 0, rgb(0.10f, 0.095f, 0.09f), rgb(0.33f, 0.31f, 0.29f));
     break;
   }
+  return done();
+}
+t3_geometry *gm_flowers(void) {
+  static const col C[4] = { { 0.95f, 0.92f, 0.85f }, { 0.95f, 0.66f, 0.08f }, { 0.85f, 0.16f, 0.14f }, { 0.60f, 0.35f, 0.80f } };
+  for (int i = 0; i < 7; i++) {
+    float a = (float)i * 2.4f, r = 0.07f + 0.05f * (float)i, x = cosf(a) * r, z = sinf(a) * r, h = 0.10f + 0.05f * hashf(i, 3);
+    box(x, -0.08f, z, 0.018f, h + 0.08f, 0.018f, a, rgb(0.14f, 0.28f, 0.05f));
+    ball(x, h + 0.02f, z, 0.042f, 0.032f, 0.042f, 5, 0, 0, 0, dim(C[(i * 7 / 3) % 4], 0.8f), C[(i * 7 / 3) % 4]);
+  }
+  return done();
+}
+/* a gull's wing, out along x from its body at the origin; the body */
+t3_geometry *gm_wing(void) {
+  col w = rgb(0.92f, 0.93f, 0.95f), tip = rgb(0.25f, 0.26f, 0.30f);
+  box(0.17f, 0, 0, 0.34f, 0.022f, 0.15f, 0, w), box(0.43f, 0.003f, -0.03f, 0.22f, 0.018f, 0.10f, 0.2f, tip);
+  return done();
+}
+t3_geometry *gm_gull(void) {
+  col w = rgb(0.95f, 0.95f, 0.96f);
+  ball(0, 0, 0, 0.07f, 0.065f, 0.19f, 8, 0, 0, 0, dim(w, 0.8f), w);
+  ball(0, 0.03f, 0.19f, 0.048f, 0.048f, 0.055f, 6, 0, 0, 0, w, w);
+  box(0, 0.015f, 0.25f, 0.02f, 0.02f, 0.06f, 0, rgb(0.9f, 0.5f, 0.1f));
+  return done();
+}
+t3_geometry *gm_boat(void) {
+  col wood = rgb(0.42f, 0.24f, 0.11f), in = rgb(0.22f, 0.12f, 0.06f), sail = rgb(0.93f, 0.88f, 0.76f);
+  for (int i = 0; i < 7; i++) { /* the hull, in ribs that taper to the stem and the stern */
+    float t = ((float)i - 3) / 3.0f, k = 1 - t * t * 0.8f;
+    box(0, -0.10f + 0.06f * t * t, t * 0.62f, 0.46f * k + 0.04f, 0.24f, 0.22f, 0, i & 1 ? wood : dim(wood, 0.9f));
+    if (i > 0 && i < 6) box(0, 0.14f, t * 0.62f, 0.36f * k, 0.02f, 0.21f, 0, in);
+  }
+  round_(0, 0.1f, 0.10f, 0.025f, 0.018f, 1.35f, 6, 0, in, wood);
+  for (int i = 0; i < 6; i++) { /* a full sail */
+    float t = (float)i / 6, b = sinf((t + 0.08f) * PI) * 0.14f;
+    box(0, 0.34f + 0.155f * (float)i, 0.12f + b, 0.72f - 0.30f * t, 0.16f, 0.03f, 0, i == 2 || i == 3 ? rgb(0.75f, 0.25f, 0.15f) : sail);
+  }
+  return done();
+}
+t3_geometry *gm_hair(int kind) {
+  col w = rgb(1, 1, 1);
+  switch (kind) {
+  case 0: ball(0, 0.865f, -0.030f, 0.150f, 0.135f, 0.140f, 10, 0.10f, 5, 0.42f, dim(w, 0.7f), w); break; /* short */
+  case 1: /* long, down the back */
+    ball(0, 0.865f, -0.030f, 0.155f, 0.138f, 0.145f, 10, 0.08f, 6, 0.40f, dim(w, 0.7f), w);
+    ball(0, 0.70f, -0.12f, 0.125f, 0.20f, 0.075f, 8, 0.1f, 8, 0, dim(w, 0.6f), dim(w, 0.9f));
+    break;
+  case 2: /* a bun */
+    ball(0, 0.865f, -0.028f, 0.148f, 0.130f, 0.140f, 10, 0.06f, 7, 0.42f, dim(w, 0.7f), w);
+    ball(0, 0.99f, -0.06f, 0.065f, 0.06f, 0.065f, 7, 0, 0, 0, dim(w, 0.8f), w);
+    break;
+  default: /* a straw hat */
+    round_(0, 0.895f, -0.005f, 0.265f, 0.15f, 0.045f, 14, 0, rgb(0.62f, 0.45f, 0.16f), rgb(0.80f, 0.62f, 0.27f));
+    ball(0, 0.925f, -0.005f, 0.135f, 0.11f, 0.135f, 10, 0, 0, 0.45f, rgb(0.70f, 0.52f, 0.20f), rgb(0.88f, 0.70f, 0.33f));
+    round_(0, 0.925f, -0.005f, 0.140f, 0.136f, 0.03f, 12, 0, rgb(0.35f, 0.12f, 0.06f), rgb(0.35f, 0.12f, 0.06f));
+    break;
+  }
+  return done();
+}
+t3_geometry *gm_bucket(void) {
+  round_(0, 0, 0, 0.065f, 0.085f, 0.15f, 8, 0, rgb(0.30f, 0.19f, 0.10f), rgb(0.45f, 0.29f, 0.15f));
+  round_(0, 0.135f, 0, 0.070f, 0.070f, 0.02f, 8, 0, rgb(0.20f, 0.45f, 0.65f), rgb(0.35f, 0.65f, 0.85f));
   return done();
 }
 t3_geometry *gm_pole(void) {

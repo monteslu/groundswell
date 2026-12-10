@@ -4,11 +4,12 @@
 // in rows on a settlement's fields. Beyond the god's reach the colour drains, and a line of light marks where.
 //   gs (per vertex)  x crop (0..1), y how open to the sky, z flat, w whose field (0 the player's people, 1 the rival's)
 //   noise            a tiling noise (red); reach: the world seen from above, red the player's reach, green the rival's
-//   unit             x a level's height (m), y 1 / the world's width (m), z how much the reach shows (0..1), w seconds
+//   unit             x a level's height (m), y how bright the reach's line is (0..1), z how much the reach shows (0..1), w seconds
 export const name = 'gsland';
 export const params = {
   noise: { texture: true, wrap: 'repeat', filter: 'linear', mipmaps: true },
   reach: { texture: true, wrap: 'clamp', filter: 'linear' },
+  paths: { texture: true, wrap: 'clamp', filter: 'linear' },
   unit: 'vec4',
 };
 
@@ -25,8 +26,8 @@ export function surface({ TSL, p, base, caster }) {
   const L = P.y.div(p.unit.x).toVar(); // the height in levels
   const lv = L.add(0.35).toVar();
   // a terrace's turf: greener low, golden, then russet and bare as it climbs; neighbours differ a little more, odd from even
-  let grass = mix(vec3(0.150, 0.330, 0.050), vec3(0.200, 0.380, 0.052), smoothstep(1.6, 2.4, lv));
-  grass = mix(grass, vec3(0.290, 0.410, 0.060), smoothstep(2.6, 3.4, lv));
+  let grass = mix(vec3(0.155, 0.275, 0.060), vec3(0.205, 0.320, 0.066), smoothstep(1.6, 2.4, lv));
+  grass = mix(grass, vec3(0.280, 0.350, 0.080), smoothstep(2.6, 3.4, lv));
   grass = mix(grass, vec3(0.400, 0.410, 0.085), smoothstep(3.6, 4.4, lv));
   grass = mix(grass, vec3(0.450, 0.350, 0.110), smoothstep(4.6, 5.4, lv));
   grass = mix(grass, vec3(0.420, 0.280, 0.140), smoothstep(5.6, 6.4, lv));
@@ -68,6 +69,10 @@ export function surface({ TSL, p, base, caster }) {
   const green = mix(vec3(0.300, 0.360, 0.070), vec3(0.330, 0.200, 0.080), rival);
   const crop = mix(green, ripe, plant.mul(0.62).add(nA.mul(0.35))).mul(row.mul(0.20).add(0.84));
   col = mix(col, crop, smoothstep(0.35, 0.65, gs.x).mul(float(1).sub(bank)).mul(0.85));
+  // paths worn by feet from home to home, steps where they climb a bank
+  const worn = smoothstep(0.30, 0.62, texture(p.paths, P.xz.mul(0.0078125).add(0.5)).x.add(nC.sub(0.5).mul(0.35)));
+  const dirt = vec3(0.560, 0.410, 0.230).mul(nC.mul(0.35).add(0.72));
+  col = mix(col, dirt, worn.mul(smoothstep(0.6, 0.9, L)).mul(0.85));
   // under the sea: paler, bluer, and the sun's web on it
   const web = texture(p.noise, P.xz.mul(0.31).add(vec2(t.mul(0.021), t.mul(0.013)))).x.sub(texture(p.noise, P.xz.mul(0.27).sub(vec2(t.mul(0.017), t.mul(-0.019)))).x);
   const under = smoothstep(0.50, 0.25, L);
@@ -77,17 +82,18 @@ export function surface({ TSL, p, base, caster }) {
   col = col.mul(clamp(gs.y, 0.66, 1.22));
   // the shadows of clouds, drifting
   const cloud = texture(p.noise, P.xz.mul(0.0085).add(vec2(t.mul(0.0016), t.mul(0.0010)))).x;
-  col = col.mul(mix(float(1.0), float(0.80), smoothstep(0.52, 0.72, cloud)));
+  col = col.mul(mix(float(1.0), float(0.74), smoothstep(0.50, 0.70, cloud)));
   // the reach
-  const rt = texture(p.reach, P.xz.mul(p.unit.y).add(0.5)).toVar();
+  const rt = texture(p.reach, P.xz.mul(0.0078125).add(0.5)).toVar();
   const far = smoothstep(0.52, 0.44, rt.x).mul(p.unit.z);
   const grey = col.x.mul(0.3).add(col.y.mul(0.55)).add(col.z.mul(0.15));
   col = mix(col, vec3(grey.mul(0.52), grey.mul(0.60), grey.mul(0.74)), far.mul(0.5));
-  const line = float(1).sub(smoothstep(0.0, 0.011, abs(rt.x.sub(0.502)))).mul(p.unit.z);
-  const line2 = float(1).sub(smoothstep(0.0, 0.010, abs(rt.y.sub(0.502)))).mul(p.unit.z);
+  const ashore = smoothstep(0.45, 0.65, L);
+  const line = float(1).sub(smoothstep(0.0, 0.011, abs(rt.x.sub(0.502)))).mul(p.unit.y);
+  const line2 = float(1).sub(smoothstep(0.0, 0.010, abs(rt.y.sub(0.502)))).mul(p.unit.y);
   return {
     color: vec4(col.mul(base.color.rgb), 1),
-    emissive: base.emissive.add(vec3(0.22, 0.62, 1.30).mul(line)).add(vec3(0.95, 0.14, 0.06).mul(line2.mul(0.7))),
+    emissive: base.emissive.add(vec3(0.22, 0.62, 1.30).mul(line.mul(ashore))).add(vec3(0.95, 0.14, 0.06).mul(line2.mul(0.7).mul(ashore))),
     roughness: base.roughness.mul(1.01),
   };
 }
