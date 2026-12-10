@@ -1,6 +1,6 @@
 // Groundswell on the pad alone, on romdev (127.0.0.1:7331), GL and WebGPU: the shipped cart from its title. One
 // control at a time, the state read after each: Play; the d-pad moves the cursor (and the stick the same way); A
-// raises, B lowers; the shoulders turn the view; Y jumps to a point of interest; X goes to the bar, the d-pad moves
+// raises, B lowers; the shoulders step the view out and in; Y jumps to a point of interest; X goes to the bar, the d-pad moves
 // along it, A picks a mode, B comes back; the flag tool then A plants the flag; select opens the overview map and B
 // closes it; start pauses. CONTROL: the same without the press that starts play; nothing may move.
 //   node tests/groundswell-pad.mjs [--gpu gl|webgpu|both]
@@ -54,10 +54,14 @@ async function run(gpu, start) {
     await press('east', 70);
     s = await h.state();
     got.lowered = s['game.shaped'] - sh1;
-    await press('l', 4, 40);
-    got.quarterL = (await h.state())['view.quarter'];
-    await press('r', 4, 40);
-    got.quarterR = (await h.state())['view.quarter'];
+    await press('l', 4, 60);
+    got.out = (await h.state())['view.step'];
+    await press('r', 4, 30);
+    await press('r', 4, 60);
+    got.in = (await h.state())['view.step'];
+    await press('l', 4, 60);
+    s = await h.state();
+    got.zoomed = Math.hypot(s['cursor.fx'] - c1[0], s['cursor.fz'] - c1[1]) - got.stickMoved; /* the cursor stays on the land */
     s = await h.state();
     const c2 = [s['cursor.fx'], s['cursor.fz']];
     await press('north', 4, 10);
@@ -103,7 +107,7 @@ for (const gpu of gpus) {
   const g = await run(gpu, true);
   const tests = [
     ['play starts', g.playing === 1], ['the panel picks a rival and begins', g.panel === 3 && g.picked === 1 && g.begun === 0], ['d-pad moves the cursor', g.dpadMoved > 1], ['the stick moves it', g.stickMoved > 1],
-    ['A raises', g.raised > 0], ['B lowers', g.lowered > 0], ['L turns', g.quarterL === -1], ['R turns back', g.quarterR === 0],
+    ['A raises', g.raised > 0], ['B lowers', g.lowered > 0], ['L steps out', g.out === 2], ['R steps in', g.in === 0], ['the cursor stays put', Math.abs(g.zoomed) < 0.01],
     ['Y jumps', g.poiMoved > 0.5], ['X to the bar', g.bar === 1], ['the bar picks a mode', g.mode === 1 && g.item === 7], ['B comes back', g.back === 0],
     ['the level tool', g.levelling === 1 && g.put === 0], ['the flag tool', g.placing === 1], ['A plants the flag and calls them', g.flag === 1 && g.flagMode === 3], ['select opens the map', g.overview === 2],
     ['B closes it', g.closed === 0], ['start pauses', g.paused === 0],

@@ -1,0 +1,4 @@
+texture.format = ktx2
+texture.mode = uastc
+texture.color = linear
+texture.mips = true

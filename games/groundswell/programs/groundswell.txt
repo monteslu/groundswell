@@ -2,6 +2,8 @@
 # extend: ../shaders/gsland.mjs
 # extend: ../shaders/gswater.mjs
 # extend: ../shaders/gssway.mjs
+# extend: ../shaders/gsghost.mjs
+# extend: ../shaders/gscloth.mjs
 # surveyed (tools/programs.mjs): 18 state(s) the runs drew
 standard+shadow+senv+l1001+xgsland
 standard+instbig+shadow+senv+icol+l1001
@@ -36,3 +38,32 @@ standard+vcol+instbig+shadow+senv+icol+l1001+xplain
 standard+vcol+shadow+senv+l1001+xplain
 # surveyed (tools/programs.mjs): 1 state(s) the runs drew
 depth+instbig+xgssway_plain
+# surveyed (tools/programs.mjs): 2 state(s) the runs drew
+standard+map+vcol+rep+instbig+shadow+senv+atest+ds+icol+l1001+xgssway
+standard+map+vcol+rep+instbig+nmap+shadow+senv+icol+l1001
+# closure (tools/programs.mjs): 2 state(s), the surveyed materials in the environments surveyed for their class
+standard+map+vcol+rep+instbig+nmap+shadow+senv+icol+l1001+xplain
+standard+map+vcol+rep+instbig+shadow+senv+atest+ds+icol+l1001+xgssway_plain
+# surveyed (tools/programs.mjs): 1 state(s) the runs drew
+standard+map+vcol+rep+instbig+nmap+rmap+shadow+senv+icol+l1001
+# closure (tools/programs.mjs): 1 state(s), the surveyed materials in the environments surveyed for their class
+standard+map+vcol+rep+instbig+nmap+rmap+shadow+senv+icol+l1001+xplain
+# surveyed (tools/programs.mjs): 3 state(s) the runs drew
+standard+vcol+instbig+shadow+senv+icol+l1001+xgsghost
+standard+map+vcol+rep+instbig+nmap+rmap+shadow+senv+icol+l1001+xgsghost
+depth+instbig+xgsghost
+# closure (tools/programs.mjs): 2 state(s), the surveyed materials in the environments surveyed for their class
+standard+map+vcol+rep+instbig+nmap+rmap+shadow+senv+icol+l1001+xgsghost_plain
+standard+vcol+instbig+shadow+senv+icol+l1001+xgsghost_plain
+# surveyed (tools/programs.mjs): 3 state(s) the runs drew
+standard+vcol+instbig+shadow+senv+icol+l1001+xgscloth
+standard+map+vcol+rep+instbig+shadow+senv+atest+icol+l1001+xgssway
+depth+instbig+xgscloth
+# closure (tools/programs.mjs): 2 state(s), the surveyed materials in the environments surveyed for their class
+standard+map+vcol+rep+instbig+shadow+senv+atest+icol+l1001+xgssway_plain
+standard+vcol+instbig+shadow+senv+icol+l1001+xgscloth_plain
+# surveyed (tools/programs.mjs): 2 state(s) the runs drew
+depth+instbig+xgscloth_plain
+depth+instbig+xgsghost_plain
+# surveyed (tools/programs.mjs): 1 state(s) the runs drew
+standard+trans+senv+l1001+xgswater

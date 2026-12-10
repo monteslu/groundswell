@@ -470,6 +470,7 @@ void gs_showcase(gs_world *g, int cx, int cz) {
   enforce_slopes(g);
   for (int i = 0; i < (int)(sizeof H / sizeof H[0]); i++) {
     int x = cx + H[i].x, z = cz + H[i].z, lo = 9;
+    if (g->h[z][x] < 1 || g->h[z + 1][x + 1] < 1) continue; /* (the sea's) */
     for (int b = z - H[i].z0; b <= z + H[i].z1 + 1; b++)
       for (int a = x - H[i].x0; a <= x + H[i].x1 + 1; a++) lo = imin(lo, g->h[b][a] < 1 ? 1 : g->h[b][a]);
     for (int b = z - H[i].z0; b <= z + H[i].z1 + 1; b++)
@@ -482,6 +483,7 @@ void gs_showcase(gs_world *g, int cx, int cz) {
     if (g->wk[i].alive && g->wk[i].faction == 0) kill_walker(g, i);
   gs_enforce_slopes(g);
   for (int i = 0; i < (int)(sizeof H / sizeof H[0]); i++) {
+    if (!gs_flat(g, cx + H[i].x, cz + H[i].z) || g->h[cz + H[i].z][cx + H[i].x] < 1) continue;
     for (int b = -2; b <= 2; b++)
       for (int a = -2; a <= 2; a++) g->wood[cz + H[i].z + b][cx + H[i].x + a] = 0;
     gs_found(g, 0, cx + H[i].x, cz + H[i].z, H[i].pop);
@@ -728,7 +730,7 @@ static int nearest_enemy_settle(const gs_world *g, const gs_walker *a, float r) 
   float bd = r * r;
   for (int i = 0; i < g->nst; i++) {
     const gs_settle *s = &g->st[i];
-    if (!s->alive || s->faction == a->faction) continue;
+    if (!s->alive || s->faction == a->faction || (g->phase == GS_CLASH && s->pop <= 0)) continue;
     float dx = (float)s->tx + 0.5f - a->x, dz = (float)s->tz + 0.5f - a->z, d = dx * dx + dz * dz;
     if (d < bd) bd = d, best = i;
   }

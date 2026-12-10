@@ -6,14 +6,16 @@ pinned in `scripts/deps.lock`, shipped as one dual GL + WebGPU cart (`build/cart
 | Path | What |
 |---|---|
 | `games/groundswell/src/sim.c` | the rules (no engine calls): the land lattice and its slope rule, the water's flow, walkers, settlements and their fields, mana, the rally flag and the modes |
-| `games/groundswell/src/god.c` | a god that is not the player: the newcomer bot (the hints on the screen and nothing else), the hints, and the rival god of the next step (off: `GS_MATCH` in `sim.h`) |
-| `games/groundswell/src/models.c` | the people, homes, trees and flags, built in code |
+| `games/groundswell/src/god.c` | a god that is not the player: the newcomer bot (the hints on the screen and nothing else), the hints, and the rival god, whose levels are the table `GOD`: a hand's speed, its rests, what it looks at, when it crosses the sea and when it fights; never anything the player does not have |
+| `tests/groundswell-matches.mjs` | whole matches, the newcomer bot against each rival: win rates and lengths |
+| `games/groundswell/src/models.c` | the people, beasts, trees, crops and flags, built in code |
+| `assets-src/` | what makes the assets: `homes.py` the homes (Blender, headless), `textures.sh` and `foliage.py` the photographed materials, `CREDITS.md` their sources (CC0 only) |
 | `games/groundswell/src/miniature.c` | the miniature blur: a pass of the engine's post chain |
 | `games/groundswell/src/soak.c` | `groundswell_soak`: the rules with no window (native), what `tests/groundswell-rules.mjs` runs |
 | `games/groundswell/src/view.c` | the 3D view: the land's chunks easing to the lattice, the water, people, homes, trees, the cursor, the settle preview, the walkers' ways |
 | `games/groundswell/src/hud.c` | the bottom bar, the counts, the hints, the tooltip, the overview map |
 | `games/groundswell/src/main.c` | the app: controls, the bar and the map, the bot through the pad (`groundswell_auto`), debug fields and commands |
-| `games/groundswell/shaders/` | `gsland.mjs` the ground, `gswater.mjs` the water, `gssway.mjs` what the wind moves |
+| `games/groundswell/shaders/` | `gsland.mjs` the ground, `gswater.mjs` the water, `gssway.mjs` what the wind moves, `gsghost.mjs` the homes (and the opening in one that hides the cursor), `gscloth.mjs` the people's clothes |
 | `games/groundswell/programs/groundswell.txt` | the program table; `scripts/survey.sh` refreshes it |
 
 Rules for changes:
@@ -21,9 +23,13 @@ Rules for changes:
 - Pad only, and only these: the d-pad and the left stick alike, A, B, X, Y, the shoulders, select and start. No
   triggers, no right stick, no chords. Prompts through `cartwheel/prompt.h`; no key names, no `key:` bindings
   (`tests/check-no-keys.mjs`).
+- The view looks one way (compose for it) and the shoulders step it close, normal and wide about the cursor; the
+  quarter turns are still there behind the `quarter` debug command.
 - Indirect control only: no selecting a person, no order to one. What the people do and why must show on screen.
-- The look is a miniature, a model town photographed on a table: a long lens, a warm low sun, chunky people and
-  homes, cut terraces, soft focus far from the cursor. Faction colour is on clothes, flags and trim; roofs stay natural.
+- The look is real, and small: photographed stone, tile, thatch, leaf and turf in late golden sun, as a miniature seen
+  through a long lens with a narrow band of focus. A place to want to live in; it darkens only when trouble comes.
+  Steps in the land, the cursor and the people must read at a glance, whatever it costs the realism. Faction colour is on
+  clothes, flags and trim. Every picture in the README is refreshed with a change of the look (`scripts/make-art.sh`).
   `showcase` (a debug command) sets the town the look is judged on.
 - No screen shake (the pad rumbles and the land moves); no strobe (every flash swells and fades).
 - Everything stands on the shown ground (`gv_ground`), never on the lattice's own height.

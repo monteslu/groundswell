@@ -3,8 +3,9 @@
 //   showcase   a town by the shore, its people out, with the miniature blur; no blur: without it
 //   early      the first seconds of a game
 //   shore      the shore raised and lowered without pause, as fast as a held button does (chunks rebuilt, the sea moving)
-//   late       a world grown for minutes: hundreds of homes and walkers
+//   late       twelve and a half minutes into a match: hundreds of homes and walkers on both sides
 //   late+land  the same with the land raised and lowered without pause under it
+//   rising, clash  the Groundswell heaving up the middle of the world; the last battle on it
 //   gather, fight   the mode changed as the timing starts: every walker plans a new way
 //   node tests/groundswell-perf.mjs [--gpu gl|webgpu|both] [--frames n]
 import { openCart, call } from './lib/romdev.mjs';
@@ -24,13 +25,13 @@ const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '-');
 
 async function measure(h, gpu, what, commands = []) {
   const before = (await h.state())['game.shaped'];
-  const r = await call('frame', { op: 'timing', frames: FRAMES, warmup: 30, series: true, commands, maxSeconds: 600 }, h.session, { timeoutMs: 900000 });
+  const r = await call('frame', { op: 'timing', frames: what === 'rising' ? 1200 : FRAMES, warmup: 30, series: true, commands, maxSeconds: 600 }, h.session, { timeoutMs: 900000 });
   const s = r.series || {};
   const sc = scaleOf(gpu);
   const toRef = (ms) => (sc && sc.b ? Math.max(0, (ms - (sc.a || 0)) / sc.b) : ms);
   const g = (s.gpuMs || s.gpu || []).filter((x) => x != null), c = (s.cpuMs || s.cpu || []).filter((x) => x != null);
   const gr = g.map(toRef);
-  console.log(`${gpu.padEnd(6)} ${what.padEnd(9)} GPU ${f2(mean(gr))} ms (p95 ${f2(pct(gr, 0.95))})${sc ? ' in 890M units' : ''}   CPU ${f2(mean(c))} ms (p95 ${f2(pct(c, 0.95))}, worst ${f2(Math.max(...c))})`);
+  console.log(`${gpu.padEnd(6)} ${what.padEnd(9)} GPU ${f2(mean(g))} ms (p95 ${f2(pct(g, 0.95))}, worst ${f2(Math.max(...g))}) on this card${sc ? `, ${f2(mean(gr))} (p95 ${f2(pct(gr, 0.95))}, worst ${f2(Math.max(...gr))}) in 890M units` : ''}   CPU ${f2(mean(c))} ms (p95 ${f2(pct(c, 0.95))}, worst ${f2(Math.max(...c))})`);
   console.log(`         land points moved while timed: ${(await h.state())['game.shaped'] - before}`);
   return { g, c };
 }
@@ -44,6 +45,9 @@ for (const gpu of gpus) {
     await h.command('showcase');
     await h.step(300);
     await measure(h, gpu, 'showcase');
+    for (const [z, n] of [[0, 'close'], [2, 'wide']]) { await h.command(`step ${z}`); await h.step(120); await measure(h, gpu, n); }
+    await h.command("step 1");
+    await h.step(90);
     await h.command('mini 0');
     await measure(h, gpu, 'no blur');
     await h.command('mini 1');
@@ -53,14 +57,16 @@ for (const gpu of gpus) {
     await h.step(60);
     await measure(h, gpu, 'shore');
     await h.command('churn 0');
-    await h.command('seed 7');
-    await h.command('speed 32');
-    await h.step(600);
-    await h.command('speed 1');
+    await h.command('seed 2');
+    await h.command('rival 1');
+    for (let i = 0; i < 5; i++) await h.command('warp 150');
     const st = await h.state();
-    console.log(`  late: ${st['game.settlements']} homes, ${st['game.walkers']} walking, rival ${st['game.rival_pop']}; drawn walkers ${st['view.walkers']}, buildings ${st['view.buildings']}, trees ${st['view.trees']}`);
+    console.log(`  late: ${st['game.settlements']} homes, ${st['game.walkers']} walking, rival ${st['game.rival_pop']}`);
     await h.step(120);
     await measure(h, gpu, 'late');
+    for (const [z, n] of [[0, 'late close'], [2, 'late wide']]) { await h.command(`step ${z}`); await h.step(120); await measure(h, gpu, n); }
+    await h.command('step 1');
+    await h.step(60);
     await h.command('churn 1');
     await h.step(60);
     await measure(h, gpu, 'late+land');
@@ -69,7 +75,14 @@ for (const gpu of gpus) {
       await h.command(`mode ${m}`);
       await measure(h, gpu, m === 1 ? 'gather' : 'fight');
     }
-    console.log(`  missing programs: ${st['cw.three.missing'] ?? '?'}`);
+    for (let i = 0; i < 1; i++) await h.command('warp 150');
+    await h.command('warp 50');
+    await h.command('goto 128 128');
+    await h.step(30);
+    await measure(h, gpu, 'rising');
+    for (let i = 0; i < 4; i++) { await h.step(300); }
+    await measure(h, gpu, 'clash');
+    console.log(`  missing programs: ${(await h.state())['cw.three.missing'] ?? '?'}`);
   } finally {
     await h.close();
   }

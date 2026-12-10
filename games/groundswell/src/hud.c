@@ -314,7 +314,7 @@ static void overview(const hud_state *h) {
   }
   /* where the view looks, a diamond turned with it, and the map's own cursor */
   cw_vec2 v = map_pt(h->ui->cam_x, h->ui->cam_z);
-  float yw = 0.7853982f + (float)h->ui->quarter * 1.5707963f, rx = 15.0f / GS_W * MAP_S, rz = 10.0f / GS_W * MAP_S;
+  float yw = 0.7853982f + (float)h->ui->quarter * 1.5707963f, rx = 15.0f * h->ui->zoom / GS_W * MAP_S, rz = 10.0f * h->ui->zoom / GS_W * MAP_S;
   cw_vec2 q[4];
   for (int i = 0; i < 4; i++) {
     float ax = (i == 0 || i == 3 ? -1 : 1) * rx, az = (i < 2 ? -1 : 1) * rz;
@@ -368,15 +368,16 @@ void hud_map_pixels(const gs_world *g, uint8_t *px) {
 static void pad_row(const hud_state *h) {
   const char *says[4] = { h->placing ? "plant" : h->levelling ? "level" : h->bar_focus ? "use" : "raise", h->placing ? "cancel" : h->levelling ? "done" : h->bar_focus ? "back" : "lower",
                           h->bar_focus ? "back" : "bar", "next" };
-  const float G = 46, T = 28, H = 64;
+  const float G = 46, T = 28, H = 112;
   float w = 28;
   for (int i = 0; i < 4; i++) w += cw_prompt_action_size(h->acts[i], 0, G).x + 10 + cw_font_measure(h->sans, says[i], &(cw_text_style){ .size = T }).width + 26;
   float x = 1896 - w, y = 24;
   panel(x, y, w, H, 18);
   x += 20;
+  cw_prompt_text(h->sans, "{zoom_out} out  {zoom_in} in   {map} map   {pause} pause", 0, cw_v2(x + 4, y + 68), T, INK, CW_ALIGN_LEFT);
   for (int i = 0; i < 4; i++) {
     bool down = cw_action_pressed(0, h->acts[i]);
-    cw_vec2 sz = cw_prompt_action(h->acts[i], 0, cw_v2(x, y + (H - G) * 0.5f), G, down ? GOLD : rgba(1, 1, 1, 1));
+    cw_vec2 sz = cw_prompt_action(h->acts[i], 0, cw_v2(x, y + 9), G, down ? GOLD : rgba(1, 1, 1, 1));
     x += sz.x + 10;
     x += text(h->sans, says[i], x, y + 14, T, down ? GOLD : INK, CW_ALIGN_LEFT) + 26;
   }
@@ -462,7 +463,7 @@ static void round_panel(const hud_state *h) {
     text(h->serif, "Two peoples, one world", 960, 222, 80, GOLD, CW_ALIGN_CENTER);
     text(h->sans, "Make level ground, and your people will settle it and grow.", 960, 330, 34, INK, CW_ALIGN_CENTER);
     text(h->sans, "Another god across the sea is doing the same. Leave it no people.", 960, 376, 34, INK, CW_ALIGN_CENTER);
-    text(h->sans, "If neither has won in sixteen minutes, the Groundswell comes: one hill, one last battle.", 960, 422, 30, QUIET, CW_ALIGN_CENTER);
+    text(h->sans, "If neither has won in sixteen minutes, the Groundswell comes: one hill, one last battle.", 960, 424, 26, QUIET, CW_ALIGN_CENTER);
     text(h->serif, "Your rival", 960, 516, 46, INK, CW_ALIGN_CENTER);
   }
   for (int i = 0; i < GS_LEVELS; i++) {

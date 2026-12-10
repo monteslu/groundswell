@@ -8,12 +8,13 @@
 
 #define SHARP 3.4f /* metres each side of the focus that stay sharp */
 #define SOFT 6.5f  /* and over which the blur then grows to all of it */
-#define NEAR_BLUR 0.5f /* how much of it in front of the focus, where homes being worked on may lie */
-#define BLUR 15.0f /* its radius, pixels of a 1080 line picture */
+#define NEAR_BLUR 0.8f /* how much of it in front of the focus, where homes being worked on may lie */
+#define BLUR 30.0f /* its radius, pixels of a 1080 line picture */
 
-static struct { float amount, focus; unsigned down, disc, fill, comp; } M;
+static struct { float amount, focus, size; unsigned down, disc, fill, comp; } M;
 
-void gm_miniature(bool on, float focus, float dt) {
+void gm_miniature(bool on, float focus, float size, float dt) {
+  M.size = size;
   M.amount += ((on ? 1.0f : 0.0f) - M.amount) * fminf(1, dt * 5);
   if (!on && M.amount < 0.02f) M.amount = 0;
   if (on && M.amount > 0.98f) M.amount = 1;
@@ -29,14 +30,14 @@ void gm_miniature(bool on, float focus, float dt) {
     float ndc = d * 2.0 - 1.0; \
     float z = -(u_pz.y - ndc * u_pz.w) / (ndc * u_pz.z - u_pz.x); \
     float k = smoothstep(0.0, 1.0, clamp((abs(z - u_lens.x) - u_lens.y) / u_lens.z, 0.0, 1.0)); \
-    float top = smoothstep(0.78, 0.98, uv.y); float low = 1.0 - smoothstep(0.04, 0.20, uv.y); \
+    float top = smoothstep(0.76, 0.97, uv.y); float low = 1.0 - smoothstep(0.08, 0.25, uv.y); \
     return d >= 1.0 ? 1.0 : max(top, low) * max(0.75, k) * (uv.y < 0.5 ? u_lens.w : 1.0); \
   })
 #define WGSL_COC S( \
   fn coc(uv: vec2f) -> f32 { \
     let z = cw_load(u_depth, uv).r; \
     let k = smoothstep(0.0, 1.0, clamp((abs(z - u.u_lens.x) - u.u_lens.y) / u.u_lens.z, 0.0, 1.0)); \
-    let top = smoothstep(0.78, 0.98, uv.y); let low = 1.0 - smoothstep(0.04, 0.20, uv.y); \
+    let top = smoothstep(0.76, 0.97, uv.y); let low = 1.0 - smoothstep(0.08, 0.25, uv.y); \
     return select(max(top, low) * max(0.75, k) * select(1.0, u.u_lens.w, uv.y < 0.5), 1.0, z > 1e30); \
   })
 
@@ -144,7 +145,7 @@ static void execute(cw_pass_ctx *ctx, void *u) {
   int w = (ctx->width + 1) / 2, h = (ctx->height + 1) / 2;
   cw_rt_format f = cw_pipeline_caps_get()->float_render ? CW_RT_RGBA16F : CW_RT_RGBA8;
   const cw_rt *a = cw_pass_rt(ctx, w, h, f, false), *b = cw_pass_rt(ctx, w, h, f, false);
-  float r = BLUR * (float)ctx->height / 1080.0f * 0.5f * M.amount;
+  float r = BLUR * (float)ctx->height / 1080.0f * 0.5f * M.amount * M.size;
   cw_pass_bind_target(ctx, a);
   cw_pass_use(M.down);
   lens(M.down, ctx);

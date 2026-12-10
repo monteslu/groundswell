@@ -8,6 +8,7 @@
 #include "cartwheel/pipeline.h"
 
 void gm_miniature_init(cw_pipeline *p);
-/* every rendered frame: on or off (it fades), the distance from the eye that is sharp (metres), seconds */
-void gm_miniature(bool on, float focus, float dt);
+/* every rendered frame: on or off (it fades), the distance from the eye that is sharp (metres), how strong against
+ * the normal view's, seconds */
+void gm_miniature(bool on, float focus, float size, float dt);
 #endif

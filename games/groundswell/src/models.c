@@ -8,12 +8,13 @@
 #define PI 3.14159265f
 typedef struct { float r, g, b; } col;
 typedef struct { float x, y, z; } v3;
-static struct { float *p, *n, *c; uint16_t *ix; int nv, ni, cv, ci; } M;
+static struct { float *p, *n, *c, *t; uint16_t *ix; int nv, ni, cv, ci; } M;
+static float UV[2]; /* the next vertex's place on its picture */
 
 static int vert(v3 p, v3 n, col c) {
   if (M.nv >= M.cv) {
     M.cv = M.cv ? M.cv * 2 : 256;
-    M.p = realloc(M.p, sizeof(float) * 3 * (size_t)M.cv), M.n = realloc(M.n, sizeof(float) * 3 * (size_t)M.cv), M.c = realloc(M.c, sizeof(float) * 3 * (size_t)M.cv);
+    M.p = realloc(M.p, sizeof(float) * 3 * (size_t)M.cv), M.n = realloc(M.n, sizeof(float) * 3 * (size_t)M.cv), M.c = realloc(M.c, sizeof(float) * 3 * (size_t)M.cv), M.t = realloc(M.t, sizeof(float) * 2 * (size_t)M.cv);
   }
   float l = sqrtf(n.x * n.x + n.y * n.y + n.z * n.z);
   if (l < 1e-9f) l = 1;
@@ -23,6 +24,7 @@ static int vert(v3 p, v3 n, col c) {
   q[0] = n.x / l, q[1] = n.y / l, q[2] = n.z / l;
   q = M.c + M.nv * 3;
   q[0] = c.r, q[1] = c.g, q[2] = c.b;
+  M.t[M.nv * 2] = UV[0], M.t[M.nv * 2 + 1] = UV[1];
   return M.nv++;
 }
 static void tri(int a, int b, int c) {
@@ -34,6 +36,7 @@ static t3_geometry *done(void) {
   t3_geometry_set_attribute(g, T3_ATTR_POSITION, t3_attribute_new(T3_FLOAT32, M.p, M.nv, 3));
   t3_geometry_set_attribute(g, T3_ATTR_NORMAL, t3_attribute_new(T3_FLOAT32, M.n, M.nv, 3));
   t3_geometry_set_attribute(g, T3_ATTR_COLOR, t3_attribute_new(T3_FLOAT32, M.c, M.nv, 3));
+  t3_geometry_set_attribute(g, T3_ATTR_UV, t3_attribute_new(T3_FLOAT32, M.t, M.nv, 2));
   t3_geometry_set_index(g, t3_attribute_new(T3_UINT16, M.ix, M.ni, 1));
   M.nv = M.ni = 0;
   return g;
@@ -45,11 +48,6 @@ static void quad(v3 a, v3 b, v3 c, v3 d, col c0, col c1) {
   v3 n = cross(sub(b, a), sub(d, a));
   int i = vert(a, n, c0), j = vert(b, n, c0), k = vert(c, n, c1), l = vert(d, n, c1);
   tri(i, j, k), tri(i, k, l);
-}
-static void face3(v3 a, v3 b, v3 c, col k) {
-  v3 n = cross(sub(b, a), sub(c, a));
-  int i = vert(a, n, k), j = vert(b, n, k), l = vert(c, n, k);
-  tri(i, j, l);
 }
 static col rgb(float r, float g, float b) { return (col){ r, g, b }; }
 static col dim(col c, float k) { return (col){ c.r * k, c.g * k, c.b * k }; }
@@ -67,41 +65,6 @@ static void box(float cx, float y, float cz, float w, float h, float d, float ry
   quad(q[3], q[1], q[5], q[7], lo, hi); /* +x */
   quad(q[0], q[2], q[6], q[4], lo, hi); /* -x */
   quad(q[6], q[7], q[5], q[4], dim(hi, 1.05f), dim(hi, 1.05f));
-}
-/* a gable roof over a w x d plan standing at y, its ridge along x (along z when turned), h tall; eaves hang over by o */
-static void gable(float cx, float y, float cz, float w, float d, float h, float o, bool turned, col c) {
-  float hw = w * 0.5f + o, hd = d * 0.5f + o, drop = h * o / (d * 0.5f) * 0.8f, th = 0.05f;
-  v3 a[2], b[2], r[2];
-  for (int i = 0; i < 2; i++) {
-    float x = i ? hw : -hw;
-    a[i] = (v3){ x, y - drop, hd }, b[i] = (v3){ x, y - drop, -hd }, r[i] = (v3){ x, y + h, 0 };
-  }
-#define AT(p) (turned ? (v3){ cx + (p).z, (p).y, cz - (p).x } : (v3){ cx + (p).x, (p).y, cz + (p).z })
-  col lo = dim(c, 0.70f), hi = dim(c, 1.08f);
-  /* courses of tiles, each lapping the one under it */
-  int rows = (int)(sqrtf(h * h + hd * hd) / 0.16f);
-  if (rows < 3) rows = 3;
-  for (int side = 0; side < 2; side++)
-    for (int q = 0; q < rows; q++) {
-      float t0 = (float)q / (float)rows, t1 = (float)(q + 1) / (float)rows, up = 0.035f;
-      v3 e0 = side ? b[1] : a[0], e1 = side ? b[0] : a[1], r0 = side ? r[1] : r[0], r1 = side ? r[0] : r[1];
-#define MIX(p, s, t, lift) ((v3){ (p).x + ((s).x - (p).x) * (t), (p).y + ((s).y - (p).y) * (t) + (lift), (p).z + ((s).z - (p).z) * (t) })
-      v3 p0 = MIX(e0, r0, t0, up), p1 = MIX(e1, r1, t0, up), p2 = MIX(e1, r1, t1, 0.004f), p3 = MIX(e0, r0, t1, 0.004f);
-      float sh = 0.86f + 0.14f * (float)(q & 1);
-      quad(AT(p0), AT(p1), AT(p2), AT(p3), dim(hi, sh), dim(hi, sh * 0.62f));
-      v3 d0 = MIX(e0, r0, t0, 0), d1 = MIX(e1, r1, t0, 0);
-      quad(AT(d0), AT(d1), AT(p1), AT(p0), dim(lo, 0.8f), dim(hi, 1.0f));
-    }
-#undef MIX
-  face3(AT(a[1]), AT(b[1]), AT(r[1]), dim(c, 0.6f));
-  face3(AT(b[0]), AT(a[0]), AT(r[0]), dim(c, 0.6f));
-  /* the eaves' thickness */
-  v3 a2[2] = { a[0], a[1] }, b2[2] = { b[0], b[1] };
-  for (int i = 0; i < 2; i++) a2[i].y -= th, b2[i].y -= th;
-  quad(AT(a2[0]), AT(a2[1]), AT(a[1]), AT(a[0]), dim(c, 0.4f), dim(c, 0.45f));
-  quad(AT(b2[1]), AT(b2[0]), AT(b[0]), AT(b[1]), dim(c, 0.4f), dim(c, 0.45f));
-  quad(AT(b2[0]), AT(b2[1]), AT(a2[1]), AT(a2[0]), dim(c, 0.3f), dim(c, 0.3f));
-#undef AT
 }
 /* a round solid standing at y: radius r0 at its foot, r1 at its top; a lid when r1 is not a point */
 static void round_(float cx, float y, float cz, float r0, float r1, float h, int seg, float turn, col c0, col c1) {
@@ -163,7 +126,8 @@ static void shape_from(int from, float sx, float sy, float sz, float cy, float l
 t3_geometry *gm_tunic(void) {
   col w = rgb(1, 1, 1), belt = rgb(0.09f, 0.06f, 0.04f);
   int at = M.nv;
-  round_(0, 0.375f, 0, 0.098f, 0.086f, 0.135f, 12, 0, dim(w, 0.50f), dim(w, 0.85f)); /* the skirt of it, straight, to the waist */
+  ball(0, 0.435f, 0, 0.084f, 0.070f, 0.084f, 10, 0, 0, 0, dim(w, 0.35f), dim(w, 0.45f)); /* the hips, under it: no pose opens a gap */
+  round_(0, 0.290f, 0, 0.122f, 0.086f, 0.220f, 14, 0, dim(w, 0.42f), dim(w, 0.82f)); /* the skirt of it, straight, to the waist */
   round_(0, 0.500f, 0, 0.088f, 0.088f, 0.038f, 12, 0, belt, belt);
   round_(0, 0.535f, 0, 0.084f, 0.130f, 0.165f, 12, 0, dim(w, 0.8f), w); /* the chest, widening to the shoulders */
   shape_from(at, 1.0f, 1, 0.76f, 0, 0);
@@ -183,23 +147,43 @@ t3_geometry *gm_sash(void) { /* a broad belt with its end hanging, and a kerchie
   return done();
 }
 t3_geometry *gm_head(void) {
-  col s = rgb(1, 1, 1), eye = rgb(0.06f, 0.04f, 0.03f);
-  round_(0, 0.72f, 0, 0.036f, 0.034f, 0.08f, 8, 0, dim(s, 0.7f), dim(s, 0.85f));
-  ball(0, 0.880f, 0.008f, 0.094f, 0.112f, 0.100f, 12, 0, 0, 0, dim(s, 0.75f), s);
-  ball(0, 0.870f, 0.108f, 0.016f, 0.021f, 0.020f, 5, 0, 0, 0, s, s); /* a nose */
-  for (int i = -1; i <= 1; i += 2) ball((float)i * 0.038f, 0.896f, 0.096f, 0.013f, 0.018f, 0.010f, 5, 0, 0, 0, eye, eye);
+  col s = rgb(1, 1, 1), eye = rgb(0.10f, 0.07f, 0.05f), red = rgb(1.0f, 0.72f, 0.66f);
+  round_(0, 0.71f, 0, 0.038f, 0.034f, 0.08f, 8, 0, dim(s, 0.55f), dim(s, 0.75f));
+  ball(0, 0.892f, -0.004f, 0.084f, 0.096f, 0.094f, 12, 0, 0, 0, dim(s, 0.85f), s); /* the skull */
+  ball(0, 0.832f, 0.022f, 0.062f, 0.066f, 0.068f, 10, 0, 0, 0, dim(s, 0.62f), dim(s, 0.95f)); /* the jaw */
+  ball(0, 0.905f, 0.068f, 0.062f, 0.014f, 0.026f, 8, 0, 0, 0, dim(s, 0.7f), s); /* the brow */
+  ball(0, 0.866f, 0.094f, 0.014f, 0.028f, 0.020f, 6, 0, 0, 0, dim(s, 0.8f), s); /* a nose */
+  ball(0, 0.826f, 0.084f, 0.024f, 0.006f, 0.008f, 6, 0, 0, 0, dim(red, 0.55f), dim(red, 0.6f));
+  for (int i = -1; i <= 1; i += 2) {
+    ball((float)i * 0.034f, 0.886f, 0.079f, 0.013f, 0.009f, 0.010f, 5, 0, 0, 0, eye, eye);
+    ball((float)i * 0.046f, 0.852f, 0.060f, 0.024f, 0.022f, 0.022f, 6, 0, 0, 0, red, red); /* cheeks the wind has been at */
+    ball((float)i * 0.085f, 0.872f, -0.004f, 0.012f, 0.026f, 0.018f, 5, 0, 0, 0, dim(red, 0.8f), dim(s, 0.9f)); /* ears */
+  }
   return done();
 }
-t3_geometry *gm_arm(void) { /* bare: an instance's colour is the skin's */
+t3_geometry *gm_arm(void) { /* what the sleeve leaves bare, the wrist and the hand: an instance's colour is the skin's */
   col w = rgb(1, 1, 1);
-  round_(0, -0.275f, 0, 0.026f, 0.038f, 0.285f, 8, 0, dim(w, 0.85f), w);
-  ball(0, -0.295f, 0, 0.036f, 0.040f, 0.036f, 7, 0, 0, 0, w, w);
+  round_(0, -0.265f, 0, 0.025f, 0.028f, 0.06f, 8, 0, dim(w, 0.8f), w);
+  ball(0, -0.288f, 0.004f, 0.020f, 0.030f, 0.030f, 7, 0, 0, 0, w, w);
+  ball(0, -0.318f, 0.012f, 0.015f, 0.026f, 0.024f, 6, 0, 0, 0, dim(w, 0.8f), w); /* fingers, curled */
+  ball(0, -0.288f, 0.034f, 0.010f, 0.020f, 0.012f, 5, 0, 0, 0, w, w);
+  return done();
+}
+t3_geometry *gm_sleeve(void) { /* to the wrist, loose, gathered at the cuff */
+  col w = rgb(1, 1, 1);
+  round_(0, -0.130f, 0, 0.050f, 0.056f, 0.150f, 9, 0, dim(w, 0.78f), w);
+  ball(0, -0.130f, -0.004f, 0.050f, 0.044f, 0.050f, 8, 0.12f, 3, 0, dim(w, 0.8f), dim(w, 0.9f)); /* the elbow's folds */
+  round_(0, -0.235f, 0, 0.040f, 0.050f, 0.115f, 9, 0, dim(w, 0.62f), dim(w, 0.85f));
+  round_(0, -0.243f, 0, 0.043f, 0.043f, 0.016f, 9, 0, dim(w, 0.5f), dim(w, 0.55f));
+  ball(0, 0.010f, 0, 0.058f, 0.045f, 0.058f, 8, 0, 0, 0.4f, w, w);
   return done();
 }
 t3_geometry *gm_leg(void) {
   col t = rgb(0.33f, 0.22f, 0.12f), b = rgb(0.06f, 0.035f, 0.02f);
-  round_(0, -0.33f, 0, 0.034f, 0.054f, 0.36f, 8, 0, dim(t, 0.8f), t);
-  round_(0, -0.40f, 0, 0.042f, 0.046f, 0.13f, 8, 0, b, dim(b, 1.6f));
+  ball(0, 0.0f, 0, 0.062f, 0.060f, 0.062f, 8, 0, 0, 0, t, t);
+  round_(0, -0.33f, 0, 0.040f, 0.062f, 0.36f, 8, 0, dim(t, 0.8f), t);
+  round_(0, -0.40f, 0, 0.043f, 0.050f, 0.13f, 8, 0, b, dim(b, 1.8f));
+  for (int i = 0; i < 3; i++) round_(0, -0.262f + 0.035f * (float)i, 0, 0.047f + 0.003f * (float)i, 0.046f + 0.003f * (float)i, 0.012f, 8, 0, dim(t, 1.5f), dim(t, 1.7f)); /* the shins wrapped */
   box(0, -0.44f, 0.028f, 0.072f, 0.055f, 0.140f, 0, b);
   return done();
 }
@@ -224,205 +208,186 @@ t3_geometry *gm_spear(void) {
   return done();
 }
 
-/* ── homes ───────────────────────────────────────────────────────────── */
-static const col THATCH = { 0.62f, 0.43f, 0.17f }, TILE = { 0.62f, 0.20f, 0.085f }, SLATE = { 0.22f, 0.26f, 0.33f };
-static const col PLASTER = { 0.86f, 0.76f, 0.58f }, TIMBER = { 0.17f, 0.095f, 0.05f }, STONE = { 0.43f, 0.41f, 0.38f }, DOOR = { 0.10f, 0.055f, 0.03f },
-                 GLOW = { 1.5f, 0.85f, 0.30f }, STRAW = { 0.72f, 0.52f, 0.16f }, HIDE = { 0.78f, 0.69f, 0.52f };
-#define SINK 0.5f /* how far a wall reaches into the ground */
-#define FACE 1
-/* a timbered house w x d, walls h over the ground: posts at its corners, a beam, a door and windows in its +z face */
-static void house(float cx, float cz, float w, float d, float h, bool turned, col wall) {
-  float ry = turned ? PI * 0.5f : 0;
-  box(cx, -SINK, cz, w, h + SINK, d, ry, wall);
-  float W = turned ? d : w, D = turned ? w : d;
-  box(cx, -SINK, cz, W + 0.05f, SINK + 0.10f, D + 0.05f, 0, STONE);
-  for (int i = 0; i < 4; i++) box(cx + (i & 1 ? 0.5f : -0.5f) * W, -SINK, cz + (i & 2 ? 0.5f : -0.5f) * D, 0.08f, h + SINK, 0.08f, 0, TIMBER);
-  box(cx, h - 0.06f, cz, W + 0.04f, 0.07f, D + 0.04f, 0, TIMBER);
-  box(cx, 0, cz + D * 0.5f, W * 0.20f, fminf(0.42f, h * 0.7f), 0.05f, 0, DOOR);
-  box(cx + W * 0.5f, 0, cz - D * 0.12f, 0.05f, fminf(0.42f, h * 0.7f), D * 0.20f, 0, DOOR);
-  for (int s = -1; s <= 1; s += 2) {
-    box(cx + (float)s * W * 0.30f, h * 0.42f, cz + D * 0.5f, 0.13f, 0.16f, 0.035f, 0, GLOW);
-    box(cx + W * 0.5f, h * 0.42f, cz + (float)s * D * 0.31f, 0.035f, 0.16f, 0.13f, 0, GLOW);
-    box(cx - W * 0.5f, h * 0.42f, cz + (float)s * D * 0.28f, 0.035f, 0.16f, 0.13f, 0, GLOW);
-    box(cx + (float)s * W * 0.26f, h * 0.42f, cz - D * 0.5f, 0.13f, 0.16f, 0.035f, 0, GLOW);
-  }
-}
-static void fence(float x0, float z0, float x1, float z1) {
-  float dx = x1 - x0, dz = z1 - z0, l = sqrtf(dx * dx + dz * dz);
-  int n = (int)(l / 0.28f);
-  for (int i = 0; i <= n; i++) box(x0 + dx * (float)i / (float)n, -0.3f, z0 + dz * (float)i / (float)n, 0.05f, 0.56f, 0.05f, 0, dim(TIMBER, 1.6f));
-  box((x0 + x1) * 0.5f, 0.15f, (z0 + z1) * 0.5f, l, 0.04f, 0.03f, atan2f(-dz, dx), dim(TIMBER, 1.8f));
-}
-static void hay(float x, float z) { ball(x, 0.10f, z, 0.20f, 0.24f, 0.20f, 8, 0.15f, 3, 0.2f, dim(STRAW, 0.6f), STRAW); }
-static void tower(float x, float z, float r, float h) {
-  round_(x, -SINK, z, r * 1.06f, r, h + SINK, 12, 0, dim(STONE, 0.55f), dim(STONE, 1.15f));
-  round_(x, h - 0.12f, z, r * 1.18f, r * 1.22f, 0.22f, 12, 0, dim(STONE, 0.8f), dim(STONE, 1.2f));
-  for (int i = 0; i < 4; i++) {
-    float a = (float)i * PI * 0.5f + 0.4f;
-    box(x + cosf(a) * r, h * 0.6f, z + sinf(a) * r, 0.06f, 0.16f, 0.06f, -a, GLOW);
-  }
-}
-#define TENT_R 0.46f
-t3_geometry *gm_home(int tier) {
-  switch (tier) {
-  case 1: /* a camp: two hide tents round a fire */
-    round_(-0.26f, -0.12f, -0.12f, TENT_R + 0.06f, 0.03f, 0.86f, 7, 0.3f, dim(HIDE, 0.6f), HIDE);
-    for (int i = 0; i < 3; i++) box(-0.26f + cosf((float)i * 2.1f) * 0.05f, 0.62f, -0.12f + sinf((float)i * 2.1f) * 0.05f, 0.025f, 0.26f, 0.025f, (float)i, TIMBER);
-    for (int i = 0; i < 6; i++) box(0.36f + cosf((float)i * 1.05f) * 0.17f, -0.1f, 0.34f + sinf((float)i * 1.05f) * 0.17f, 0.08f, 0.17f, 0.08f, (float)i, dim(STONE, 0.8f));
-    round_(0.36f, 0.0f, 0.34f, 0.09f, 0.0f, 0.22f, 5, 0, rgb(2.4f, 0.7f, 0.12f), rgb(2.4f, 1.3f, 0.3f));
-    box(0.12f, -0.1f, 0.62f, 0.42f, 0.19f, 0.11f, 0.5f, dim(TIMBER, 1.7f));
-    break;
-  case 2: /* a lodge: one long room under a steep roof */
-    house(0, 0, 1.15f, 0.88f, 0.46f, false, rgb(0.42f, 0.25f, 0.12f));
-    box(-0.32f, 0.5f, -0.12f, 0.17f, 0.72f, 0.17f, 0, dim(STONE, 0.85f));
-    box(0.78f, -0.2f, 0.25f, 0.18f, 0.42f, 0.5f, 0, dim(TIMBER, 1.9f)); /* the woodpile */
-    gable(0, 0.44f, 0, 1.15f, 0.88f, 0.62f, 0.13f, false, THATCH);
-    break;
-  case 3: /* a homestead: a house with a wing, its yard and hay */
-    house(-0.18f, -0.22f, 1.35f, 0.92f, 0.60f, false, PLASTER);
-    house(0.36f, 0.42f, 0.74f, 0.86f, 0.48f, false, PLASTER);
-    box(-0.55f, 0.6f, -0.22f, 0.20f, 0.86f, 0.20f, 0, dim(STONE, 0.85f));
-    fence(-0.95f, 0.42f, -0.95f, 1.0f), fence(-0.95f, 1.0f, 0.85f, 1.0f);
-    hay(-0.62f, 0.66f), hay(-0.30f, 0.72f);
-    gable(-0.18f, 0.58f, -0.22f, 1.35f, 0.92f, 0.60f, 0.13f, false, TILE);
-    gable(0.36f, 0.46f, 0.42f, 0.86f, 0.74f, 0.50f, 0.12f, true, TILE);
-    break;
-  case 4: /* a hall: two storeys of stone and timber with a bell tower */
-    house(0, -0.1f, 1.95f, 1.10f, 0.98f, false, PLASTER);
-    box(0, -SINK, -0.1f, 2.02f, SINK + 0.46f, 1.17f, 0, STONE);
-    house(0.0f, 0.62f, 0.66f, 0.5f, 0.74f, false, PLASTER);
-    box(-0.78f, -SINK, 0.48f, 0.56f, 1.55f + SINK, 0.56f, 0, STONE);
-    for (int s = -1; s <= 1; s++) box(-0.2f + (float)s * 0.62f, 0.58f, 0.46f, 0.15f, 0.22f, 0.04f, 0, GLOW);
-    for (int s = -1; s <= 1; s++) box(0.985f, 0.56f, -0.1f + (float)s * 0.34f, 0.04f, 0.22f, 0.14f, 0, GLOW);
-    box(-0.78f, 1.12f, 0.77f, 0.2f, 0.26f, 0.04f, 0, dim(DOOR, 0.6f));
-    box(-0.49f, 1.12f, 0.48f, 0.04f, 0.26f, 0.2f, 0, dim(DOOR, 0.6f));
-    box(0.62f, 1.0f, -0.35f, 0.22f, 0.72f, 0.22f, 0, dim(STONE, 0.85f));
-    gable(0, 0.96f, -0.1f, 1.95f, 1.10f, 0.72f, 0.15f, false, TILE);
-    gable(0.0f, 0.72f, 0.62f, 0.62f, 0.66f, 0.44f, 0.10f, true, TILE);
-    round_(-0.78f, 1.55f, 0.48f, 0.50f, 0.0f, 0.72f, 4, PI * 0.25f, dim(SLATE, 0.8f), dim(SLATE, 1.2f));
-    break;
-  default: { /* a citadel: a keep in a ring of walls, a tower at every corner */
-    const float c = 1.28f, wh = 0.62f;
-    for (int s = -1; s <= 1; s += 2) {
-      box(0, -SINK, (float)s * c, 2 * c, wh + SINK, 0.20f, 0, STONE);
-      box((float)s * c, -SINK, 0, 0.20f, wh + SINK, 2 * c, 0, STONE);
-      for (int i = -3; i <= 3; i++) {
-        box((float)i * 0.32f, wh, (float)s * c, 0.15f, 0.13f, 0.22f, 0, dim(STONE, 1.15f));
-        box((float)s * c, wh, (float)i * 0.32f, 0.22f, 0.13f, 0.15f, 0, dim(STONE, 1.15f));
-      }
-      box(0, 0, (float)s * (c + 0.02f), 0.42f, 0.48f, 0.22f, 0, DOOR);
-    }
-    for (int i = 0; i < 4; i++) tower(i & 1 ? c : -c, i & 2 ? c : -c, 0.29f, 1.12f);
-    box(0, -SINK, 0, 1.22f, 1.5f + SINK, 1.22f, 0, dim(STONE, 1.1f));
-    box(0, 1.46f, 0, 1.34f, 0.16f, 1.34f, 0, dim(STONE, 1.25f));
-    box(0, 1.5f, 0, 0.82f, 0.62f, 0.82f, 0, dim(STONE, 1.1f));
-    for (int i = 0; i < 4; i++) {
-      float a = (float)i * PI * 0.5f;
-      for (int s = -1; s <= 1; s += 2) box(cosf(a) * 0.61f - sinf(a) * 0.3f * (float)s, 0.78f, sinf(a) * 0.61f + cosf(a) * 0.3f * (float)s, 0.05f, 0.26f, 0.14f, -a, GLOW);
-      box(cosf(a) * 0.41f, 1.74f, sinf(a) * 0.41f, 0.05f, 0.2f, 0.14f, -a, GLOW);
-    }
-    for (int i = 0; i < 4; i++) round_(i & 1 ? 1.28f : -1.28f, 1.22f, i & 2 ? 1.28f : -1.28f, 0.41f, 0.0f, 0.74f, 12, 0, dim(SLATE, 0.8f), dim(SLATE, 1.25f));
-    round_(0, 2.1f, 0, 0.66f, 0.0f, 0.92f, 4, PI * 0.25f, dim(SLATE, 0.8f), dim(SLATE, 1.25f));
-    break;
-  }
-  }
-  return done();
-}
-/* what is in the people's colour (white here): cloths hung on the walls, a tent, the bands under a tower's cone */
-t3_geometry *gm_home_trim(int tier) {
-  col w = rgb(1, 1, 1);
-  switch (tier) {
-  case 1: /* the second tent, and a band round the first */
-    round_(0.30f, -0.12f, -0.36f, TENT_R - 0.04f, 0.03f, 0.74f, 7, 0.1f, dim(w, 0.55f), w);
-    round_(-0.26f, 0.17f, -0.12f, 0.365f, 0.285f, 0.14f, 7, 0.3f, dim(w, 0.9f), w);
-    break;
-  case 2: /* a cloth by the door, an awning over the woodpile */
-    box(0.34f, 0.06f, 0.475f, 0.20f, 0.34f, 0.03f, 0, w), box(0.595f, 0.06f, -0.30f, 0.03f, 0.34f, 0.20f, 0, w);
-    break;
-  case 3:
-    box(-0.60f, 0.08f, 0.27f, 0.22f, 0.44f, 0.03f, 0, w), box(0.755f, 0.06f, 0.62f, 0.03f, 0.36f, 0.22f, 0, w), box(0.52f, 0.10f, -0.50f, 0.03f, 0.42f, 0.22f, 0, w);
-    box(0.36f, 0.40f, 0.95f, 0.62f, 0.04f, 0.26f, 0, w); /* the awning over the door */
-    break;
-  case 4:
-    for (int s = -1; s <= 1; s += 2) box((float)s * 0.62f + 0.12f, 0.34f, 0.475f, 0.22f, 0.54f, 0.03f, 0, w), box(1.005f, 0.34f, -0.1f + (float)s * 0.36f, 0.03f, 0.54f, 0.22f, 0, w);
-    box(-0.78f, 0.46f, 0.775f, 0.26f, 0.56f, 0.03f, 0, w), box(-0.485f, 0.46f, 0.48f, 0.03f, 0.56f, 0.26f, 0, w);
-    box(-0.78f, 1.46f, 0.48f, 0.64f, 0.09f, 0.64f, 0, w);
-    break;
-  default:
-    for (int i = 0; i < 4; i++) round_(i & 1 ? 1.28f : -1.28f, 1.10f, i & 2 ? 1.28f : -1.28f, 0.365f, 0.365f, 0.14f, 12, 0, w, w);
-    for (int i = 0; i < 4; i++) { /* long banners down the keep */
-      float a = (float)i * PI * 0.5f;
-      box(cosf(a) * 0.63f, 0.56f, sinf(a) * 0.63f, 0.03f, 0.84f, 0.30f, -a, w);
-    }
-    box(0, 1.60f, 0, 1.36f, 0.07f, 1.36f, 0, w);
-    break;
-  }
-  return done();
-}
+/* ── homes (their models are assets-src/homes.py's) ───────────────────── */
 float gm_home_top(int tier) {
-  static const float T[6] = { 0, 0.72f, 1.06f, 1.18f, 2.27f, 3.02f };
+  static const float T[6] = { 0, 0.82f, 1.80f, 2.12f, 3.88f, 5.30f };
   return T[tier];
 }
 float gm_home_half(int tier) {
-  static const float T[6] = { 0, 0.75f, 0.78f, 1.0f, 1.1f, 1.55f };
+  static const float T[6] = { 0, 0.80f, 0.82f, 1.10f, 1.30f, 2.05f };
   return T[tier];
 }
 int gm_home_feet(int tier, float out[][2], int cap) {
-  /* (the tent's skirts for a camp: 0.12 m in the ground; the outermost walls for the rest: SINK in it) */
+  /* the outermost walls and towers */
   static const float F[6][8][2] = { { { 0 } },
-    { { -0.26f, 0.40f }, { -0.26f, -0.64f }, { -0.78f, -0.12f }, { 0.26f, -0.12f }, { 0.72f, -0.36f }, { 0.30f, -0.78f }, { 0.36f, 0.51f }, { 0.53f, 0.34f } },
-    { { -0.6f, -0.46f }, { 0.6f, -0.46f }, { -0.6f, 0.46f }, { 0.6f, 0.46f }, { 0.86f, 0.5f }, { 0.86f, 0 }, { 0, 0 }, { 0, 0 } },
-    { { -0.88f, -0.7f }, { 0.52f, -0.7f }, { -0.88f, 0.26f }, { 0.75f, 0.87f }, { -0.95f, 1.0f }, { 0.85f, 1.0f }, { 0, 0 }, { 0, 0 } },
-    { { -1.06f, -0.68f }, { 1.0f, -0.68f }, { -1.06f, 0.76f }, { 1.0f, 0.48f }, { 0.35f, 0.89f }, { -0.35f, 0.89f }, { 0, 0 }, { 0, 0 } },
-    { { -1.5f, -1.5f }, { 1.5f, -1.5f }, { -1.5f, 1.5f }, { 1.5f, 1.5f }, { 0, 1.4f }, { 0, -1.4f }, { 1.4f, 0 }, { -1.4f, 0 } } };
+    { { 0.1f, -0.5f }, { -0.7f, 0.1f }, { 0.75f, -0.5f }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
+    { { -0.72f, -0.5f }, { 0.72f, -0.5f }, { -0.72f, 0.5f }, { 0.72f, 0.5f }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
+    { { -1.02f, 0.28f }, { -1.02f, -0.82f }, { 0.72f, -0.82f }, { 0.94f, 0.92f }, { 0.1f, 0.92f }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
+    { { -0.92f, -0.72f }, { 1.28f, -0.72f }, { 1.28f, 0.62f }, { -1.35f, 0.85f }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
+    { { -2.0f, -2.0f }, { 2.0f, -2.0f }, { -2.0f, 2.0f }, { 2.0f, 2.0f }, { 0, 2.0f }, { 0, -1.8f }, { 1.8f, 0 }, { -1.8f, 0 } } };
   int n = cap < 8 ? cap : 8;
   for (int i = 0; i < n; i++) out[i][0] = F[tier][i][0], out[i][1] = F[tier][i][1];
   return n;
 }
 
-/* ── trees and the rest ──────────────────────────────────────────────── */
-t3_geometry *gm_tree(int kind) {
-  col bark = rgb(0.16f, 0.095f, 0.05f);
-  switch (kind) {
-  case 0: { /* a broadleaf: a crown of lumps */
-    round_(0, -0.2f, 0, 0.10f, 0.055f, 0.72f, 6, 0, dim(bark, 0.6f), bark);
-    col lo = rgb(0.075f, 0.18f, 0.030f), hi = rgb(0.27f, 0.50f, 0.075f);
-    ball(0, 0.80f, 0, 0.40f, 0.36f, 0.40f, 9, 0.28f, 1, 0, lo, hi);
-    ball(0.24f, 0.66f, 0.12f, 0.26f, 0.24f, 0.26f, 8, 0.28f, 2, 0, lo, dim(hi, 0.9f));
-    ball(-0.22f, 0.70f, 0.16f, 0.25f, 0.23f, 0.25f, 8, 0.28f, 3, 0, lo, dim(hi, 0.95f));
-    ball(-0.04f, 0.68f, -0.26f, 0.27f, 0.23f, 0.25f, 8, 0.28f, 4, 0, lo, dim(hi, 0.85f));
-    ball(0.05f, 1.06f, 0.02f, 0.23f, 0.20f, 0.23f, 8, 0.25f, 5, 0, dim(hi, 0.7f), dim(hi, 1.15f));
-    break;
+/* ── what grows ──────────────────────────────────────────────────────── */
+/* on one picture (assets/tex/leaf.png, four by four cells: assets-src/foliage.py) */
+enum { L_OAK = 0, L_OAK2, L_BIRCH, L_HAW, L_SPRUCE, L_SPRUCE2, L_PINE, L_WILLOW, L_GRASS, L_LONG, L_FERN, L_WHEAT, L_BARK, L_BARK_PALE, L_BARK_RED, L_PLAIN };
+static void uv(int cell, float u, float v) {
+  const float pad = 0.006f;
+  UV[0] = ((float)(cell & 3) + pad + u * (1 - 2 * pad)) * 0.25f, UV[1] = ((float)(cell >> 2) + pad + v * (1 - 2 * pad)) * 0.25f;
+}
+static uint32_t TR = 1;
+static float tr(float lo, float hi) {
+  TR ^= TR << 13, TR ^= TR >> 17, TR ^= TR << 5;
+  return lo + (hi - lo) * (float)(TR >> 8) / 16777216.0f;
+}
+/* a limb: a tube from a to b, its girth from r0 to r1, bent by `bend` in its middle */
+static void limb(v3 a, v3 b, float r0, float r1, v3 bend, int cell, col c) {
+  enum { SEG = 6, RINGS = 4 };
+  int base = M.nv;
+  for (int j = 0; j <= RINGS; j++) {
+    float t = (float)j / RINGS, w = 4 * t * (1 - t), rr = r0 + (r1 - r0) * t;
+    v3 o = { a.x + (b.x - a.x) * t + bend.x * w, a.y + (b.y - a.y) * t + bend.y * w, a.z + (b.z - a.z) * t + bend.z * w };
+    for (int i = 0; i <= SEG; i++) {
+      float ph = (float)i / SEG * 2 * PI, cx = cosf(ph), cz = sinf(ph);
+      uv(cell, 0.05f + 0.9f * (float)i / SEG, 0.95f - 0.9f * t);
+      vert((v3){ o.x + cx * rr, o.y, o.z + cz * rr }, (v3){ cx, 0.15f, cz }, dim(c, 0.65f + 0.35f * t));
+    }
   }
-  case 1: { /* a fir: skirts of boughs */
-    round_(0, -0.2f, 0, 0.08f, 0.05f, 0.5f, 6, 0, dim(bark, 0.5f), bark);
-    static const float FY[4] = { 0.20f, 0.52f, 0.82f, 1.10f }, FB[4] = { 0.43f, 0.36f, 0.27f, 0.18f }, FT[4] = { 0.24f, 0.18f, 0.12f, 0.0f }, FH[4] = { 0.40f, 0.36f, 0.34f, 0.40f };
-    for (int i = 0; i < 4; i++) {
-      float t = (float)i / 3.0f;
-      /* (closed underneath: an open skirt's shadow has holes in it) */
-      round_(0, FY[i] - 0.002f, 0, 0.02f, FB[i], 0.002f, 11, 0.4f * (float)i, rgb(0.03f, 0.10f, 0.04f), rgb(0.03f, 0.10f, 0.04f));
-      round_(0, FY[i], 0, FB[i], FT[i], FH[i], 11, 0.4f * (float)i, rgb(0.035f, 0.13f, 0.055f), rgb(0.10f + 0.05f * t, 0.30f + 0.08f * t, 0.12f));
+  for (int j = 0; j < RINGS; j++)
+    for (int i = 0; i < SEG; i++) {
+      int q = base + j * (SEG + 1) + i;
+      tri(q, q + SEG + 1, q + SEG + 2), tri(q, q + SEG + 2, q + 1);
+    }
+}
+/* a spray of leaves on a card at o, w wide and h tall, its face turned yaw and tipped pitch; it shades by n (the crown's
+ * own outward way, so the crown lights as one soft mass); hung: from its top edge, else about its middle */
+static void card(v3 o, float w, float h, float yaw, float pitch, v3 n, int cell, col c, bool hung) {
+  float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch);
+  v3 rt = { cy, 0, -sy }, up = { sy * sp, cp, cy * sp };
+  int i[4];
+  for (int k = 0; k < 4; k++) {
+    float x = (k & 1 ? 0.5f : -0.5f) * w, y = hung ? (k & 2 ? 0 : -h) : (k & 2 ? 0.5f : -0.5f) * h;
+    float vt = cell == L_GRASS ? 0.66f : cell == L_LONG ? 0.28f : cell == L_FERN ? 0.5f : 0; /* (how much of the cell's head is empty) */
+    uv(cell, k & 1 ? 1 : 0, k & 2 ? vt : 1);
+    i[k] = vert((v3){ o.x + rt.x * x + up.x * y, o.y + up.y * y, o.z + rt.z * x + up.z * y }, n, dim(c, k & 2 ? 1.06f : 0.88f));
+  }
+  /* both ways round, on the one set of corners: a leaf's far side must light by the same normal, not its opposite */
+  tri(i[0], i[1], i[3]), tri(i[0], i[3], i[2]), tri(i[0], i[3], i[1]), tri(i[0], i[2], i[3]);
+}
+/* a crown: n cards in a soft ball about c, rx across and ry up, dark in its heart and under it */
+static void crown(v3 c, float rx, float ry, int n, float size, int cell, int cell2, col k) {
+  for (int i = 0; i < n; i++) {
+    float y = 1 - 2 * ((float)i + 0.5f) / (float)n, a = (float)i * 2.39996f + tr(-0.4f, 0.4f), q = sqrtf(1 - y * y), d = tr(0.45f, 0.95f);
+    v3 dir = { cosf(a) * q, y, sinf(a) * q }, o = { c.x + dir.x * rx * d, c.y + dir.y * ry * d, c.z + dir.z * rx * d };
+    float lit = 0.50f + 0.32f * d + 0.24f * dir.y, hue = tr(0.9f, 1.1f);
+    card(o, size * tr(0.8f, 1.15f), size * tr(0.8f, 1.15f), a * 1.7f + tr(-0.5f, 0.5f), tr(-0.75f, 0.35f), (v3){ dir.x * 0.9f, dir.y * 0.9f + 0.75f, dir.z * 0.9f }, i % 3 ? cell : cell2, (col){ k.r * lit * hue, k.g * lit, k.b * lit }, false);
+  }
+}
+t3_geometry *gm_tree(int kind, int seed) {
+  TR = (uint32_t)(kind * 977 + seed * 7919 + 13);
+  tr(0, 1), tr(0, 1);
+  col w = { 1, 1, 1 };
+  switch (kind) {
+  case GM_OAK: {
+    float h = 1.15f, lean = tr(-0.14f, 0.14f);
+    limb((v3){ 0, -0.3f, 0 }, (v3){ lean, h, tr(-0.1f, 0.1f) }, 0.17f, 0.10f, (v3){ tr(-0.06f, 0.06f), 0, tr(-0.06f, 0.06f) }, L_BARK, w);
+    for (int i = 0; i < 5; i++) {
+      float a = (float)i * 1.2566f + tr(-0.3f, 0.3f), q = i == 4 ? 0.15f : tr(0.62f, 0.85f), y = i == 4 ? 2.45f : tr(1.65f, 2.05f);
+      v3 t = { lean + cosf(a) * q, y, sinf(a) * q };
+      limb((v3){ lean * 0.9f, h * 0.85f, 0 }, t, 0.07f, 0.025f, (v3){ 0, -0.08f, 0 }, L_BARK, w);
+      crown(t, tr(0.62f, 0.78f), tr(0.50f, 0.62f), 13, 0.98f, L_OAK, L_OAK, (col){ 1.35f, 1.35f, 1.1f });
     }
     break;
   }
-  case 2: { /* a birch: slim, pale, gold-green */
-    round_(0, -0.2f, 0, 0.055f, 0.035f, 1.0f, 6, 0, rgb(0.5f, 0.48f, 0.44f), rgb(0.72f, 0.70f, 0.66f));
-    col lo = rgb(0.22f, 0.20f, 0.03f), hi = rgb(0.62f, 0.52f, 0.08f);
-    ball(0, 0.92f, 0, 0.26f, 0.42f, 0.26f, 8, 0.26f, 7, 0, lo, hi);
-    ball(0.12f, 0.72f, 0.1f, 0.18f, 0.24f, 0.18f, 7, 0.26f, 8, 0, lo, dim(hi, 0.9f));
-    ball(-0.12f, 0.78f, -0.08f, 0.18f, 0.26f, 0.18f, 7, 0.26f, 9, 0, lo, dim(hi, 0.95f));
+  case GM_BIRCH: {
+    float lx = tr(-0.16f, 0.16f);
+    for (int q = 0; q < 1 + seed % 2; q++) {
+      float ox = q * 0.22f;
+      limb((v3){ ox, -0.3f, 0 }, (v3){ ox + lx, 2.9f, tr(-0.1f, 0.1f) }, 0.075f, 0.02f, (v3){ tr(-0.08f, 0.08f), 0, tr(-0.08f, 0.08f) }, L_BARK_PALE, w);
+      for (int i = 0; i < 5; i++) crown((v3){ ox + lx * (0.4f + 0.14f * (float)i) + tr(-0.18f, 0.18f), 1.25f + 0.42f * (float)i, tr(-0.18f, 0.18f) }, 0.50f - 0.06f * (float)i, 0.36f, 7, 0.74f, L_BIRCH, L_BIRCH, (col){ 1.0f, 1.08f, 0.9f });
+    }
     break;
   }
-  case 4: { /* scrub */
-    col lo = rgb(0.070f, 0.15f, 0.030f), hi = rgb(0.24f, 0.42f, 0.085f);
-    ball(0, 0.10f, 0, 0.30f, 0.27f, 0.28f, 7, 0.35f, 21, 0.18f, lo, hi);
-    ball(0.22f, 0.06f, 0.12f, 0.19f, 0.19f, 0.19f, 6, 0.35f, 22, 0.18f, lo, dim(hi, 0.9f));
+  case GM_APPLE:
+    limb((v3){ 0, -0.3f, 0 }, (v3){ tr(-0.15f, 0.15f), 0.78f, 0 }, 0.09f, 0.06f, (v3){ 0.07f, 0, 0.04f }, L_BARK, w);
+    for (int i = 0; i < 3; i++) { float a = (float)i * 2.1f + tr(0, 0.5f); crown((v3){ cosf(a) * 0.34f, 1.15f + 0.12f * (float)i, sinf(a) * 0.34f }, 0.46f, 0.38f, 10, 0.70f, seed ? L_OAK2 : L_HAW, seed ? L_OAK2 : L_HAW, (col){ 1.3f, 1.3f, 1.2f }); }
+    break;
+  case GM_SPRUCE: {
+    float H = 3.9f;
+    limb((v3){ 0, -0.3f, 0 }, (v3){ 0, H, 0 }, 0.11f, 0.01f, (v3){ 0, 0, 0 }, L_BARK_RED, w);
+    for (int j = 0; j < 9; j++) {
+      float t = (float)j / 8, y = 0.75f + (H - 0.95f) * t, rr = (1.02f - 0.86f * t) * tr(0.9f, 1.08f);
+      int n = 7 - j / 2;
+      for (int i = 0; i < n; i++) {
+        float a = (float)i / (float)n * 2 * PI + (float)j * 0.7f + tr(-0.2f, 0.2f), lit = 0.62f + 0.40f * t + tr(-0.08f, 0.08f);
+        /* a bough: hung out and down from the stem */
+        card((v3){ cosf(a) * 0.04f, y + 0.12f, sinf(a) * 0.04f }, rr * 1.02f, rr * 1.28f, PI * 0.5f - a + PI, 1.02f + 0.1f * t + tr(-0.1f, 0.1f), (v3){ cosf(a) * 0.8f, 0.8f, sinf(a) * 0.8f }, i & 1 ? L_SPRUCE : L_SPRUCE2, (col){ lit * 1.75f, lit * 1.7f, lit * 1.35f }, true);
+      }
+    }
+    card((v3){ 0, H + 0.22f, 0 }, 0.34f, 0.7f, tr(0, 3), 0, (v3){ 0, 1, 0.3f }, L_SPRUCE, w, true);
     break;
   }
-  default: /* a boulder */
-    ball(0, 0.04f, 0, 0.30f, 0.26f, 0.26f, 7, 0.45f, 11, 0, rgb(0.10f, 0.095f, 0.09f), rgb(0.36f, 0.34f, 0.31f));
-    ball(0.26f, 0.0f, 0.12f, 0.16f, 0.14f, 0.15f, 6, 0.4f, 12, 0, rgb(0.10f, 0.095f, 0.09f), rgb(0.33f, 0.31f, 0.29f));
+  case GM_PINE: {
+    v3 top = { tr(-0.25f, 0.25f), 3.35f, tr(-0.2f, 0.2f) };
+    limb((v3){ 0, -0.3f, 0 }, top, 0.12f, 0.05f, (v3){ tr(-0.12f, 0.12f), 0, tr(-0.12f, 0.12f) }, L_BARK_RED, (col){ 1.25f, 1.1f, 1.0f });
+    for (int i = 0; i < 6; i++) {
+      float a = (float)i * 2.4f + tr(0, 0.6f), q = i == 5 ? 0.1f : tr(0.40f, 0.75f), y = i == 5 ? 3.55f : tr(2.35f, 3.2f);
+      v3 t = { top.x * 0.8f + cosf(a) * q, y, top.z * 0.8f + sinf(a) * q };
+      limb((v3){ top.x * 0.7f, y - 0.35f, top.z * 0.7f }, t, 0.04f, 0.015f, (v3){ 0, 0, 0 }, L_BARK_RED, w);
+      crown(t, 0.46f, 0.24f, 9, 0.72f, L_PINE, L_PINE, (col){ 1.9f, 1.9f, 1.6f });
+    }
     break;
+  }
+  case GM_WILLOW:
+    limb((v3){ 0, -0.3f, 0 }, (v3){ 0.12f, 1.25f, 0 }, 0.17f, 0.11f, (v3){ 0.08f, 0, 0.05f }, L_BARK, w);
+    crown((v3){ 0.1f, 1.95f, 0 }, 0.85f, 0.45f, 16, 0.85f, L_BIRCH, L_OAK, (col){ 1.0f, 1.05f, 0.8f });
+    for (int i = 0; i < 22; i++) {
+      float a = (float)i * 2.399f, q = tr(0.55f, 1.05f), lit = tr(0.75f, 1.1f);
+      card((v3){ 0.1f + cosf(a) * q, tr(1.85f, 2.25f), sinf(a) * q }, 0.75f, tr(1.2f, 1.65f), a + PI * 0.5f + tr(-0.6f, 0.6f), 0, (v3){ cosf(a), 0.7f, sinf(a) }, L_WILLOW, (col){ lit, lit * 1.05f, lit * 0.85f }, true);
+    }
+    break;
+  case GM_BUSH:
+    for (int i = 0; i < 2; i++) crown((v3){ tr(-0.2f, 0.2f), 0.26f, tr(-0.2f, 0.2f) }, 0.36f, 0.24f, 7, 0.62f, seed % 2 ? L_HAW : L_OAK, L_HAW, (col){ 1.2f, 1.25f, 1.1f });
+    break;
+  case GM_TUFT:
+  case GM_LONG:
+  case GM_FERN: {
+    int cell = kind == GM_TUFT ? L_GRASS : kind == GM_LONG ? L_LONG : L_FERN;
+    float s = kind == GM_TUFT ? 0.22f : kind == GM_LONG ? 0.42f : 0.40f, wide = kind == GM_TUFT ? 0.62f : kind == GM_LONG ? 0.60f : 0.75f;
+    for (int i = 0; i < 4; i++) {
+      float a = (float)i * 1.047f + tr(0, 0.5f), ox = tr(-0.14f, 0.14f), oz = tr(-0.14f, 0.14f);
+      card((v3){ ox, s * 0.47f, oz }, wide, s, a, 0, (v3){ 0, 1, 0.15f }, cell, kind == GM_FERN ? (col){ 1.5f, 1.5f, 1.2f } : (col){ 1.25f, 1.3f, 1.0f }, false);
+    }
+    break;
+  }
+  case GM_WHEAT:
+    for (int i = 0; i < 4; i++) card((v3){ tr(-0.1f, 0.1f), 0.24f, tr(-0.1f, 0.1f) }, 0.50f, 0.50f, (float)i * 0.785f + tr(0, 0.3f), 0, (v3){ 0, 1, 0.1f }, L_WHEAT, (col){ 1.05f, 1.0f, 0.85f }, false);
+    break;
+  case GM_VEG: /* a short row of them */
+    for (int i = 0; i < 3; i++) crown((v3){ -0.17f + 0.17f * (float)i, 0.06f, tr(-0.02f, 0.02f) }, 0.05f, 0.04f, 4, 0.13f, L_HAW, L_HAW, i & 1 ? (col){ 1.3f, 1.6f, 1.3f } : (col){ 1.0f, 1.45f, 0.8f });
+    break;
+  case GM_FENCE: /* a length along x: posts, and two rails */
+    uv(L_BARK, 0.35f, 0.4f);
+    for (int i = -1; i <= 1; i += 2) box((float)i * 0.40f, -0.2f, 0, 0.06f, 0.56f, 0.06f, 0.1f * (float)i, (col){ 1.1f, 0.95f, 0.8f });
+    box(0, 0.12f, 0, 0.98f, 0.045f, 0.03f, 0.01f, (col){ 1.3f, 1.15f, 0.95f });
+    box(0, 0.25f, 0, 1.0f, 0.045f, 0.03f, -0.02f, (col){ 1.4f, 1.2f, 1.0f });
+    break;
+  default: /* a stump */
+    limb((v3){ 0, -0.2f, 0 }, (v3){ 0.02f, 0.22f, 0 }, 0.17f, 0.13f, (v3){ 0, 0, 0 }, L_BARK, w);
+    round_(0.02f, 0.2f, 0, 0.13f, 0.12f, 0.03f, 6, 0, (col){ 0.5f, 0.36f, 0.2f }, (col){ 0.6f, 0.45f, 0.26f });
+    break;
+  }
+  UV[0] = UV[1] = 0.9f;
+  return done();
+}
+t3_geometry *gm_rock(void) {
+  for (int i = 0; i < 2; i++) {
+    int from = M.nv;
+    if (!i) ball(0, 0.04f, 0, 0.34f, 0.29f, 0.30f, 9, 0.42f, 11, 0, (col){ 0.55f, 0.55f, 0.52f }, (col){ 1, 1, 1 });
+    else ball(0.30f, 0.0f, 0.14f, 0.18f, 0.15f, 0.16f, 7, 0.4f, 12, 0, (col){ 0.55f, 0.55f, 0.52f }, (col){ 0.95f, 0.95f, 0.95f });
+    for (int k = from; k < M.nv; k++) M.t[k * 2] = M.p[k * 3] * 1.1f + M.p[k * 3 + 2] * 0.5f, M.t[k * 2 + 1] = M.p[k * 3 + 1] * 1.1f + M.p[k * 3 + 2] * 0.6f;
   }
   return done();
 }
@@ -466,7 +431,9 @@ t3_geometry *gm_hair(int kind) {
   col w = rgb(1, 1, 1);
   int at = M.nv;
   switch (kind) {
-  case 0: ball(0, 0.865f, -0.030f, 0.150f, 0.135f, 0.140f, 10, 0.10f, 5, 0.42f, dim(w, 0.7f), w); break; /* short */
+  case 0: ball(0, 0.865f, -0.030f, 0.146f, 0.130f, 0.138f, 12, 0.16f, 5, 0.46f, dim(w, 0.55f), w); /* short, and a beard */
+    ball(0, 0.792f, 0.062f, 0.084f, 0.070f, 0.066f, 9, 0.14f, 9, 0, dim(w, 0.55f), dim(w, 0.9f));
+    break;
   case 1: /* long, down the back */
     ball(0, 0.865f, -0.030f, 0.155f, 0.138f, 0.145f, 10, 0.08f, 6, 0.40f, dim(w, 0.7f), w);
     ball(0, 0.70f, -0.12f, 0.125f, 0.20f, 0.075f, 8, 0.1f, 8, 0, dim(w, 0.6f), dim(w, 0.9f));
@@ -476,12 +443,59 @@ t3_geometry *gm_hair(int kind) {
     ball(0, 0.99f, -0.06f, 0.065f, 0.06f, 0.065f, 7, 0, 0, 0, dim(w, 0.8f), w);
     break;
   default: /* a straw hat */
-    round_(0, 0.895f, -0.005f, 0.218f, 0.14f, 0.040f, 14, 0, rgb(0.62f, 0.45f, 0.16f), rgb(0.80f, 0.62f, 0.27f));
-    ball(0, 0.925f, -0.005f, 0.135f, 0.11f, 0.135f, 10, 0, 0, 0.45f, rgb(0.70f, 0.52f, 0.20f), rgb(0.88f, 0.70f, 0.33f));
-    round_(0, 0.925f, -0.005f, 0.140f, 0.136f, 0.03f, 12, 0, rgb(0.35f, 0.12f, 0.06f), rgb(0.35f, 0.12f, 0.06f));
+    round_(0, 0.895f, -0.005f, 0.200f, 0.13f, 0.034f, 16, 0, rgb(0.36f, 0.26f, 0.11f), rgb(0.60f, 0.46f, 0.22f));
+    ball(0, 0.925f, -0.005f, 0.135f, 0.11f, 0.135f, 10, 0, 0, 0.45f, rgb(0.48f, 0.36f, 0.16f), rgb(0.66f, 0.52f, 0.27f));
+    round_(0, 0.925f, -0.005f, 0.137f, 0.131f, 0.026f, 16, 0, rgb(0.16f, 0.09f, 0.05f), rgb(0.16f, 0.09f, 0.05f));
     break;
   }
   shape_from(at, 0.72f, 0.76f, 0.74f, 0.825f, 0.056f); /* (modelled on a larger head) */
+  return done();
+}
+/* a person's own scale (one tall) for these, so they keep beside one */
+t3_geometry *gm_dog(void) {
+  col c = rgb(0.34f, 0.19f, 0.08f), w = rgb(0.72f, 0.66f, 0.56f);
+  ball(0, 0.30f, 0, 0.085f, 0.095f, 0.21f, 9, 0, 0, 0, dim(w, 0.9f), c);
+  ball(0, 0.42f, 0.22f, 0.065f, 0.07f, 0.08f, 8, 0, 0, 0, w, c);
+  ball(0, 0.40f, 0.31f, 0.035f, 0.035f, 0.055f, 6, 0, 0, 0, w, w);
+  for (int i = -1; i <= 1; i += 2) {
+    ball((float)i * 0.06f, 0.45f, 0.20f, 0.022f, 0.05f, 0.03f, 5, 0, 0, 0, dim(c, 0.7f), dim(c, 0.7f));
+    for (int k = -1; k <= 1; k += 2) round_((float)i * 0.055f, 0, (float)k * 0.13f, 0.020f, 0.032f, 0.28f, 6, 0, w, c);
+  }
+  box(0, 0.36f, -0.24f, 0.028f, 0.16f, 0.03f, 0.5f, c);
+  return done();
+}
+t3_geometry *gm_sheep(void) {
+  col w = rgb(0.86f, 0.82f, 0.72f), k = rgb(0.07f, 0.06f, 0.055f);
+  ball(0, 0.38f, 0, 0.17f, 0.17f, 0.25f, 9, 0.16f, 31, 0, dim(w, 0.6f), w);
+  ball(0, 0.46f, 0.27f, 0.065f, 0.075f, 0.09f, 7, 0, 0, 0, k, dim(k, 1.6f));
+  for (int i = -1; i <= 1; i += 2)
+    for (int j = -1; j <= 1; j += 2) round_((float)i * 0.09f, 0, (float)j * 0.14f, 0.022f, 0.028f, 0.26f, 6, 0, k, k);
+  return done();
+}
+t3_geometry *gm_hen(void) {
+  col c = rgb(0.52f, 0.26f, 0.10f), w = rgb(0.85f, 0.80f, 0.70f);
+  ball(0, 0.15f, 0, 0.07f, 0.075f, 0.10f, 7, 0, 0, 0, w, c);
+  ball(0, 0.25f, 0.075f, 0.035f, 0.04f, 0.035f, 6, 0, 0, 0, c, c);
+  box(0, 0.28f, 0.075f, 0.012f, 0.035f, 0.04f, 0, rgb(0.8f, 0.05f, 0.04f));
+  ball(0, 0.20f, -0.10f, 0.02f, 0.06f, 0.05f, 5, 0, 0, 0, dim(c, 0.4f), dim(c, 0.4f));
+  return done();
+}
+t3_geometry *gm_stick(void) {
+  round_(0, -0.16f, 0, 0.018f, 0.014f, 0.32f, 5, 0, rgb(0.42f, 0.28f, 0.15f), rgb(0.52f, 0.36f, 0.20f));
+  return done();
+}
+t3_geometry *gm_fork(void) {
+  round_(0, -0.45f, 0, 0.016f, 0.016f, 1.15f, 5, 0, rgb(0.34f, 0.22f, 0.11f), rgb(0.40f, 0.26f, 0.13f));
+  box(0, 0.70f, 0, 0.16f, 0.025f, 0.025f, 0, rgb(0.3f, 0.3f, 0.32f));
+  for (int i = -1; i <= 1; i++) round_((float)i * 0.065f, 0.72f, 0, 0.011f, 0.004f, 0.22f, 4, 0, rgb(0.35f, 0.36f, 0.38f), rgb(0.5f, 0.5f, 0.52f));
+  return done();
+}
+t3_geometry *gm_grave(void) {
+  col s = rgb(0.42f, 0.41f, 0.38f);
+  box(0, -0.2f, 0, 0.30f, 0.50f, 0.07f, 0.06f, s);
+  round_(0, 0.26f, 0, 0.15f, 0.08f, 0.08f, 8, 0, s, dim(s, 1.15f));
+  ball(0, 0.0f, 0.30f, 0.20f, 0.07f, 0.34f, 8, 0.1f, 41, 0, rgb(0.14f, 0.09f, 0.05f), rgb(0.24f, 0.17f, 0.09f));
+  for (int i = 0; i < 6; i++) ball(-0.14f + 0.055f * (float)i, 0.10f + 0.02f * (float)(i & 1), 0.12f + 0.04f * (float)(i % 3), 0.035f, 0.03f, 0.035f, 5, 0, 0, 0, rgb(0.75f, 0.72f, 0.68f), i & 1 ? rgb(0.95f, 0.93f, 0.88f) : rgb(0.75f, 0.55f, 0.75f));
   return done();
 }
 t3_geometry *gm_bucket(void) {

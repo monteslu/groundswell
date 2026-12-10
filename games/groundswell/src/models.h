@@ -9,6 +9,7 @@ t3_geometry *gm_tunic(void);
 t3_geometry *gm_sash(void); /* over a tunic of plain cloth: the people's colour */
 t3_geometry *gm_head(void);
 t3_geometry *gm_hair(int kind); /* 0 short, 1 long, 2 a bun: an instance's colour; 3 a straw hat */
+t3_geometry *gm_sleeve(void); /* the tunic's, over an arm */
 t3_geometry *gm_arm(void); /* hangs from the shoulder, at the origin */
 t3_geometry *gm_leg(void); /* hangs from the hip, at the origin */
 t3_geometry *gm_spear(void);
@@ -19,19 +20,26 @@ t3_geometry *gm_pack(void);  /* on a person's back (the person's own space) */
 #define GM_HIP_X 0.052f
 #define GM_SHOULDER 0.69f
 #define GM_SHOULDER_X 0.158f
-/* a home, its walls and roofs (thatch, tile, slate); and its trim, in its people's colour (white here). Tiers 1 to 5. gm_home_top: how high its flagpole stands from; gm_home_half: half its width (its yard) */
-t3_geometry *gm_home(int tier);
-t3_geometry *gm_home_trim(int tier);
+/* a home's model (view.c loads it): how high its flagpole stands from; half its width (its yard). Tiers 1 to 5 */
 float gm_home_top(int tier);
 float gm_home_half(int tier);
 /* the parts' feet, for the grounding check: corners (x, z) of what stands on the ground; the count */
 int gm_home_feet(int tier, float out[][2], int cap);
-t3_geometry *gm_tree(int kind); /* 0 a broadleaf, 1 a fir, 2 a birch, 3 a boulder, 4 scrub: trunk and crown in one */
+/* what grows, on the foliage's picture: seed, another of the kind */
+enum { GM_OAK, GM_BIRCH, GM_APPLE, GM_SPRUCE, GM_PINE, GM_WILLOW, GM_BUSH, GM_TUFT, GM_LONG, GM_FERN, GM_STUMP, GM_WHEAT, GM_VEG, GM_FENCE, GM_KINDS };
+t3_geometry *gm_tree(int kind, int seed);
+t3_geometry *gm_rock(void);
 t3_geometry *gm_flowers(void);
 t3_geometry *gm_wing(void); /* a gull's, out along x */
 t3_geometry *gm_gull(void);
 t3_geometry *gm_boat(void); /* its water line at y 0, its bow along +z */
 t3_geometry *gm_bucket(void);
+t3_geometry *gm_dog(void); /* the beasts stand on y 0 beside a person one tall, looking along +z */
+t3_geometry *gm_sheep(void);
+t3_geometry *gm_hen(void);
+t3_geometry *gm_stick(void);
+t3_geometry *gm_fork(void);  /* a pitchfork, gripped at the origin */
+t3_geometry *gm_grave(void); /* a stone, flowers at its foot */
 t3_geometry *gm_pole(void);     /* a metre tall */
 t3_geometry *gm_cloth(void);    /* a flag's cloth, a metre long along x from its pole, 0.6 tall about y 0 */
 t3_geometry *gm_hand(void);     /* an open hand, palm down, its middle at y 0 */

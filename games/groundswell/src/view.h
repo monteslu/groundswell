@@ -1,19 +1,19 @@
 /* Groundswell's 3D view: the land (chunked heightfield meshes that swell and sink toward the rules' lattice), the
  * water over it and the open sea round the world, walkers, settlements by tier, trees, the rally flag, the cursor,
- * the settle preview, the walkers' paths and effects. World metres: a tile is a metre, a height level GV_UNIT. */
+ * the settle preview, the walkers' paths and effects. World metres: a tile is a metre, a height level a little over half one. */
 #ifndef GV_VIEW_H
 #define GV_VIEW_H
 #include <stdbool.h>
 #include "cartwheel/scene.h"
 #include "sim.h"
 
-#define GV_UNIT 0.60f /* metres a height level */
 
 typedef struct gv_ui {
   float cur_x, cur_z;    /* the cursor (tile units) */
   int pt_x, pt_z;        /* the lattice point A and B shape */
   float cam_x, cam_z;    /* where the view looks (tile units) */
   int quarter;           /* view quarter turns */
+  float zoom;            /* the eye's distance against the normal view's */
   bool cursor;           /* the cursor shows (play, not the bar) */
   bool placing_flag;     /* the flag tool is picked: a ghost flag at the cursor */
   int shaping;           /* +1 raising, -1 lowering, 0 neither: the cursor's ring pulses */
@@ -48,6 +48,13 @@ float gv_yaw(void);
  * lift is added to each: the gate's control), and how many were checked */
 void gv_grounding(float lift, float *homes, float *trees, float *legs, int *checked);
 float gv_focus(const gv_ui *ui, float dt);
+/* the joints check: how far a leg's top is from its waist, an arm from its shoulder, at the worst (metres) of those
+ * drawn; old: bend them at the feet from now on (the gate's control) */
+void gv_joints(int old, float *hips, float *shoulders, int *checked);
+void gv_poses(bool on, float x, float z); /* every pose, held still (debug) */
+void gv_scale(int which); /* people against buildings, trees and land (debug): 0, 1, 2 */
+void gv_zoom(float z);                     /* the eye this much nearer (debug: 1 the game's own) */
+float gv_mood(void); /* how much trouble is in view, 0..1 (the picture cools with it) */
 int gv_villagers(void); /* people at home shown out in their fields (the last frame) */
 /* what the last frame drew: land and water chunks rebuilt, walkers, homes and trees shown */
 void gv_counts(int *land_chunks, int *water_chunks, int *walkers, int *buildings, int *trees);

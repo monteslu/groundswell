@@ -93,6 +93,10 @@ jobs:
         run: cc -O2 -std=c11 -Wall -o soak games/groundswell/src/soak.c games/groundswell/src/sim.c games/groundswell/src/god.c -lm
       - name: Rules check
         run: node tests/groundswell-rules.mjs --soak ./soak
+      # whole matches: the newcomer bot (the hints on the screen and nothing else) against the rival at each level; every
+      # one ends in 5 to 25 minutes, it beats the gentle rival, and a player who does nothing wins none
+      - name: Matches
+        run: node tests/groundswell-matches.mjs --soak ./soak --seeds 3
 
   release:
     name: Release

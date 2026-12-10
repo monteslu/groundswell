@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Groundswell's launcher art and README shots from the cart itself, through romdev (scripts/burst.mjs): the bot's play
-# (groundswell_auto) with the HUD for the shots, without it for the background, title, cover and icon.
+# Groundswell's launcher art and README shots from the cart itself, through romdev (scripts/burst.mjs): the town by the
+# shore (the showcase command) with the HUD for the shots, without it for the background, title, cover and icon; close
+# and wide; the last battle of a match; the overview map. ROMDEV_URL picks the server.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -8,22 +9,29 @@ A=games/groundswell/art
 T=out/art
 mkdir -p "$T" "$A"
 B="node scripts/burst.mjs"
-$B art-grow --app groundswell_auto --pre 0 --settle 0 --pad "" --frames 4200 --every 4200 >/dev/null
-$B art-flag --app groundswell_auto --pre 0 --settle 0 --pad "" --frames 9600 --every 9600 >/dev/null
-$B art-channel --cmd "seed 1" --cmd "mana 900" --cmd "goto 8.6 64" --pre 30 --settle 60 --pad "10*east@24;right,down@9" --pad "@90" --frames 1 --every 420 >/dev/null
-$B art-clean --app groundswell_auto --env GROUNDSWELL_NO_HUD=1 --pre 0 --settle 0 --pad "" --frames 4200 --every 4200 >/dev/null
-$B art-map --pre 1200 --pad "select@4;@16" --frames 1 --every 20 >/dev/null
+$B art-town --pre 10 --cmd showcase --settle 760 --frames 2 --every 2 >/dev/null
+$B art-clean --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd showcase --settle 760 --frames 2 --every 2 >/dev/null
+$B art-close --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd showcase --cmd "goto 70.5 130.5" --cmd "step 0" --settle 760 --frames 2 --every 2 >/dev/null
+$B art-wide --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd showcase --cmd "step 2" --settle 760 --frames 2 --every 2 >/dev/null
+$B art-battle --pre 10 --cmd "seed 2" --cmd "rival 1" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 70" --cmd "goto 128 128" --settle 1500 --frames 2 --every 2 >/dev/null
+$B art-map --pre 10 --cmd "seed 2" --cmd "rival 1" --cmd "warp 150" --cmd "warp 150" --cmd "warp 60" --settle 30 --pad "select@4;@20" --frames 1 --every 24 >/dev/null
 pick() { ls out/burst/"$1"/*.png | tail -1; }
-convert "$(pick art-grow)" -quality 90 "$A/shot-1.jpg"
-convert "$(pick art-channel)" -quality 90 "$A/shot-2.jpg"
-convert "$(pick art-flag)" -quality 90 "$A/shot-3.jpg"
-convert "$(pick art-map)" -quality 90 "$A/shot-4.jpg"
-convert "$(pick art-clean)" -quality 90 "$A/background.jpg"
+convert "$(pick art-town)" -quality 90 "$A/shot-1.jpg"
+convert "$(pick art-close)" -quality 90 "$A/shot-2.jpg"
+convert "$(pick art-wide)" -quality 90 "$A/shot-3.jpg"
+convert "$(pick art-battle)" -quality 90 "$A/shot-4.jpg"
+convert "$(pick art-map)" -quality 90 "$A/shot-5.jpg"
+C="$(pick art-clean)"
+convert "$C" -quality 90 "$A/background.jpg"
 FONT=games/groundswell/assets/fonts/Cinzel.ttf
 convert -size 1800x420 xc:none -font "$FONT" -pointsize 220 -gravity center -fill '#2b2417' -stroke '#2b2417' -strokewidth 10 -annotate 0 'Groundswell' -fill '#ffe2a6' -stroke '#ffe2a6' -strokewidth 2 -annotate 0 'Groundswell' -trim +repage -bordercolor none -border 40 -resize 1600x "$A/logo.png"
-convert "$(pick art-clean)" \( "$A/logo.png" -resize 1100x \) -gravity north -geometry +0+60 -composite -quality 90 "$A/title.jpg"
-convert -size 1200x1800 gradient:'#3a4a5c'-'#131a24' \( "$(pick art-clean)" -resize 1200x \) -gravity center -geometry +0+80 -composite \( "$A/logo.png" -resize 1000x \) -gravity north -geometry +0+220 -composite -quality 90 "$A/cover.jpg"
-convert "$(pick art-clean)" -gravity center -crop 620x620+0+0 +repage -resize 512x512 "$A/icon.png"
+shade() { convert -size "$1" gradient:'rgba(8,16,28,0.62)'-'rgba(8,16,28,0)' "$T/shade.png"; }
+shade 1920x420
+convert "$C" "$T/shade.png" -gravity north -composite \( "$A/logo.png" -resize 1100x \) -gravity north -geometry +0+60 -composite -quality 90 "$A/title.jpg"
+# the cover: the whole height of the picture, cut to its shape
+shade 1200x620
+convert "$C" -gravity center -crop 720x1080+60+0 +repage -resize 1200x1800 "$T/shade.png" -gravity north -composite \( "$A/logo.png" -resize 1060x \) -gravity north -geometry +0+150 -composite -quality 90 "$A/cover.jpg"
+convert "$C" -gravity center -crop 560x560-20-30 +repage -resize 512x512 "$A/icon.png"
 cat > "$A/art.json" <<'JSON'
 {
   "icon": "icon.png",
@@ -32,11 +40,13 @@ cat > "$A/art.json" <<'JSON'
   "logo": "logo.png",
   "title": "title.jpg",
   "screenshots": [
-    { "path": "shot-1.jpg", "label": "The land levelled round the first homes: fields in rows, a hall with its towers, the bottom bar with the mana" },
-    { "path": "shot-2.jpg", "label": "A channel dug in from the shore, the sea run up it" },
-    { "path": "shot-3.jpg", "label": "The rally flag planted: the people come to it" },
-    { "path": "shot-4.jpg", "label": "The overview map of the world" }
+    { "path": "shot-1.jpg", "label": "A town by the shore: castles, tiled houses and the people at work in their fields" },
+    { "path": "shot-2.jpg", "label": "Close: the people of a homestead, their children and their dog" },
+    { "path": "shot-3.jpg", "label": "Wide: the whole shore and its villages" },
+    { "path": "shot-4.jpg", "label": "The Groundswell: a hill heaved up out of the sea, and everyone left in the world fighting for it" },
+    { "path": "shot-5.jpg", "label": "The overview map of the world: two islands, two peoples" }
   ]
 }
 JSON
+rm -rf out/burst/art-* out/art-*.gif "$T"
 echo "art written to $A"
