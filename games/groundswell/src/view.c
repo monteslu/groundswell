@@ -425,9 +425,9 @@ static void frame_walkers(const gs_world *g, float alpha) {
     if (fight) yaw += sinf(ph * 0.5f) * 0.4f;
     t3_quat q = t3_quat_from_euler((t3_euler){ 0, yaw, 0, 0 });
     /* the tunic, the head, the legs from the hip */
-    put_q(V.body, n, x, y + 0.17f * s + bob, z, q, s, s, s, FACTION[w->faction]);
-    put_q(V.head, n, x, y + 0.42f * s + bob, z, q, s, s, s, rgb(0.93f, 0.74f, 0.58f));
-    float hip = y + 0.17f * s + bob, side = 0.045f * s;
+    put_q(V.body, n, x, y + 0.24f * s + bob, z, q, s, s, s, FACTION[w->faction]);
+    put_q(V.head, n, x, y + 0.45f * s + bob, z, q, s, s, s, rgb(0.93f, 0.74f, 0.58f));
+    float hip = y + 0.16f * s + bob, side = 0.045f * s;
     float cs = cosf(yaw), sn = sinf(yaw);
     for (int l = 0; l < 2; l++) {
       float o = l ? side : -side, sw = l ? swing : -swing;
@@ -945,7 +945,7 @@ void gv_init(cw_node root) {
   }
   /* walkers */
   {
-    t3_geometry *b = t3_cylinder_geometry_new(0.065f, 0.105f, 0.30f, 7, 1, false);
+    t3_geometry *b = t3_cylinder_geometry_new(0.065f, 0.105f, 0.26f, 7, 1, false);
     V.body = inst_lit("Walkers", b, 0.85f, GS_MAX_WALKERS, true);
     t3_geometry *h = t3_icosahedron_geometry_new(0.075f, 1);
     V.head = inst_lit("Heads", h, 0.7f, GS_MAX_WALKERS, true);
@@ -993,7 +993,7 @@ void gv_init(cw_node root) {
     t3_geometry *d = t3_circle_geometry_new(1, 10);
     t3_geometry_rotate_x(d, -PI * 0.5f);
     V.dots = inst_glow("Ways", d, MAX_DOTS, T3_ADDITIVE_BLENDING, NULL);
-    t3_geometry *rg = t3_ring_geometry_new(0.85f, 1.0f, 40, 1);
+    t3_geometry *rg = t3_ring_geometry_new(0.93f, 1.0f, 48, 1);
     t3_geometry_rotate_x(rg, -PI * 0.5f);
     V.rings_im = inst_glow("Rings", rg, MAX_RING, T3_ADDITIVE_BLENDING, NULL);
     t3_geometry *q = t3_plane_geometry_new(1, 1, 1, 1);
