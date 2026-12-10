@@ -50,7 +50,7 @@ static bool pick_home(gs_god *d, const gs_world *g) {
     if (!gs_level_next(g, d->f, s->tx, s->tz, 2, s->h, false, d->x, d->z, &px, &pz, &dir, NULL)) { d->tried[i] = (int32_t)g->tick; continue; }
     for (int z = s->tz - 2; z <= s->tz + 3; z++)
       for (int x = s->tx - 2; x <= s->tx + 3; x++)
-        if (x >= 0 && z >= 0 && x < GS_P && z < GS_P) off += abs(g->h[z][x] - s->h);
+        if (x >= 0 && z >= 0 && x < GS_W && z < GS_W) off += abs(g->h[z][x] - s->h) + g->wood[z][x];
     float far = fabsf((float)s->tx - d->x) + fabsf((float)s->tz - d->z);
     float sc = -(float)off - far * 0.5f;
     if (sc > bs) bs = sc, best = i;
@@ -84,7 +84,7 @@ static bool pick_room(gs_god *d, const gs_world *g) {
     int h = (int)lroundf((float)sum / 36.0f), off = 0;
     if (h < 1) h = 1;
     for (int z = tz - 2; z <= tz + 3; z++)
-      for (int x = tx - 2; x <= tx + 3; x++) off += abs(g->h[z][x] - h) * (g->h[z][x] < 1 ? 3 : 1);
+      for (int x = tx - 2; x <= tx + 3; x++) off += abs(g->h[z][x] - h) * (g->h[z][x] < 1 ? 3 : 1) + g->wood[z][x];
     if (!off) continue; /* level already: its people will find it */
     float far = fabsf((float)tx - d->x) + fabsf((float)tz - d->z), sc = (float)off + far * 0.4f;
     if (off < 46 && sc < bs) bs = sc, got = true, d->tx = tx, d->tz = tz, d->h = h;
@@ -219,7 +219,7 @@ void gs_god_tick(gs_god *d, gs_world *g) {
     return;
   }
   if (d->press > 0) { d->press--; return; }
-  if (gs_shape(g, d->f, o.px, o.pz, o.dir, false) > 0) d->shaping = o.dir, d->shaping_t = 24;
+  if (gs_shape(g, d->f, o.px, o.pz, o.dir, false) > 0) d->shaping = o.dir ? o.dir : 1, d->shaping_t = 24;
   d->press = GOD[d->level].press;
 }
 

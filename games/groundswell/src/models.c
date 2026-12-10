@@ -147,40 +147,60 @@ static void ball(float cx, float cy, float cz, float rx, float ry, float rz, int
 }
 
 /* ── people ──────────────────────────────────────────────────────────── */
+/* what has been built since vertex `from`, scaled about (0, cy, 0) and lifted: a round body made a person's, wider than
+ * it is deep */
+static void shape_from(int from, float sx, float sy, float sz, float cy, float lift) {
+  for (int i = from; i < M.nv; i++) {
+    float *q = M.p + i * 3, *n = M.n + i * 3;
+    q[0] *= sx, q[1] = cy + (q[1] - cy) * sy + lift, q[2] *= sz;
+    n[0] /= sx, n[1] /= sy, n[2] /= sz;
+    float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    n[0] /= l, n[1] /= l, n[2] /= l;
+  }
+}
+/* the figure: lean. Shoulders half as wide again as the hips, a waist the belt pulls in, a short tunic that falls
+ * straight from it, long legs under it. Builds differ in height and in shoulders, never in the round */
 t3_geometry *gm_tunic(void) {
-  col w = rgb(1, 1, 1), belt = rgb(0.10f, 0.07f, 0.05f);
-  round_(0, 0.23f, 0, 0.190f, 0.125f, 0.20f, 10, 0, dim(w, 0.45f), dim(w, 0.85f)); /* the skirt, to the waist */
-  round_(0, 0.41f, 0, 0.132f, 0.132f, 0.05f, 10, 0, belt, belt);
-  round_(0, 0.45f, 0, 0.122f, 0.180f, 0.15f, 10, 0, dim(w, 0.8f), w); /* up to broad shoulders */
-  ball(0, 0.60f, 0, 0.200f, 0.085f, 0.130f, 10, 0, 0, 0.5f, w, dim(w, 1.1f));
-  for (int i = -1; i <= 1; i += 2) ball((float)i * 0.185f, 0.595f, 0, 0.072f, 0.070f, 0.075f, 7, 0, 0, 0, dim(w, 0.8f), dim(w, 1.1f)); /* the sleeves' caps */
+  col w = rgb(1, 1, 1), belt = rgb(0.09f, 0.06f, 0.04f);
+  int at = M.nv;
+  round_(0, 0.375f, 0, 0.098f, 0.086f, 0.135f, 12, 0, dim(w, 0.50f), dim(w, 0.85f)); /* the skirt of it, straight, to the waist */
+  round_(0, 0.500f, 0, 0.088f, 0.088f, 0.038f, 12, 0, belt, belt);
+  round_(0, 0.535f, 0, 0.084f, 0.130f, 0.165f, 12, 0, dim(w, 0.8f), w); /* the chest, widening to the shoulders */
+  shape_from(at, 1.0f, 1, 0.76f, 0, 0);
+  at = M.nv;
+  ball(0, 0.69f, 0, 0.142f, 0.055f, 0.080f, 12, 0, 0, 0.40f, w, dim(w, 1.1f));
+  for (int i = -1; i <= 1; i += 2) ball((float)i * 0.140f, 0.690f, 0, 0.046f, 0.052f, 0.052f, 8, 0, 0, 0, dim(w, 0.8f), dim(w, 1.1f)); /* the sleeves' caps */
+  (void)at;
   return done();
 }
 t3_geometry *gm_sash(void) { /* a broad belt with its end hanging, and a kerchief over the shoulders */
   col w = rgb(1, 1, 1);
-  round_(0, 0.385f, 0, 0.152f, 0.140f, 0.085f, 10, 0, dim(w, 0.75f), w);
-  box(0.10f, 0.22f, 0.135f, 0.07f, 0.18f, 0.025f, 0, w);
-  ball(0, 0.605f, 0, 0.212f, 0.095f, 0.145f, 10, 0, 0, 0.60f, dim(w, 0.85f), dim(w, 1.1f));
+  int at = M.nv;
+  round_(0, 0.485f, 0, 0.098f, 0.094f, 0.060f, 12, 0, dim(w, 0.75f), w);
+  shape_from(at, 1.0f, 1, 0.80f, 0, 0);
+  box(0.06f, 0.36f, 0.082f, 0.045f, 0.14f, 0.018f, 0, w);
+  ball(0, 0.690f, 0, 0.150f, 0.066f, 0.090f, 12, 0, 0, 0.50f, dim(w, 0.85f), dim(w, 1.1f));
   return done();
 }
 t3_geometry *gm_head(void) {
-  col s = rgb(1, 1, 1), hair = rgb(0.16f, 0.10f, 0.07f);
-  round_(0, 0.64f, 0, 0.055f, 0.050f, 0.08f, 7, 0, dim(s, 0.7f), dim(s, 0.8f));
-  ball(0, 0.825f, 0.012f, 0.138f, 0.150f, 0.140f, 12, 0, 0, 0, dim(s, 0.75f), s);
-  ball(0, 0.81f, 0.150f, 0.026f, 0.030f, 0.030f, 5, 0, 0, 0, s, s); /* a nose */
-  for (int i = -1; i <= 1; i += 2) ball((float)i * 0.052f, 0.845f, 0.138f, 0.020f, 0.026f, 0.016f, 5, 0, 0, 0, dim(hair, 0.4f), dim(hair, 0.4f)); /* eyes */
+  col s = rgb(1, 1, 1), eye = rgb(0.06f, 0.04f, 0.03f);
+  round_(0, 0.72f, 0, 0.036f, 0.034f, 0.08f, 8, 0, dim(s, 0.7f), dim(s, 0.85f));
+  ball(0, 0.880f, 0.008f, 0.094f, 0.112f, 0.100f, 12, 0, 0, 0, dim(s, 0.75f), s);
+  ball(0, 0.870f, 0.108f, 0.016f, 0.021f, 0.020f, 5, 0, 0, 0, s, s); /* a nose */
+  for (int i = -1; i <= 1; i += 2) ball((float)i * 0.038f, 0.896f, 0.096f, 0.013f, 0.018f, 0.010f, 5, 0, 0, 0, eye, eye);
   return done();
 }
 t3_geometry *gm_arm(void) { /* bare: an instance's colour is the skin's */
   col w = rgb(1, 1, 1);
-  round_(0, -0.25f, 0, 0.040f, 0.056f, 0.27f, 7, 0, dim(w, 0.85f), w);
-  ball(0, -0.275f, 0, 0.056f, 0.056f, 0.056f, 7, 0, 0, 0, w, w);
+  round_(0, -0.275f, 0, 0.026f, 0.038f, 0.285f, 8, 0, dim(w, 0.85f), w);
+  ball(0, -0.295f, 0, 0.036f, 0.040f, 0.036f, 7, 0, 0, 0, w, w);
   return done();
 }
 t3_geometry *gm_leg(void) {
   col t = rgb(0.33f, 0.22f, 0.12f), b = rgb(0.06f, 0.035f, 0.02f);
-  round_(0, -0.23f, 0, 0.050f, 0.074f, 0.26f, 7, 0, dim(t, 0.8f), t);
-  box(0, -0.32f, 0.025f, 0.11f, 0.12f, 0.18f, 0, b);
+  round_(0, -0.33f, 0, 0.034f, 0.054f, 0.36f, 8, 0, dim(t, 0.8f), t);
+  round_(0, -0.40f, 0, 0.042f, 0.046f, 0.13f, 8, 0, b, dim(b, 1.6f));
+  box(0, -0.44f, 0.028f, 0.072f, 0.055f, 0.140f, 0, b);
   return done();
 }
 t3_geometry *gm_hoe(void) {
@@ -194,8 +214,8 @@ t3_geometry *gm_sheaf(void) {
   return done();
 }
 t3_geometry *gm_pack(void) {
-  ball(0, 0.50f, -0.21f, 0.15f, 0.17f, 0.11f, 8, 0, 0, 0, rgb(0.26f, 0.14f, 0.06f), rgb(0.55f, 0.34f, 0.15f));
-  for (int i = 0; i < 1; i++) box(0, 0.65f, -0.20f, 0.36f, 0.10f, 0.11f, 0, rgb(0.72f, 0.62f, 0.44f)); /* a bedroll */
+  ball(0, 0.60f, -0.115f, 0.085f, 0.115f, 0.060f, 8, 0, 0, 0, rgb(0.26f, 0.14f, 0.06f), rgb(0.55f, 0.34f, 0.15f));
+  box(0, 0.70f, -0.115f, 0.24f, 0.065f, 0.070f, 0, rgb(0.72f, 0.62f, 0.44f)); /* a bedroll */
   return done();
 }
 t3_geometry *gm_spear(void) {
@@ -393,6 +413,12 @@ t3_geometry *gm_tree(int kind) {
     ball(-0.12f, 0.78f, -0.08f, 0.18f, 0.26f, 0.18f, 7, 0.26f, 9, 0, lo, dim(hi, 0.95f));
     break;
   }
+  case 4: { /* scrub */
+    col lo = rgb(0.070f, 0.15f, 0.030f), hi = rgb(0.24f, 0.42f, 0.085f);
+    ball(0, 0.10f, 0, 0.30f, 0.27f, 0.28f, 7, 0.35f, 21, 0.18f, lo, hi);
+    ball(0.22f, 0.06f, 0.12f, 0.19f, 0.19f, 0.19f, 6, 0.35f, 22, 0.18f, lo, dim(hi, 0.9f));
+    break;
+  }
   default: /* a boulder */
     ball(0, 0.04f, 0, 0.30f, 0.26f, 0.26f, 7, 0.45f, 11, 0, rgb(0.10f, 0.095f, 0.09f), rgb(0.36f, 0.34f, 0.31f));
     ball(0.26f, 0.0f, 0.12f, 0.16f, 0.14f, 0.15f, 6, 0.4f, 12, 0, rgb(0.10f, 0.095f, 0.09f), rgb(0.33f, 0.31f, 0.29f));
@@ -438,6 +464,7 @@ t3_geometry *gm_boat(void) {
 }
 t3_geometry *gm_hair(int kind) {
   col w = rgb(1, 1, 1);
+  int at = M.nv;
   switch (kind) {
   case 0: ball(0, 0.865f, -0.030f, 0.150f, 0.135f, 0.140f, 10, 0.10f, 5, 0.42f, dim(w, 0.7f), w); break; /* short */
   case 1: /* long, down the back */
@@ -449,11 +476,12 @@ t3_geometry *gm_hair(int kind) {
     ball(0, 0.99f, -0.06f, 0.065f, 0.06f, 0.065f, 7, 0, 0, 0, dim(w, 0.8f), w);
     break;
   default: /* a straw hat */
-    round_(0, 0.895f, -0.005f, 0.265f, 0.15f, 0.045f, 14, 0, rgb(0.62f, 0.45f, 0.16f), rgb(0.80f, 0.62f, 0.27f));
+    round_(0, 0.895f, -0.005f, 0.218f, 0.14f, 0.040f, 14, 0, rgb(0.62f, 0.45f, 0.16f), rgb(0.80f, 0.62f, 0.27f));
     ball(0, 0.925f, -0.005f, 0.135f, 0.11f, 0.135f, 10, 0, 0, 0.45f, rgb(0.70f, 0.52f, 0.20f), rgb(0.88f, 0.70f, 0.33f));
     round_(0, 0.925f, -0.005f, 0.140f, 0.136f, 0.03f, 12, 0, rgb(0.35f, 0.12f, 0.06f), rgb(0.35f, 0.12f, 0.06f));
     break;
   }
+  shape_from(at, 0.72f, 0.76f, 0.74f, 0.825f, 0.056f); /* (modelled on a larger head) */
   return done();
 }
 t3_geometry *gm_bucket(void) {

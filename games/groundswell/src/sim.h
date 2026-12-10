@@ -2,7 +2,8 @@
  *
  *   the land      a lattice of GS_P x GS_P points, each an integer height level; neighbours (diagonals too) differ by
  *                 at most one level, so raising a point lifts a hill round it and lowering one digs a pit. Level 0 is
- *                 under the sea (the sea stands at GS_SEA, half a level); GS_HMIN..GS_HMAX.
+ *                 under the sea (the sea stands at GS_SEA, half a level); GS_HMIN..GS_HMAX. The two peoples start on
+ *                 islands with the sea between them.
  *   the reach     a god shapes the land only where its own people are near (gs_reach): a home reaches a fair way, a
  *                 walker a little. It never shapes the other people's homes and fields, and its own homes only when
  *                 told twice (gs_shape with force).
@@ -13,7 +14,7 @@
  *                 and pick their own way there; what each is doing and where it is going is in its state and path. A
  *                 walker too long without a home grows weary, and loses people one by one.
  *   settlements   a walker that reaches a flat, dry tile with fields beside it and no home near settles there. The
- *                 flat tiles round it (5 x 5, at its own height, not taken by a nearer settlement) are its fields; the
+ *                 flat, cleared tiles round it (5 x 5, at its own height, not a nearer settlement's) are its fields; the
  *                 more fields, the bigger the tier and the more people it holds. A full settlement sends out a walker
  *                 when there is room somewhere for it to walk to. A home stormed changes hands.
  *   the ways      distance fields over the whole world (gs_flow: to the flag, to the nearest enemy, to the nearest
@@ -30,7 +31,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define GS_W 128          /* tiles a side */
+#define GS_W 256          /* tiles a side */
 #define GS_P (GS_W + 1)   /* lattice points a side */
 #define GS_TPS 60
 #define GS_HMIN (-3)
@@ -40,7 +41,7 @@
 #define GS_MAX_WALKERS 1200
 #define GS_MAX_SETTLE 640
 #define GS_PATH 48
-#define GS_MATCH 0       /* 1: the rival god plays, and the Groundswell ends the match (the next step's work: off) */
+#define GS_MATCH 1       /* the rival god plays, and the Groundswell ends the match (0: neither, to look at the land) */
 #define GS_MANA_MAX 1000.0f
 #define GS_COST_LEVEL 1.0f /* mana a point a level */
 #define GS_FACTIONS 2
@@ -49,7 +50,7 @@
 #define GS_CHUNKS (GS_W / GS_CHUNK)
 #define GS_MAX_EV 96
 #define GS_ROOM 4          /* tiles between two homes, at least */
-#define GS_MIN_FIELDS 3    /* a home needs this many fields to be founded */
+#define GS_MIN_FIELDS 4    /* a home needs this many fields to be founded */
 #define GS_FAR 0xffff      /* a flow field's "no way there" */
 /* the Groundswell, in seconds: it is announced, it rises, everyone marches */
 #define GS_T_OMEN (14 * 60)
@@ -103,6 +104,7 @@ typedef struct gs_settle {
 typedef enum {
   GS_EV_NONE,
   GS_EV_SHAPE,    /* a point raised or lowered (x, z the point, a: +1 / -1, b: points moved) */
+  GS_EV_CLEAR,    /* wild ground cleared (x, z) */
   GS_EV_NOMANA,   /* a shape refused for want of mana */
   GS_EV_SETTLE,   /* a settlement founded (a: index) */
   GS_EV_TIER,     /* a settlement's tier changed (a: index, b: new tier, c: old tier) */
@@ -132,7 +134,7 @@ typedef struct gs_world {
   int16_t occ[GS_W][GS_W];      /* settlement index + 1 standing on the tile */
   int16_t claim[GS_W][GS_W];    /* settlement index + 1 whose field the tile is */
   uint8_t wet_was[GS_W][GS_W];
-  uint8_t bare[GS_W][GS_W];     /* ground a god has shaped: no trees on it */
+  uint8_t wood[GS_W][GS_W];     /* level ground still wild (trees, scrub, stones): no field until a god shapes or clears it */
   gs_walker wk[GS_MAX_WALKERS];
   gs_settle st[GS_MAX_SETTLE];
   int nwk, nst;                 /* high-water marks of the arrays */
@@ -171,7 +173,7 @@ typedef struct gs_world {
 
 void gs_new(gs_world *g, uint32_t seed);
 void gs_tick(gs_world *g); /* (its events, and those of the shaping since the last, wait in ev: set nev 0 when they are read) */
-/* raise (dir +1) or lower (-1) one lattice point for a faction, spending mana: the points moved (the hill or pit
+/* raise (dir +1) or lower (-1) one lattice point for a faction (or dir 0: clear the wild ground of the tile px, pz), spending mana: the points moved (the hill or pit
  * round it included), or why it cannot (GS_NO_...: at the top, the bottom or the rim; no mana; no people of its own
  * near; the rival's fields; a home of its own that would fall, unless force) */
 int gs_shape(gs_world *g, int faction, int px, int pz, int dir, bool force);
@@ -181,7 +183,7 @@ int gs_shape_falls(void);
 int gs_shape_test(const gs_world *g, int faction, int px, int pz, int dir, float *cost);
 /* the next point to shape so the square of tiles round (tx, tz), r tiles each way, comes to height h: the nearest to
  * (nx, nz) that the faction may shape with no home falling. false: nothing (left) to do; *blocked counts points off
- * that height it may not touch. up_only: the points below it alone */
+ * that height it may not touch. When the ground is level its wild tiles are next (dir 0). up_only: the points below it alone */
 bool gs_level_next(const gs_world *g, int faction, int tx, int tz, int r, int h, bool up_only, float nx, float nz, int *px, int *pz, int *dir, int *blocked);
 /* a god may shape at a lattice point */
 bool gs_reach(const gs_world *g, int faction, int px, int pz);

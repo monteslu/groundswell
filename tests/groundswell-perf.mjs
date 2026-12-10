@@ -39,7 +39,7 @@ for (const gpu of gpus) {
   console.log(`# ${gpu}: ${JSON.stringify(h.loaded?.gpuAdapter?.device || h.gpu)}, lane ${process.env.CW_GPU_TIMING_LANE || 'local'}, scale ${JSON.stringify(scaleOf(gpu))}`);
   try {
     await h.step(200);
-    await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }], h.frame + 30);
+    await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, { frame: h.frame + 40, buttons: ['south'], until: h.frame + 44 }], h.frame + 80);
     await h.step(300);
     await h.command('showcase');
     await h.step(300);

@@ -28,7 +28,16 @@ async function run(gpu, start) {
     await h.step(200); /* the loading */
     if (start) await press('south', 4, 60);
     let s = await h.state();
-    got.playing = s['game.playing'];
+    got.playing = s['game.playing'], got.panel = s['ui.focus'];
+    if (start) {
+      /* the panel a match begins with: the d-pad picks the rival, A begins */
+      await press('right', 4, 10);
+      got.picked = (await h.state())['rival.level'];
+      await press('left', 4, 10);
+      await press('south', 4, 30);
+      s = await h.state();
+    }
+    got.begun = s['ui.focus'];
     const c0 = [s['cursor.fx'], s['cursor.fz']];
     await press('right', 40);
     s = await h.state();
@@ -63,7 +72,13 @@ async function run(gpu, start) {
     await press('east');
     got.back = (await h.state())['ui.focus'];
     await press('west');
-    for (let i = 0; i < 3; i++) await press('right'); /* Gather to the flag tool */
+    for (let i = 0; i < 4; i++) await press('right'); /* Gather to the level tool */
+    await press('south');
+    got.levelling = (await h.state())['ui.levelling'];
+    await press('east');
+    got.put = (await h.state())['ui.levelling'];
+    await press('west');
+    await press('left'); /* and back to the flag tool */
     await press('south');
     got.placing = (await h.state())['ui.placing'];
     await press('south');
@@ -87,10 +102,10 @@ let failed = 0;
 for (const gpu of gpus) {
   const g = await run(gpu, true);
   const tests = [
-    ['play starts', g.playing === 1], ['d-pad moves the cursor', g.dpadMoved > 1], ['the stick moves it', g.stickMoved > 1],
+    ['play starts', g.playing === 1], ['the panel picks a rival and begins', g.panel === 3 && g.picked === 1 && g.begun === 0], ['d-pad moves the cursor', g.dpadMoved > 1], ['the stick moves it', g.stickMoved > 1],
     ['A raises', g.raised > 0], ['B lowers', g.lowered > 0], ['L turns', g.quarterL === -1], ['R turns back', g.quarterR === 0],
     ['Y jumps', g.poiMoved > 0.5], ['X to the bar', g.bar === 1], ['the bar picks a mode', g.mode === 1 && g.item === 7], ['B comes back', g.back === 0],
-    ['the flag tool', g.placing === 1], ['A plants the flag and calls them', g.flag === 1 && g.flagMode === 3], ['select opens the map', g.overview === 2],
+    ['the level tool', g.levelling === 1 && g.put === 0], ['the flag tool', g.placing === 1], ['A plants the flag and calls them', g.flag === 1 && g.flagMode === 3], ['select opens the map', g.overview === 2],
     ['B closes it', g.closed === 0], ['start pauses', g.paused === 0],
   ];
   for (const [what, ok] of tests) { if (!ok) failed++; if (!ok) console.log(`FAIL ${gpu}: ${what}`); }

@@ -119,7 +119,8 @@ static const char *const PAUSE_ITEMS[2] = { "New world", NULL };
 static void pause_item(int index, void *u) { (void)u; if (index == 0 && G.in_match) begin(0); }
 
 static const char *const OFF_ON[2] = { "Off", "On" };
-static const cw_shell_setting SETTINGS[1] = { { "Miniature blur", "miniature", &G.mini, OFF_ON, 2 } };
+static const char *const RIVALS[GS_LEVELS] = { "Gentle", "Fair", "Fierce" };
+static const cw_shell_setting SETTINGS[2] = { { "Rival", "rival", &G.level, RIVALS, GS_LEVELS }, { "Miniature blur", "miniature", &G.mini, OFF_ON, 2 } };
 static void warn(const char *s) { G.warn = s, G.warn_a = 3.5f, G.d_warn++; }
 static void banner(const char *a, const char *b) { G.banner = a, G.banner2 = b, G.banner_a = 7.0f; }
 
@@ -282,7 +283,7 @@ static void level_hold(void) {
     return;
   }
   int r = gs_shape(&G.g, 0, px, pz, dir, false);
-  if (r > 0) G.shape_dir = dir, G.shape_wait = 3, cw_input_rumble(0, 0.15f, 0.08f, 40);
+  if (r > 0) G.shape_dir = dir ? dir : 1, G.shape_wait = 3, cw_input_rumble(0, 0.15f, 0.08f, 40);
   else refused(r), G.shape_dir = 0, G.shape_wait = 40;
 }
 
@@ -317,7 +318,7 @@ static const char *hint_text(void) {
   if (G.focus == F_BAR) return "{move_left|move_right} choose   {raise} use   {lower} or {bar} back to the land";
   switch (G.hint) {
   case GS_HINT_SHAPE: return "Hold {raise} to raise the land, hold {lower} to lower it.";
-  case GS_HINT_FLATTEN: return "Level the ground round your homes: each level tile is a field, and more fields make a bigger home.";
+  case GS_HINT_FLATTEN: return "Level and clear the ground round your homes: each tile is a field, and more fields make a bigger home.";
   case GS_HINT_ROOM: return "Your homes are full. Level new ground near them, and your people will settle it.";
   case GS_HINT_FLAG: return "{bar}, then choose the flag: plant it and your people walk to it.";
   case GS_HINT_SETTLE: return "Choose Settle in the bar ({bar}) so your people spread out again.";
@@ -743,6 +744,21 @@ static void cmd_rival(int argc, const char **argv, cw_reply *r) {
   }
   cw_reply_printf(r, "{\"rival\":%d,\"level\":%d,\"x\":%.1f,\"z\":%.1f,\"intent\":\"%s\"}", G.has_rival, G.level, G.rival.x, G.rival.z, GS_INTENT_SAYS[G.rival.intent]);
 }
+/* the match run on with nobody watching: the newcomer bot plays the player's side (in the rules, no pad) */
+static void cmd_warp(int argc, const char **argv, cw_reply *r) {
+  int n = (argc > 1 ? atoi(argv[1]) : 60) * GS_TPS;
+  static gs_god me;
+  static uint32_t seed;
+  if (seed != G.g.seed || !G.g.tick) seed = G.g.seed, gs_god_init(&me, &G.g, 0, GS_NEWCOMER);
+  for (int i = 0; i < n && i < 150 * GS_TPS; i++) {
+    gs_tick(&G.g);
+    G.hint = gs_hints_next(&G.hints, &G.g), me.hint = (int)G.hint;
+    gs_god_tick(&me, &G.g);
+    if (G.has_rival) gs_god_tick(&G.rival, &G.g);
+    G.g.nev = 0;
+  }
+  cw_reply_printf(r, "{\"seconds\":%u,\"pop\":[%d,%d],\"homes\":[%d,%d],\"walkers\":[%d,%d]}", G.g.tick / GS_TPS, G.g.pop[0], G.g.pop[1], G.g.settles[0], G.g.settles[1], G.g.walkers[0], G.g.walkers[1]);
+}
 static void cmd_clock(int argc, const char **argv, cw_reply *r) {
   if (argc > 1) {
     uint32_t t = (uint32_t)atoi(argv[1]) * GS_TPS;
@@ -762,10 +778,10 @@ static void cmd_showcase(int argc, const char **argv, cw_reply *r) {
   (void)argc, (void)argv;
   begin(7);
   G.focus = F_MAP, G.hints.stage = 4;
-  gs_showcase(&G.g, 34, 64);
+  gs_showcase(&G.g, 62, 128);
   gv_reset();
-  jump_to(35.5f, 64.5f);
-  G.cur_x = 37, G.cur_z = 67;
+  jump_to(63.5f, 128.5f);
+  G.cur_x = 65, G.cur_z = 131;
   cw_reply_printf(r, "{\"showcase\":1}");
 }
 static void cmd_mini(int argc, const char **argv, cw_reply *r) {
@@ -845,7 +861,7 @@ static void init(void *u) {
   G.mini = 1;
   cw_shell_init(&(cw_shell_desc){ .title = "GROUNDSWELL", .subtitle = "shape the land, and they will come", .max_players = 1, .prompts_setting = true, .start = start,
                                   .quit = shell_quit, .draw_background = draw_background, .pause_items = { PAUSE_ITEMS[0], PAUSE_ITEMS[1] },
-                                  .pause_item = pause_item, .settings_items = SETTINGS, .settings_item_count = 1, .menu_update = menu_update, .font = serif, .accent = (cw_color){ 1.0f, 0.80f, 0.42f, 1 } });
+                                  .pause_item = pause_item, .settings_items = SETTINGS, .settings_item_count = 2, .menu_update = menu_update, .font = serif, .accent = (cw_color){ 1.0f, 0.80f, 0.42f, 1 } });
   cw_quality_full_resolution(true);
   cw_post_settings *ps = cw_pipeline_settings(cw_pipeline_of(cw_scene_app_tree()));
   gm_miniature_init(cw_pipeline_of(cw_scene_app_tree()));
@@ -884,6 +900,7 @@ static void init(void *u) {
   cw_debug_command("grounding", "grounding [lift]: how far the worst thing drawn stands over the shown land", cmd_grounding);
   cw_debug_command("rival", "rival <0 gentle|1 fair|2 fierce|none>: the rival god", cmd_rival);
   cw_debug_command("clock", "clock <seconds>: the match's clock on to then", cmd_clock);
+  cw_debug_command("warp", "warp <seconds>: the match run on that long, the newcomer bot playing (150 at most)", cmd_warp);
   cw_debug_command("fate", "fate <0|1>: that people wins", cmd_fate);
   cw_debug_command("bridge", "bridge: land joins the two first homes", cmd_bridge);
   cw_debug_command("showcase", "showcase: a town by the shore, as it plays", cmd_showcase);

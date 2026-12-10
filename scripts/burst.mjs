@@ -3,7 +3,7 @@
 // scene, then the pad held while shots are taken every few frames, and a GIF of them.
 //   node scripts/burst.mjs <name> --frames 120 --every 6 [--pad south,right] [--cmd "goto 40 60"]... [--then-pad ...]
 //       [--pre n] [--gpu gl|webgpu] [--app groundswell] [--env K=V]
-// --pre n: frames of play before the commands; --settle n: frames after them, before the burst.
+// --first "<command>": a command before the --pre frames. --pre n: frames of play before the commands; --settle n: frames after them, before the burst.
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -21,7 +21,8 @@ const h = await openCart(opt('--app', 'groundswell'), { gpu: opt('--gpu', 'webgp
 try {
   for (const e of all('--env')) await h.command(`env ${e}`);
   await h.step(200);
-  if (opt('--app', 'groundswell') !== 'groundswell_auto') await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }], h.frame + 30);
+  if (opt('--app', 'groundswell') !== 'groundswell_auto') await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, { frame: h.frame + 40, buttons: ['south'], until: h.frame + 44 }], h.frame + 80);
+  for (const c of all('--first')) console.log(c, JSON.stringify(await h.command(c)));
   await h.step(PRE);
   for (const c of all('--cmd')) console.log(c, JSON.stringify(await h.command(c)));
   await h.step(SETTLE);

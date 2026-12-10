@@ -9,7 +9,7 @@ export const name = 'gsland';
 export const params = {
   noise: { texture: true, wrap: 'repeat', filter: 'linear', mipmaps: true },
   reach: { texture: true, wrap: 'clamp', filter: 'linear' },
-  paths: { texture: true, wrap: 'clamp', filter: 'linear' },
+  paths: { texture: true, wrap: 'repeat', filter: 'linear' },
   unit: 'vec4',
 };
 
@@ -29,9 +29,9 @@ export function surface({ TSL, p, base, caster }) {
   let grass = mix(vec3(0.150, 0.270, 0.060), vec3(0.175, 0.300, 0.062), smoothstep(1.6, 2.4, lv));
   grass = mix(grass, vec3(0.215, 0.315, 0.070), smoothstep(2.6, 3.4, lv));
   grass = mix(grass, vec3(0.280, 0.320, 0.085), smoothstep(3.6, 4.4, lv));
-  grass = mix(grass, vec3(0.350, 0.300, 0.110), smoothstep(4.6, 5.4, lv));
-  grass = mix(grass, vec3(0.420, 0.280, 0.140), smoothstep(5.6, 6.4, lv));
-  grass = mix(grass, vec3(0.360, 0.310, 0.250), smoothstep(6.6, 7.4, lv));
+  grass = mix(grass, vec3(0.350, 0.300, 0.110), smoothstep(5.6, 6.4, lv));
+  grass = mix(grass, vec3(0.420, 0.280, 0.140), smoothstep(6.6, 7.4, lv));
+  grass = mix(grass, vec3(0.360, 0.310, 0.250), smoothstep(7.6, 8.4, lv));
   const odd = abs(fract(L.mul(0.5)).sub(0.5)).mul(2.0);
   grass = grass.mul(mix(float(0.90), float(1.10), odd));
   grass = grass.mul(mix(float(0.74), float(1.18), smoothstep(0.25, 0.75, nA)));
@@ -58,7 +58,7 @@ export function surface({ TSL, p, base, caster }) {
   const sand = vec3(0.640, 0.490, 0.260).mul(nC.mul(0.35).add(0.80));
   col = mix(col, sand, smoothstep(0.98, 0.72, L.add(nB.sub(0.5).mul(0.5))));
   // peaks: snow on what is not too steep
-  col = mix(col, vec3(0.86, 0.90, 0.97), smoothstep(7.6, 8.6, L.add(nB.sub(0.5))).mul(smoothstep(0.6, 0.85, up)));
+  col = mix(col, vec3(0.86, 0.90, 0.97), smoothstep(8.6, 9.4, L.add(nB.sub(0.5))).mul(smoothstep(0.6, 0.85, up)));
   // fields: crop rows, turned by the owner's side so two peoples' fields read apart: wheat, and a red grain
   const rival = step(0.5, gs.w);
   const rowc = mix(P.x.add(P.z), P.x.sub(P.z), rival);
@@ -84,16 +84,15 @@ export function surface({ TSL, p, base, caster }) {
   const cloud = texture(p.noise, P.xz.mul(0.0085).add(vec2(t.mul(0.0016), t.mul(0.0010)))).x;
   col = col.mul(mix(float(1.0), float(0.74), smoothstep(0.50, 0.70, cloud)));
   // the reach
-  const rt = texture(p.reach, P.xz.mul(0.0078125).add(0.5)).toVar();
+  const rt = texture(p.reach, P.xz.mul(0.00390625).add(0.5)).toVar();
   const far = smoothstep(0.52, 0.44, rt.x).mul(p.unit.z).mul(p.unit.y);
   const grey = col.x.mul(0.3).add(col.y.mul(0.55)).add(col.z.mul(0.15));
   col = mix(col, vec3(grey.mul(0.52), grey.mul(0.60), grey.mul(0.74)), far.mul(0.30));
   const ashore = smoothstep(0.45, 0.65, L).mul(smoothstep(-0.10, 0.10, sin(P.x.mul(3.3)).mul(sin(P.z.mul(3.3)))));
   const line = float(1).sub(smoothstep(0.0, 0.011, abs(rt.x.sub(0.502)))).mul(p.unit.y).mul(0.8);
-  const line2 = float(1).sub(smoothstep(0.0, 0.010, abs(rt.y.sub(0.502)))).mul(p.unit.y);
   return {
     color: vec4(col.mul(base.color.rgb), 1),
-    emissive: base.emissive.add(vec3(0.22, 0.62, 1.30).mul(line.mul(ashore))).add(vec3(0.95, 0.14, 0.06).mul(line2.mul(0.7).mul(ashore))),
+    emissive: base.emissive.add(vec3(0.22, 0.62, 1.30).mul(line.mul(ashore))),
     roughness: base.roughness.mul(1.01),
   };
 }

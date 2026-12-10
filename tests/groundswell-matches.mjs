@@ -1,0 +1,42 @@
+// Whole matches with no engine and no GPU (groundswell_soak): the newcomer bot (the hints on the screen and nothing
+// else, at a person's pace) against the rival god at each level, over several seeds. Every match must end, between 5
+// and 25 minutes; the newcomer wins most matches against the gentle rival. CONTROL: a player who does nothing must not
+// win one. The table is the report.
+//   node tests/groundswell-matches.mjs [--soak <path>] [--seeds n] [--player newcomer]
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { availableParallelism } from 'node:os';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const arg = (k, d) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : d);
+const soak = resolve(arg('--soak', join(ROOT, 'build/native/games/groundswell/groundswell_soak')));
+if (!existsSync(soak)) { console.error('no groundswell_soak: build it (scripts/build.sh), or --soak <path>'); process.exit(2); }
+const SEEDS = +arg('--seeds', 12);
+const run = (args) => new Promise((res, rej) => {
+  const p = spawn(soak, args.map(String));
+  let out = '';
+  p.stdout.on('data', (d) => { out += d; });
+  p.on('close', (c) => (c ? rej(new Error(`${args.join(' ')}: exit ${c}`)) : res(JSON.parse(out.trim().split('\n').at(-1)))));
+});
+const jobs = [];
+for (const [player, rival] of [...['gentle', 'fair', 'fierce'].map((r) => [arg('--player', 'newcomer'), r]), ['idle', 'gentle']])
+  for (let seed = 1; seed <= SEEDS; seed++) jobs.push({ player, rival, seed });
+let next = 0;
+await Promise.all(Array.from({ length: Math.max(1, Math.min(8, availableParallelism() - 2)) }, async () => {
+  while (next < jobs.length) { const j = jobs[next++]; j.r = await run(['--seed', j.seed, '--player', j.player, '--rival', j.rival, '--seconds', 2400, '--every', 2400]); }
+}));
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
+const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+for (const [player, rival] of [...new Map(jobs.map((j) => [`${j.player} ${j.rival}`, [j.player, j.rival]])).values()]) {
+  const rs = jobs.filter((j) => j.player === player && j.rival === rival).map((j) => j.r);
+  const wins = rs.filter((r) => r.winner === 0).length, len = rs.map((r) => r.seconds).sort((a, b) => a - b), stalled = rs.filter((r) => !r.over).length;
+  const full = rs.reduce((a, r) => a + r.mana_full, 0) / rs.length;
+  console.log(`     ${player} against ${rival}: ${wins} of ${rs.length} won; length ${mmss(len[0])} to ${mmss(len.at(-1))}, middle ${mmss(len[len.length >> 1])}; ${rs.filter((r) => r.clash).length} went to the last battle; ${stalled} stalled; mana at its most ${Math.round(full * 100)}% of the time`);
+  check(!stalled && len.at(-1) <= 25 * 60 && (player === 'idle' || len[0] >= 5 * 60), `${player} against ${rival}: every match ends, in 5 to 25 minutes`);
+  if (player === 'newcomer' && rival === 'gentle') check(wins >= rs.length * 0.75, `the newcomer beats the gentle rival (${wins} of ${rs.length})`);
+  if (player === 'idle') check(wins === 0, `control: a player who does nothing wins none (${wins})`);
+}
+process.exit(failed ? 1 : 0);

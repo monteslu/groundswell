@@ -10,7 +10,7 @@ const char *const GS_MODE_NAME[GS_MODE_COUNT] = { "Settle", "Gather", "Fight", "
 
 /* people a tier holds, and how fast it grows (people a second) */
 static const int CAP[GS_TIERS + 1] = { 0, 3, 6, 12, 24, 40 };
-static const float RATE[GS_TIERS + 1] = { 0, 0.03f, 0.045f, 0.09f, 0.18f, 0.32f };
+static const float RATE[GS_TIERS + 1] = { 0, 0.02f, 0.03f, 0.07f, 0.17f, 0.34f };
 #define SPEED (1.45f / GS_TPS) /* tiles a tick */
 #define SITE_R 11              /* how far a walker looks for the best place to settle (tiles); further, any place */
 #define DECIDE_BUDGET 32       /* the walkers' planning in a tick: a way along a field is 1, a search 4 */
@@ -136,6 +136,11 @@ static int shape_try(const gs_world *g, int faction, int px, int pz, int dir, bo
   FALLS = -1;
   if (px < 0 || pz < 0 || px >= GS_P || pz >= GS_P) return GS_NO_MOVE;
   if (!gs_reach(g, faction, px, pz)) return GS_NO_REACH;
+  if (!dir) {
+    if (px >= GS_W || pz >= GS_W || !g->wood[pz][px]) return GS_NO_MOVE;
+    *cost = GS_COST_LEVEL;
+    return g->mana[faction] < *cost ? GS_NO_MANA : 1;
+  }
   int moved = cascade(g, px, pz, dir);
   if (moved <= 0) return GS_NO_MOVE;
   bool own = false;
@@ -175,6 +180,14 @@ int gs_shape(gs_world *g, int faction, int px, int pz, int dir, bool force) {
     return moved;
   }
   g->mana[faction] -= cost;
+  if (!dir) {
+    g->wood[pz][px] = 0;
+    g->claims_dirty = true, g->land_ver++;
+    g->land_dirty[pz / GS_CHUNK][px / GS_CHUNK] = 1;
+    g->shaped_by[faction]++;
+    push_ev(g, GS_EV_CLEAR, px, pz, 0, 0, faction);
+    return 1;
+  }
   for (int z = imax(0, pz - CR); z <= imin(GS_P - 1, pz + CR); z++)
     for (int x = imax(0, px - CR); x <= imin(GS_P - 1, px + CR); x++)
       if (TMPH(x, z) != g->h[z][x]) {
@@ -182,7 +195,7 @@ int gs_shape(gs_world *g, int faction, int px, int pz, int dir, bool force) {
         mark_land(g, x, z);
         for (int dz = -1; dz <= 0; dz++)
           for (int dx = -1; dx <= 0; dx++)
-            if (x + dx >= 0 && z + dz >= 0 && x + dx < GS_W && z + dz < GS_W) g->bare[z + dz][x + dx] = 1;
+            if (x + dx >= 0 && z + dz >= 0 && x + dx < GS_W && z + dz < GS_W) g->wood[z + dz][x + dx] = 0;
       }
   g->shaped_points += moved;
   g->shaped_by[faction] += moved;
@@ -212,6 +225,15 @@ bool gs_level_next(const gs_world *g, int faction, int tx, int tz, int r, int h,
     } else bad++;
   }
   if (blocked) *blocked = bad;
+  if (!found && !up_only) { /* level: now what grows on it */
+    float bd = 1e9f, cost;
+    for (int z = tz - r; z <= tz + r; z++)
+      for (int x = tx - r; x <= tx + r; x++) {
+        if (x < 1 || z < 1 || x >= GS_W - 1 || z >= GS_W - 1 || !g->wood[z][x] || g->h[z][x] != h || !gs_flat(g, x, z)) continue;
+        float d = ((float)x - nx) * ((float)x - nx) + ((float)z - nz) * ((float)z - nz);
+        if (d < bd && shape_try(g, faction, x, z, 0, false, &cost) != GS_NO_REACH) bd = d, *px = x, *pz = z, *dir = 0, found = true;
+      }
+  }
   return found;
 }
 
@@ -275,35 +297,48 @@ void gs_new(gs_world *g, uint32_t seed) {
   memset(g, 0, sizeof *g);
   g->seed = seed, g->rng = seed * 2654435761u + 12345u;
   if (!g->rng) g->rng = 1;
-  /* two large islands (west: the player's people, east: the rival's) that meet in the middle, with steep little hills
-   * all over: ground to stand on, and hardly any to build on. The world is the same seen from either side (turned half
-   * round), so neither people is dealt the better land. */
+  /* islands: the player's people's in the west, the rival's in the east, and smaller ones to grow onto; wherever two
+   * come near each other the sea keeps them apart, so the first step across is somebody's choice */
+  typedef struct { float x, z, rx, rz; } isle;
   const float M = GS_W * 0.5f;
+  /* The world is the same seen from either side (turned half round), so neither people is dealt the better land. */
+  isle is[9] = { { M - 48, M, 36, 42 }, { M + 48, M, 36, 42 }, { M, M - 74, 24, 18 }, { M, M + 74, 24, 18 }, { M - 84, M - 80, 20, 20 },
+                 { M + 84, M + 80, 20, 20 }, { M - 84, M + 78, 18, 20 }, { M + 84, M - 78, 18, 20 }, { M, M, 6, 6 } };
+  for (int i = 0; i < 8; i += 2) {
+    float jx = (hashf(seed, i, 11) - 0.5f) * (i < 2 ? 4.0f : 9.0f), jz = (hashf(seed, i, 12) - 0.5f) * (i < 2 ? 16.0f : 9.0f);
+    is[i].x += jx, is[i].z += jz, is[i + 1].x -= jx, is[i + 1].z -= jz;
+  }
   for (int z = 0; z < GS_P; z++)
     for (int x = 0; x < GS_P; x++) {
+      /* (the point and its twin across the world: what is even in the two is the same for both) */
       float ax = (float)x, az = (float)z, bx = (float)(GS_W - x), bz = (float)(GS_W - z);
       bool twin = z * GS_P + x > (GS_W - z) * GS_P + (GS_W - x);
       int cx = twin ? GS_W - x : x, cz = twin ? GS_W - z : z;
 #define EVEN(s, k) ((fbm((s), ax * (k), az * (k)) + fbm((s), bx * (k), bz * (k)) - 1.0f) * 0.75f + 0.5f)
+      /* how far inside the nearest island's shore (tiles), and the next one's: the coast wanders by the noise */
       float wx = ax + (fbm(seed ^ 0x99u, ax * 0.05f, az * 0.05f) - fbm(seed ^ 0x99u, bx * 0.05f, bz * 0.05f)) * 15.0f;
       float wz = az + (fbm(seed ^ 0xabu, ax * 0.05f, az * 0.05f) - fbm(seed ^ 0xabu, bx * 0.05f, bz * 0.05f)) * 15.0f;
-      float in = -99;
-      for (int i = 0; i < 2; i++) {
-        float dx = (wx - (i ? M + 27 : M - 27)) / 31.0f, dz = (wz - M) / 42.0f, k = (1.0f - sqrtf(dx * dx + dz * dz)) * 31.0f;
-        if (k > in) in = k;
+      float k1 = -99, k2 = -99;
+      for (int i = 0; i < 9; i++) {
+        float dx = (wx - is[i].x) / is[i].rx, dz = (wz - is[i].z) / is[i].rz;
+        float k = (1.0f - sqrtf(dx * dx + dz * dz)) * fminf(is[i].rx, is[i].rz);
+        if (k > k1) k2 = k1, k1 = k;
+        else if (k > k2) k2 = k;
       }
+      float in = fminf(k1, (k1 - k2) * 0.5f - 5.5f); /* (the channel between two islands: eleven tiles at least) */
       float n = EVEN(seed, 0.04f), hills = EVEN(seed ^ 0x5151u, 0.085f), rough = EVEN(seed ^ 0x7177u, 0.3f);
       float land = fminf(1, fmaxf(0, in / 12.0f));
-      float hgt = in < 0 ? fmaxf(-3, in * 0.55f + 0.3f) : 0.75f + land * 1.9f + land * fmaxf(0, (n - 0.40f) * 14.0f) + (hills - 0.47f) * 12.0f * (0.3f + 0.7f * land) +
-                  (rough - 0.5f) * 2.0f + (hashf(seed ^ 0x3131u, cx, cz) - 0.5f) * 1.5f;
+      /* steep little hills all over: ground to stand on, and hardly any to build on */
+      float hgt = in < 0 ? fmaxf(-3, in * 0.55f + 0.3f) : 0.75f + land * 1.9f + land * fmaxf(0, (n - 0.40f) * 10.0f) + (hills - 0.47f) * 12.0f * (0.3f + 0.7f * land) +
+                  (rough - 0.5f) * 1.4f + (hashf(seed ^ 0x3131u, cx, cz) - 0.5f) * 0.3f;
       if (in > 1.5f && hgt < 0.6f) hgt = 0.6f + (hgt < -2.6f ? -1.2f : 0); /* few inland ponds */
       int hi = (int)floorf(hgt + 0.5f);
       g->h[z][x] = (int8_t)(hi < GS_HMIN ? GS_HMIN : hi > 10 ? 10 : hi);
     }
 #undef EVEN
-  /* where each people starts: a small flat pad on its island */
+  /* where each people starts: a small flat pad on its island, on the side of the sea between them */
   for (int f = 0; f < GS_FACTIONS; f++) {
-    g->start_x[f] = (int16_t)(f ? GS_W - 1 - g->start_x[0] : 36), g->start_z[f] = (int16_t)(f ? GS_W - 1 - g->start_z[0] : 64);
+    g->start_x[f] = (int16_t)(f ? GS_W - 1 - g->start_x[0] : (int)is[0].x + 17), g->start_z[f] = (int16_t)(f ? GS_W - 1 - g->start_z[0] : (int)is[0].z);
     pad(g, g->start_x[f], g->start_z[f], 1, 3);
   }
   for (int z = 0; z < GS_P; z++)
@@ -312,6 +347,17 @@ void gs_new(gs_world *g, uint32_t seed) {
       if (e < 4 && g->h[z][x] > -2) g->h[z][x] = -2;
     }
   enforce_slopes(g);
+  /* the wild: woods and clearings, the same on both sides */
+  for (int z = 1; z < GS_W - 1; z++)
+    for (int x = 1; x < GS_W - 1; x++) {
+      int mx = x, mz = z;
+      if (z * GS_W + x > (GS_W - 1 - z) * GS_W + (GS_W - 1 - x)) mx = GS_W - 1 - x, mz = GS_W - 1 - z;
+      float thick = vnoise(seed ^ 0xb00bu, (float)mx * 0.10f, (float)mz * 0.10f) > 0.47f ? 0.75f : 0.5f;
+      g->wood[z][x] = hashf(seed ^ 0x700du, mx, mz) < thick;
+    }
+  for (int f = 0; f < GS_FACTIONS; f++)
+    for (int z = g->start_z[f] - 2; z <= g->start_z[f] + 2; z++)
+      for (int x = g->start_x[f] - 2; x <= g->start_x[f] + 2; x++) g->wood[z][x] = 0;
   /* the sea (still: its chunks sleep until the land under them changes) */
   ground_cache(g, 0, 0, GS_W - 1, GS_W - 1);
   for (int z = 0; z < GS_W; z++)
@@ -338,12 +384,12 @@ void gs_new(gs_world *g, uint32_t seed) {
 
 /* ── settlements ─────────────────────────────────────────────────────── */
 static bool field_ok(const gs_world *g, int x, int z, int h) {
-  return x >= 1 && z >= 1 && x < GS_W - 1 && z < GS_W - 1 && !g->occ[z][x] && gs_flat(g, x, z) && g->h[z][x] == h && gs_dry(g, x, z);
+  return x >= 1 && z >= 1 && x < GS_W - 1 && z < GS_W - 1 && !g->occ[z][x] && !g->wood[z][x] && gs_flat(g, x, z) && g->h[z][x] == h && gs_dry(g, x, z);
 }
 int gs_site(const gs_world *g, int tx, int tz, int *fields) {
   if (fields) *fields = 0;
   if (tx < 3 || tz < 3 || tx >= GS_W - 3 || tz >= GS_W - 3) return 0;
-  if (!gs_flat(g, tx, tz) || g->h[tz][tx] < 1 || !gs_dry(g, tx, tz) || g->claim[tz][tx]) return 0;
+  if (!gs_flat(g, tx, tz) || g->h[tz][tx] < 1 || !gs_dry(g, tx, tz) || g->claim[tz][tx] || g->wood[tz][tx]) return 0;
   for (int z = imax(0, tz - GS_ROOM + 1); z <= imin(GS_W - 1, tz + GS_ROOM - 1); z++)
     for (int x = imax(0, tx - GS_ROOM + 1); x <= imin(GS_W - 1, tx + GS_ROOM - 1); x++)
       if (g->occ[z][x]) return 0;
@@ -435,12 +481,17 @@ void gs_showcase(gs_world *g, int cx, int cz) {
   for (int i = 0; i < g->nwk; i++)
     if (g->wk[i].alive && g->wk[i].faction == 0) kill_walker(g, i);
   gs_enforce_slopes(g);
-  for (int i = 0; i < (int)(sizeof H / sizeof H[0]); i++) gs_found(g, 0, cx + H[i].x, cz + H[i].z, H[i].pop);
+  for (int i = 0; i < (int)(sizeof H / sizeof H[0]); i++) {
+    for (int b = -2; b <= 2; b++)
+      for (int a = -2; a <= 2; a++) g->wood[cz + H[i].z + b][cx + H[i].x + a] = 0;
+    gs_found(g, 0, cx + H[i].x, cz + H[i].z, H[i].pop);
+  }
   claims(g);
   for (int i = 0; i < g->nst; i++)
     if (g->st[i].alive) g->st[i].tier = (uint8_t)gs_tier_of(g->st[i].fields), g->st[i].pop = (int16_t)imin(g->st[i].pop, CAP[g->st[i].tier]);
   static const int8_t W[][3] = { { 4, 2, 1 }, { -4, 3, 3 }, { 3, -3, 1 }, { -3, -4, 2 }, { 6, 1, 1 }, { -5, 5, 1 }, { 2, 10, 5 } };
-  for (int i = 0; i < (int)(sizeof W / sizeof W[0]); i++) gs_spawn_walker(g, 0, (float)(cx + W[i][0]) + 0.5f, (float)(cz + W[i][1]) + 0.5f, W[i][2]);
+  for (int i = 0; i < (int)(sizeof W / sizeof W[0]); i++)
+    if (gs_dry(g, cx + W[i][0], cz + W[i][1])) gs_spawn_walker(g, 0, (float)(cx + W[i][0]) + 0.5f, (float)(cz + W[i][1]) + 0.5f, W[i][2]);
   g->mana[0] = 420;
   reach_of(g, 0);
 }
