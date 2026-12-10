@@ -7,7 +7,7 @@
 #include "cartwheel/scene.h"
 #include "sim.h"
 
-#define GV_UNIT 0.55f /* metres a height level */
+#define GV_UNIT 0.60f /* metres a height level */
 
 typedef struct gv_ui {
   float cur_x, cur_z;    /* the cursor (tile units) */
@@ -17,6 +17,13 @@ typedef struct gv_ui {
   bool cursor;           /* the cursor shows (play, not the bar) */
   bool placing_flag;     /* the flag tool is picked: a ghost flag at the cursor */
   int shaping;           /* +1 raising, -1 lowering, 0 neither: the cursor's ring pulses */
+  bool barred;           /* nothing may be shaped here */
+  float guard;           /* 0..1: a home of the player's own would fall, and how long the button has been held on it */
+  bool reach;            /* show how far the god reaches */
+  bool zone, zone_tool;  /* a square of tiles shows round (zone_x, zone_z): a home's there, or the level tool's */
+  int zone_x, zone_z, zone_h;
+  bool hand, hand_shaping; /* the rival's hand, and that it is at work */
+  float hand_x, hand_z;
   int focus_walkers[16]; /* walkers whose ways show (near the cursor) */
   int nfocus;
 } gv_ui;
@@ -35,9 +42,11 @@ bool gv_pick(float sx, float sy, float *x, float *z);
 float gv_ground(float x, float z);
 /* the camera's yaw (radians, eased): the d-pad maps by it */
 float gv_yaw(void);
-/* the grounding check: how far the worst tent, wall, tower, tree and walker's leg drawn now stands over the shown land
- * (metres; above 0 floats), lift added to each (the gate's control) */
-void gv_grounding(float lift, float *tents, float *walls, float *towers, float *trees, float *legs, int *checked);
-/* debug: chunks rebuilt last frame, instances drawn */
+/* the grounding check: how far the worst home, tree and walker's leg drawn now stands over the shown land (metres;
+ * lift is added to each: the gate's control), and how many were checked */
+void gv_grounding(float lift, float *homes, float *trees, float *legs, int *checked);
+float gv_focus(const gv_ui *ui, float dt);
+int gv_villagers(void); /* people at home shown out in their fields (the last frame) */
+/* what the last frame drew: land and water chunks rebuilt, walkers, homes and trees shown */
 void gv_counts(int *land_chunks, int *water_chunks, int *walkers, int *buildings, int *trees);
 #endif

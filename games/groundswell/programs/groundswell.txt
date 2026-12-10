@@ -1,6 +1,7 @@
 # r187 program states Groundswell draws (tools/programs.mjs fills this list from the game's runs)
 # extend: ../shaders/gsland.mjs
 # extend: ../shaders/gswater.mjs
+# extend: ../shaders/gssway.mjs
 # surveyed (tools/programs.mjs): 18 state(s) the runs drew
 standard+shadow+senv+l1001+xgsland
 standard+instbig+shadow+senv+icol+l1001
@@ -23,3 +24,15 @@ depth+xplain
 # closure (tools/programs.mjs): 2 state(s), the surveyed materials in the environments surveyed for their class
 depth
 depth+instbig
+# surveyed (tools/programs.mjs): 5 state(s) the runs drew
+depth+instbig+xgssway
+standard+vcol+instbig+shadow+senv+icol+l1001
+standard+vcol+instbig+shadow+senv+icol+l1001+xgssway
+basic+trans+ds
+standard+vcol+shadow+senv+l1001
+# closure (tools/programs.mjs): 3 state(s), the surveyed materials in the environments surveyed for their class
+standard+vcol+instbig+shadow+senv+icol+l1001+xgssway_plain
+standard+vcol+instbig+shadow+senv+icol+l1001+xplain
+standard+vcol+shadow+senv+l1001+xplain
+# surveyed (tools/programs.mjs): 1 state(s) the runs drew
+depth+instbig+xgssway_plain

@@ -3,18 +3,28 @@
  *   the land      a lattice of GS_P x GS_P points, each an integer height level; neighbours (diagonals too) differ by
  *                 at most one level, so raising a point lifts a hill round it and lowering one digs a pit. Level 0 is
  *                 under the sea (the sea stands at GS_SEA, half a level); GS_HMIN..GS_HMAX.
+ *   the reach     a god shapes the land only where its own people are near (gs_reach): a home reaches a fair way, a
+ *                 walker a little. It never shapes the other people's homes and fields, and its own homes only when
+ *                 told twice (gs_shape with force).
  *   the water     a depth per tile (GS_W x GS_W), moved by virtual pipes between neighbours, the open sea all round
  *                 the world: dig a channel from the shore and the sea runs into it; raise the ground under a pond
  *                 and the pond runs off downhill.
  *   walkers       followers out in the world: each carries some people (str). They obey the god's one global mode
- *                 and pick their own way there; what each is doing and where it is going is in its state and path.
- *   settlements   a walker that reaches a flat, dry tile with room settles there. The flat tiles round it (5 x 5,
- *                 at its own height, not taken by a nearer settlement) are its fields; the more fields, the bigger
- *                 the tier and the more people it holds. A full settlement sends out a walker.
- *   mana          every person adds to the god's mana; shaping the land spends it, a level a point.
- *   the flag      one rally flag; in the go-to-flag mode every walker heads for it, and the first to reach it leads.
- *   factions      0 is the player's people, 1 a rival people (this build: no rival god yet, the rival's people
- *                 settle on their own). Walkers of two factions that meet fight. */
+ *                 and pick their own way there; what each is doing and where it is going is in its state and path. A
+ *                 walker too long without a home grows weary, and loses people one by one.
+ *   settlements   a walker that reaches a flat, dry tile with fields beside it and no home near settles there. The
+ *                 flat tiles round it (5 x 5, at its own height, not taken by a nearer settlement) are its fields; the
+ *                 more fields, the bigger the tier and the more people it holds. A full settlement sends out a walker
+ *                 when there is room somewhere for it to walk to. A home stormed changes hands.
+ *   the ways      distance fields over the whole world (gs_flow: to the flag, to the nearest enemy, to the nearest
+ *                 room), each rebuilt a slice a tick, so a walker finds its way however far it is.
+ *   mana          every person adds to the god's mana; shaping the land spends it, a level a point (land raised out
+ *                 of the sea twice that).
+ *   the flag      each god's rally flag; in the rally mode every walker heads for it, and the first to reach it leads.
+ *   the end       a people with nobody left has lost. A match cannot last for ever: late in it the Groundswell comes.
+ *                 A hill heaves up out of the sea in the middle of the world with a causeway to each people, the
+ *                 homes empty, and everyone marches to it and fights until one people is left.
+ *   factions      0 is the player's people, 1 the rival's; the rules make no difference between them. */
 #ifndef GS_SIM_H
 #define GS_SIM_H
 #include <stdbool.h>
@@ -30,13 +40,27 @@
 #define GS_MAX_WALKERS 1200
 #define GS_MAX_SETTLE 640
 #define GS_PATH 48
+#define GS_MATCH 0       /* 1: the rival god plays, and the Groundswell ends the match (the next step's work: off) */
 #define GS_MANA_MAX 1000.0f
 #define GS_COST_LEVEL 1.0f /* mana a point a level */
 #define GS_FACTIONS 2
 #define GS_TIERS 5
 #define GS_CHUNK 16       /* tiles a side of a dirty chunk (the view rebuilds a chunk at a time) */
 #define GS_CHUNKS (GS_W / GS_CHUNK)
-#define GS_MAX_EV 64
+#define GS_MAX_EV 96
+#define GS_ROOM 4          /* tiles between two homes, at least */
+#define GS_MIN_FIELDS 3    /* a home needs this many fields to be founded */
+#define GS_FAR 0xffff      /* a flow field's "no way there" */
+/* the Groundswell, in seconds: it is announced, it rises, everyone marches */
+#define GS_T_OMEN (14 * 60)
+#define GS_T_RISE (16 * 60)
+#define GS_T_CLASH (16 * 60 + 25)
+#define GS_MID (GS_W / 2) /* where it rises */
+
+typedef enum { GS_PLAYING, GS_OMEN, GS_RISING, GS_CLASH, GS_OVER } gs_phase;
+/* what gs_shape answers when it moved nothing */
+enum { GS_NO_MOVE = 0, GS_NO_MANA = -1, GS_NO_REACH = -2, GS_NO_THEIRS = -3, GS_NO_OWN = -4 };
+typedef enum { GS_FLOW_FLAG, GS_FLOW_FOE, GS_FLOW_SITE, GS_FLOWS } gs_flow;
 
 typedef enum { GS_MODE_SETTLE, GS_MODE_GATHER, GS_MODE_FIGHT, GS_MODE_FLAG, GS_MODE_COUNT } gs_mode;
 
@@ -63,6 +87,7 @@ typedef struct gs_walker {
   uint8_t path_n, path_i;
   uint16_t path[GS_PATH];  /* tiles z * GS_W + x, the way to the target */
   int32_t timer, wet_t, born;
+  int32_t out;             /* ticks since it last had a home (weariness) */
   uint32_t id;
 } gs_walker;
 
@@ -82,11 +107,14 @@ typedef enum {
   GS_EV_SETTLE,   /* a settlement founded (a: index) */
   GS_EV_TIER,     /* a settlement's tier changed (a: index, b: new tier, c: old tier) */
   GS_EV_RELEASE,  /* a full settlement sent out a walker (a: settlement, b: walker) */
-  GS_EV_RUIN,     /* a settlement lost (a: index, b: 0 land, 1 water, 2 conquest) */
+  GS_EV_RUIN,     /* a settlement lost (a: index, b: 0 land, 1 water, c: whose) */
+  GS_EV_TAKEN,    /* a settlement stormed, and taken (a: index, b: whose now, c: whose before) */
   GS_EV_DROWN,    /* a walker drowned (x, z) */
   GS_EV_BATTLE,   /* a battle began (x, z) */
   GS_EV_FALL,     /* a walker died in battle (x, z, a: faction) */
   GS_EV_LEADER,   /* a walker became the leader (a: walker) */
+  GS_EV_WEARY,    /* a walker lost the last of its people to weariness (x, z, a: faction) */
+  GS_EV_PHASE,    /* the match moved on (a: the gs_phase) */
   GS_EV_FLOOD,    /* water reached a tile that was dry land a moment ago (x, z) */
 } gs_evkind;
 
@@ -115,11 +143,23 @@ typedef struct gs_world {
   bool flag_set[GS_FACTIONS];
   int16_t flag_x[GS_FACTIONS], flag_z[GS_FACTIONS]; /* the flag's tile */
   int32_t leader[GS_FACTIONS];  /* walker index or -1 */
-  uint16_t flag_dist[GS_W][GS_W]; /* steps to the player's flag over dry land (0xffff unreachable) */
-  bool flag_field_dirty;
+  uint8_t reach[GS_FACTIONS][GS_W][GS_W]; /* how far inside a god's reach a tile is: 128 and over inside */
+  int8_t site[GS_W][GS_W];        /* fields a home founded on the tile would have, -1 where none can be (a slice a tick) */
+  uint16_t flow[GS_FACTIONS][GS_FLOWS][GS_W][GS_W]; /* steps to the flag, an enemy, room (GS_FAR: no way) */
+  int foe_steps[GS_FACTIONS];     /* steps from the people's nearest home to an enemy over dry land (GS_FAR: none) */
+  struct { int f, k, qh, qt; bool on; uint16_t d[GS_W][GS_W], q[GS_W * GS_W]; } fb; /* the field being built */
+  int rooms;                      /* tiles a home could be founded on */
+  int fb_next;                    /* and the one after (faction * GS_FLOWS + field) */
+  /* the match */
+  uint8_t phase;                  /* gs_phase */
+  int32_t phase_t;                /* the tick it began */
+  int32_t winner;                 /* GS_OVER: the people left */
+  int8_t rise[GS_P][GS_P];        /* the Groundswell's land, once it rises */
+  int16_t start_x[GS_FACTIONS], start_z[GS_FACTIONS];
+  int32_t peak[GS_FACTIONS];      /* the most people each has had */
   /* counts (refreshed every tick) */
   int pop[GS_FACTIONS], walkers[GS_FACTIONS], settles[GS_FACTIONS], tiers[GS_FACTIONS][GS_TIERS + 1];
-  int battles, shaped_points, settled_total, released_total, drowned_total, fallen_total, tier_ups;
+  int battles, shaped_points, shaped_by[GS_FACTIONS], taken_by[GS_FACTIONS], weary_total, full[GS_FACTIONS], settled_total, released_total, drowned_total, fallen_total, tier_ups;
   /* change tracking for the view: the land and the water by chunk */
   uint32_t land_ver, water_ver, settle_ver;
   uint8_t land_dirty[GS_CHUNKS][GS_CHUNKS], water_dirty[GS_CHUNKS][GS_CHUNKS];
@@ -131,10 +171,17 @@ typedef struct gs_world {
 void gs_new(gs_world *g, uint32_t seed);
 void gs_tick(gs_world *g);
 /* raise (dir +1) or lower (-1) one lattice point for a faction, spending mana: the points moved (the hill or pit
- * round it included), 0 when it cannot move (at the top or bottom, the world's rim), -1 for want of mana */
-int gs_shape(gs_world *g, int faction, int px, int pz, int dir);
-/* what shaping a point would cost (the points it would move) */
-int gs_shape_cost(const gs_world *g, int px, int pz, int dir);
+ * round it included), or why it cannot (GS_NO_...: at the top, the bottom or the rim; no mana; no people of its own
+ * near; the rival's fields; a home of its own that would fall, unless force) */
+int gs_shape(gs_world *g, int faction, int px, int pz, int dir, bool force);
+/* the same, touching nothing: what it would answer, and its price */
+int gs_shape_test(const gs_world *g, int faction, int px, int pz, int dir, float *cost);
+/* the next point to shape so the square of tiles round (tx, tz), r tiles each way, comes to height h: the nearest to
+ * (nx, nz) that the faction may shape with no home falling. false: nothing (left) to do; *blocked counts points off
+ * that height it may not touch. up_only: the points below it alone */
+bool gs_level_next(const gs_world *g, int faction, int tx, int tz, int r, int h, bool up_only, float nx, float nz, int *px, int *pz, int *dir, int *blocked);
+/* a god may shape at a lattice point */
+bool gs_reach(const gs_world *g, int faction, int px, int pz);
 void gs_set_mode(gs_world *g, int faction, gs_mode m);
 void gs_set_flag(gs_world *g, int faction, int tx, int tz);
 /* the ground of a tile (the mean of its corners, levels), and whether it is flat (four equal corners) and dry */
@@ -142,13 +189,19 @@ float gs_ground(const gs_world *g, int tx, int tz);
 bool gs_flat(const gs_world *g, int tx, int tz);
 bool gs_dry(const gs_world *g, int tx, int tz);
 /* how many fields a settlement on this tile would have now, and the tier that gives (0: it cannot settle here) */
-int gs_site(const gs_world *g, int tx, int tz, int faction, int *fields);
+int gs_site(const gs_world *g, int tx, int tz, int *fields);
 int gs_tier_of(int fields);
+/* a home is full and its people have nowhere to walk to: it wants room */
+bool gs_wants_room(const gs_world *g, int i);
+float gs_mana_rate(int people); /* mana a second */
+/* seconds to the Groundswell's rising (0 once it rises) */
+int gs_seconds_left(const gs_world *g);
 int gs_capacity(int tier);
 uint32_t gs_hash(const gs_world *g);
 /* debug: shape the land directly (no mana, no cascade checks beyond the slope rule) */
 void gs_set_height(gs_world *g, int px, int pz, int h);
 int gs_spawn_walker(gs_world *g, int faction, float x, float z, int str);
+void gs_showcase(gs_world *g, int cx, int cz); /* a test's scene: a town by the shore */
 int gs_found(gs_world *g, int faction, int tx, int tz, int pop);
 
 extern const char *const GS_TIER_NAME[GS_TIERS + 1];

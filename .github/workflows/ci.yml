@@ -90,7 +90,7 @@ jobs:
       # the rules with no engine and no GPU: the newcomer bot grows homes a tier, the sea runs up a dug channel and the
       # people reach the rally flag, on several seeds; the controls (nobody shapes, no channel, no flag) must fail
       - name: Build the soak
-        run: cc -O2 -std=c11 -Wall -o soak games/groundswell/src/soak.c games/groundswell/src/sim.c games/groundswell/src/bot.c -lm
+        run: cc -O2 -std=c11 -Wall -o soak games/groundswell/src/soak.c games/groundswell/src/sim.c games/groundswell/src/god.c -lm
       - name: Rules check
         run: node tests/groundswell-rules.mjs --soak ./soak
 

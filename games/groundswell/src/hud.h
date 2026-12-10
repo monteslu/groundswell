@@ -5,6 +5,8 @@
 #define GS_HUD_H
 #include <stdbool.h>
 #include "cartwheel/render2d.h"
+#include "cartwheel/input.h"
+#include "god.h"
 #include "sim.h"
 #include "view.h"
 
@@ -12,7 +14,7 @@
 enum {
   HUD_POWER0, HUD_POWER1, HUD_POWER2, HUD_POWER3, HUD_POWER4, HUD_POWER5,
   HUD_MODE0, HUD_MODE1, HUD_MODE2, HUD_MODE3,
-  HUD_FLAG, HUD_MAP,
+  HUD_FLAG, HUD_LEVEL, HUD_MAP,
   HUD_ITEMS
 };
 extern const float HUD_POWER_MANA[6];
@@ -21,7 +23,15 @@ typedef struct hud_state {
   const gs_world *g;
   const gv_ui *ui;
   cw_font serif, sans;
-  bool bar_focus, overview, placing;
+  bool bar_focus, overview, placing, levelling;
+  bool round, over;            /* the panel a match begins with; the one it ends with */
+  int level;                   /* the rival picked */
+  const gs_god *rival;         /* NULL: none */
+  const char *banner, *banner2; /* what has just begun, in large letters */
+  float banner_a;              /* seconds it has left */
+  float guard;                 /* 0..1: how long the button has been held on a home that would fall */
+  bool point;                  /* an arrow points the way to the rival */
+  cw_action acts[4];           /* raise, lower, bar, next place: the face buttons' */
   int item;                    /* the bar's item (bar_focus) */
   float map_x, map_z;          /* the overview's cursor (tiles) */
   const char *hint;            /* prompt text, or NULL */
@@ -35,6 +45,8 @@ typedef struct hud_state {
 } hud_state;
 
 void hud_draw(const hud_state *h);
+/* on the round panel: 0..2 a rival, 3 begin; -1 elsewhere */
+int hud_round_at(float x, float y);
 /* the item a canvas point is on (a tap), or -1 */
 int hud_item_at(float x, float y);
 /* the overview map's pixels (GS_W x GS_W RGBA): the land by height, the water, the peoples' ground */

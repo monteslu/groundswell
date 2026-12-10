@@ -1,5 +1,6 @@
 // Groundswell's frame cost, on romdev (a pool timing lane: CW_GPU_KIND=timing; GPU ms in Radeon 890M units when the
 // pool gives the lane's scale). Scenes, each measured over FRAMES frames of play:
+//   showcase   a town by the shore, its people out, with the miniature blur; no blur: without it
 //   early      the first seconds of a game
 //   shore      the shore raised and lowered without pause, as fast as a held button does (chunks rebuilt, the sea moving)
 //   late       a world grown for minutes: hundreds of homes and walkers
@@ -40,8 +41,14 @@ for (const gpu of gpus) {
     await h.step(200);
     await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }], h.frame + 30);
     await h.step(300);
+    await h.command('showcase');
+    await h.step(300);
+    await measure(h, gpu, 'showcase');
+    await h.command('mini 0');
+    await measure(h, gpu, 'no blur');
+    await h.command('mini 1');
     await measure(h, gpu, 'early');
-    await h.command('goto 9 64');
+    await h.command('goto 12 64');
     await h.command('churn 1');
     await h.step(60);
     await measure(h, gpu, 'shore');

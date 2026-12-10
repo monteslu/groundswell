@@ -33,8 +33,8 @@ static void panel(float x, float y, float w, float h, float r) {
 #define BAR_H 112.0f
 static cw_rect item_rect(int i) {
   if (i <= HUD_POWER5) return cw_rect_make(420 + (float)(i - HUD_POWER0) * 78, BAR_Y + 12, 70, 70);
-  if (i <= HUD_MODE3) return cw_rect_make(930 + (float)(i - HUD_MODE0) * 168, BAR_Y + 10, 158, 92);
-  return cw_rect_make(1640 + (float)(i - HUD_FLAG) * 130, BAR_Y + 10, 120, 92);
+  if (i <= HUD_MODE3) return cw_rect_make(896 + (float)(i - HUD_MODE0) * 154, BAR_Y + 10, 146, 92);
+  return cw_rect_make(1522 + (float)(i - HUD_FLAG) * 122, BAR_Y + 10, 114, 92);
 }
 int hud_item_at(float x, float y) {
   for (int i = 0; i < HUD_ITEMS; i++) {
@@ -73,6 +73,19 @@ static void pic_map(cw_vec2 c, float s, cw_color k) {
   cw_r2d_line(cw_v2(c.x - s * 0.13f, c.y - s * 0.32f), cw_v2(c.x - s * 0.13f, c.y + s * 0.32f), 2.5f, k);
   cw_r2d_line(cw_v2(c.x + s * 0.13f, c.y - s * 0.32f), cw_v2(c.x + s * 0.13f, c.y + s * 0.32f), 2.5f, k);
 }
+static void pic_level(cw_vec2 c, float s, cw_color k) {
+  cw_r2d_rect(cw_rect_make(c.x - s * 0.42f, c.y + s * 0.10f, s * 0.84f, s * 0.22f), k);
+  cw_r2d_line(cw_v2(c.x - s * 0.42f, c.y - s * 0.06f), cw_v2(c.x + s * 0.42f, c.y - s * 0.06f), s * 0.06f, k);
+  for (int i = -1; i <= 1; i += 2) {
+    cw_vec2 t[3] = { { c.x + (float)i * s * 0.24f - s * 0.12f, c.y - s * 0.30f }, { c.x + (float)i * s * 0.24f + s * 0.12f, c.y - s * 0.30f }, { c.x + (float)i * s * 0.24f, c.y - s * 0.12f } };
+    cw_r2d_polygon(t, 3, k);
+  }
+}
+static void pic_hand(cw_vec2 c, float s, cw_color k) {
+  cw_r2d_round_rect(cw_rect_make(c.x - s * 0.22f, c.y - s * 0.06f, s * 0.44f, s * 0.40f), s * 0.12f, 0, k);
+  for (int i = 0; i < 4; i++) cw_r2d_round_rect(cw_rect_make(c.x - s * 0.22f + (float)i * s * 0.115f, c.y - s * (i == 1 || i == 2 ? 0.42f : 0.34f), s * 0.09f, s * 0.45f), s * 0.045f, 0, k);
+  cw_r2d_line(cw_v2(c.x + s * 0.20f, c.y + s * 0.16f), cw_v2(c.x + s * 0.40f, c.y - s * 0.04f), s * 0.11f, k);
+}
 static void pic_lock(cw_vec2 c, float s, cw_color k) {
   cw_r2d_round_rect(cw_rect_make(c.x - s * 0.22f, c.y - s * 0.04f, s * 0.44f, s * 0.34f), 4, 0, k);
   cw_r2d_arc(cw_v2(c.x, c.y - s * 0.06f), s * 0.11f, s * 0.17f, 3.14159f, 6.28318f, 16, k);
@@ -84,9 +97,11 @@ static void pic(int item, cw_vec2 c, float s, cw_color k) {
   else if (item == HUD_MODE2) pic_fight(c, s, k);
   else if (item == HUD_MODE3) pic_flag(c, s, k);
   else if (item == HUD_FLAG) pic_flag(c, s, k);
+  else if (item == HUD_LEVEL) pic_level(c, s, k);
   else pic_map(c, s, k);
 }
-static const char *const ITEM_NAME[HUD_ITEMS] = { "", "", "", "", "", "", "Settle", "Gather", "Fight", "Rally", "Rally flag", "Map" };
+static const char *const ITEM_NAME[HUD_ITEMS] = { "", "", "", "", "", "", "Settle", "Gather", "Fight", "Rally", "Rally flag", "Level", "Map" };
+static const char *const TOOL_NAME[3] = { "Flag", "Level", "Map" };
 
 static void bar(const hud_state *h) {
   const gs_world *g = h->g;
@@ -124,18 +139,18 @@ static void bar(const hud_state *h) {
     cw_r2d_round_rect(r, 14, 0, on ? rgba(1.0f, 0.76f, 0.28f, 0.24f) : rgba(0.10f, 0.11f, 0.15f, 0.85f));
     cw_r2d_round_rect_lines(r, 14, sel ? 4 : on ? 2.5f : 1.5f, 0, sel ? GOLD : on ? rgba(1, 0.8f, 0.4f, 0.8f) : rgba(1, 1, 1, 0.16f));
     cw_color k = on ? GOLD : INK;
-    pic(i, cw_v2(r.x + 36, r.y + r.h * 0.5f), 52, k);
-    text(h->sans, ITEM_NAME[i], r.x + 68, r.y + 34, 22, k, CW_ALIGN_LEFT);
+    pic(i, cw_v2(r.x + 33, r.y + r.h * 0.5f), 48, k);
+    text(h->sans, ITEM_NAME[i], r.x + 62, r.y + 33, 23, k, CW_ALIGN_LEFT);
   }
   /* the tools */
   for (int i = HUD_FLAG; i <= HUD_MAP; i++) {
     cw_rect r = item_rect(i);
     bool sel = h->bar_focus && h->item == i;
-    bool on = i == HUD_FLAG && h->placing;
+    bool on = (i == HUD_FLAG && h->placing) || (i == HUD_LEVEL && h->levelling);
     cw_r2d_round_rect(r, 14, 0, on ? rgba(1.0f, 0.76f, 0.28f, 0.24f) : rgba(0.10f, 0.11f, 0.15f, 0.85f));
     cw_r2d_round_rect_lines(r, 14, sel ? 4 : 1.5f, 0, sel ? GOLD : rgba(1, 1, 1, 0.16f));
-    pic(i, cw_v2(r.x + r.w * 0.5f, r.y + 34), 50, i == HUD_FLAG ? GOLD : INK);
-    text(h->sans, i == HUD_FLAG ? "Flag" : "Map", r.x + r.w * 0.5f, r.y + 62, 20, INK, CW_ALIGN_CENTER);
+    pic(i, cw_v2(r.x + r.w * 0.5f, r.y + 34), 50, i == HUD_FLAG || on ? GOLD : INK);
+    text(h->sans, TOOL_NAME[i - HUD_FLAG], r.x + r.w * 0.5f, r.y + 62, 20, INK, CW_ALIGN_CENTER);
   }
   /* what the focus item is */
   if (h->bar_focus) {
@@ -146,6 +161,7 @@ static void bar(const hud_state *h) {
                        : h->item == HUD_MODE2 ? "walkers seek out the rival's people"
                        : h->item == HUD_MODE3 ? "walkers go to the rally flag"
                        : h->item == HUD_FLAG  ? "place it: the next press plants it on the map"
+                       : h->item == HUD_LEVEL ? "makes the ground under the cursor level"
                                               : "the whole world at a glance";
     cw_rect r = item_rect(h->item);
     float cx = r.x + r.w * 0.5f, tw = 380;
@@ -158,79 +174,104 @@ static void bar(const hud_state *h) {
 
 static void counts(const hud_state *h) {
   const gs_world *g = h->g;
-  char b[64];
-  panel(24, 24, 360, 150, 18);
-  text(h->sans, "YOUR PEOPLE", 46, 36, 22, TEAM[0], CW_ALIGN_LEFT);
+  char b[96];
+  panel(24, 24, 392, h->rival ? 210 : 176, 18);
+  text(h->sans, "YOUR PEOPLE", 46, 36, 24, TEAM[0], CW_ALIGN_LEFT);
   snprintf(b, sizeof b, "%d", g->pop[0]);
-  text(h->serif, b, 46, 58, 54, INK, CW_ALIGN_LEFT);
-  snprintf(b, sizeof b, "%d settlements", g->settles[0]);
-  text(h->sans, b, 200, 70, 22, QUIET, CW_ALIGN_LEFT);
+  text(h->serif, b, 46, 60, 60, INK, CW_ALIGN_LEFT);
+  snprintf(b, sizeof b, "%d homes", g->settles[0]);
+  text(h->sans, b, 216, 70, 24, QUIET, CW_ALIGN_LEFT);
   snprintf(b, sizeof b, "%d walking", g->walkers[0]);
-  text(h->sans, b, 200, 98, 22, QUIET, CW_ALIGN_LEFT);
+  text(h->sans, b, 216, 100, 24, QUIET, CW_ALIGN_LEFT);
+  cw_r2d_rect(cw_rect_make(46, 142, 348, 1.5f), rgba(1, 1, 1, 0.14f));
   snprintf(b, sizeof b, "RIVAL  %d", g->pop[1]);
-  text(h->sans, b, 46, 134, 22, TEAM[1], CW_ALIGN_LEFT);
-  /* the tiers, small houses: lit by how many stand */
-  for (int t = 1; t <= GS_TIERS; t++) {
-    cw_vec2 c = { 214 + (float)t * 30, 146 };
-    cw_color k = g->tiers[0][t] ? GOLD : rgba(1, 1, 1, 0.22f);
-    pic_house(c, 18 + (float)t * 2, k);
+  text(h->sans, b, 46, 152, 24, TEAM[1], CW_ALIGN_LEFT);
+  snprintf(b, sizeof b, "%d homes", g->settles[1]);
+  text(h->sans, b, 216, 152, 24, QUIET, CW_ALIGN_LEFT);
+  if (h->rival) {
+    pic_hand(cw_v2(60, 202), 26, TEAM[1]);
+    text(h->sans, g->phase == GS_OVER ? "" : GS_INTENT_SAYS[h->rival->intent], 84, 186, 24, INK, CW_ALIGN_LEFT);
   }
+}
+
+/* the two peoples' shares of the world's people, and how long until the Groundswell */
+static void balance(const hud_state *h) {
+  const gs_world *g = h->g;
+  float w = 460, x = 960 - w * 0.5f, y = 34, total = (float)(g->pop[0] + g->pop[1]);
+  static float mine = 0.5f;
+  float share = total > 0 ? (float)g->pop[0] / total : 0.5f;
+  mine += (share - mine) * fminf(1, h->dt * 2);
+  panel(x - 16, y - 12, w + 32, g->phase == GS_PLAYING ? 78 : 86, 16);
+  cw_r2d_round_rect(cw_rect_make(x, y, w, 20), 10, 0, TEAM[1]);
+  cw_r2d_round_rect(cw_rect_make(x, y, fmaxf(20, w * mine), 20), 10, 0, TEAM[0]);
+  cw_r2d_rect(cw_rect_make(959, y - 3, 2, 26), rgba(1, 1, 1, 0.8f));
+  char b[64];
+  int s = gs_seconds_left(g);
+  if (g->phase == GS_PLAYING || g->phase == GS_OMEN) {
+    snprintf(b, sizeof b, "The Groundswell in %d:%02d", s / 60, s % 60);
+    text(h->sans, b, 960, y + (g->phase == GS_OMEN ? 26 : 28), g->phase == GS_OMEN ? 34 : 24, g->phase == GS_OMEN ? GOLD : QUIET, CW_ALIGN_CENTER);
+  } else text(h->sans, g->phase == GS_RISING ? "The hill is rising" : g->phase == GS_CLASH ? "The last battle" : "", 960, y + 26, 34, GOLD, CW_ALIGN_CENTER);
 }
 
 static void hint(const hud_state *h) {
   if (h->overview) return;
   if (h->hint) {
-    cw_vec2 sz = cw_prompt_text_size(h->sans, h->hint, -1, 28);
-    float w = sz.x + 56, x = 960 - w * 0.5f, y = BAR_Y - (h->bar_focus ? 210 : 82);
-    cw_r2d_round_rect(cw_rect_make(x, y, w, 56), 18, 0, rgba(0.05f, 0.06f, 0.09f, 0.74f));
-    cw_prompt_text(h->sans, h->hint, -1, cw_v2(960, y + 13), 28, INK, CW_ALIGN_CENTER);
+    cw_vec2 sz = cw_prompt_text_size(h->sans, h->hint, -1, 34);
+    float w = sz.x + 64, x = 960 - w * 0.5f, y = BAR_Y - (h->bar_focus ? 214 : 88);
+    cw_r2d_round_rect(cw_rect_make(x, y, w, 64), 20, 0, rgba(0.05f, 0.06f, 0.09f, 0.80f));
+    cw_prompt_text(h->sans, h->hint, -1, cw_v2(960, y + 14), 34, INK, CW_ALIGN_CENTER);
   }
   if (h->warn && h->warn_a > 0.01f) {
     float a = fminf(1, h->warn_a);
-    cw_vec2 sz = cw_prompt_text_size(h->sans, h->warn, -1, 28);
+    cw_vec2 sz = cw_prompt_text_size(h->sans, h->warn, -1, 32);
     float w = sz.x + 56, x = 960 - w * 0.5f;
-    cw_r2d_round_rect(cw_rect_make(x, 120, w, 56), 18, 0, rgba(0.30f, 0.10f, 0.05f, 0.75f * a));
-    cw_prompt_text(h->sans, h->warn, -1, cw_v2(960, 133), 28, rgba(1, 0.85f, 0.7f, a), CW_ALIGN_CENTER);
+    cw_r2d_round_rect(cw_rect_make(x, 134, w, 60), 18, 0, rgba(0.30f, 0.10f, 0.05f, 0.75f * a));
+    cw_prompt_text(h->sans, h->warn, -1, cw_v2(960, 147), 32, rgba(1, 0.85f, 0.7f, a), CW_ALIGN_CENTER);
   }
 }
 
 static void tooltip(const hud_state *h) {
+  /* what is under the cursor, in the corner over the bar: never over the people it speaks of */
   if (!h->tip1 || h->overview || h->bar_focus) return;
-  float w1 = cw_font_measure(h->serif, h->tip1, &(cw_text_style){ .size = 26 }).width;
-  float w2 = h->tip2 ? cw_font_measure(h->sans, h->tip2, &(cw_text_style){ .size = 20 }).width : 0;
-  float w = fmaxf(w1, w2) + 36, hh = h->tip2 ? 80 : 52;
-  float x = h->tip_x + 48, y = h->tip_y - hh - 10;
-  if (x + w > 1896) x = h->tip_x - 48 - w;
-  if (y < 190) y = h->tip_y + 30;
-  cw_r2d_round_rect(cw_rect_make(x, y, w, hh), 12, 0, rgba(0.05f, 0.06f, 0.09f, 0.75f));
-  text(h->serif, h->tip1, x + 18, y + 10, 26, INK, CW_ALIGN_LEFT);
-  if (h->tip2) text(h->sans, h->tip2, x + 18, y + 46, 20, QUIET, CW_ALIGN_LEFT);
+  float w1 = cw_font_measure(h->serif, h->tip1, &(cw_text_style){ .size = 30 }).width;
+  float w2 = h->tip2 ? cw_font_measure(h->sans, h->tip2, &(cw_text_style){ .size = 24 }).width : 0;
+  float w = fmaxf(w1, w2) + 44, hh = h->tip2 ? 92 : 58, x = 24, y = BAR_Y - 18 - hh;
+  panel(x, y, w, hh, 16);
+  text(h->serif, h->tip1, x + 22, y + 10, 30, INK, CW_ALIGN_LEFT);
+  if (h->tip2) text(h->sans, h->tip2, x + 22, y + 52, 24, QUIET, CW_ALIGN_LEFT);
 }
 
 /* what the walkers near the cursor are doing, a small mark over each head */
 static void intents(const hud_state *h) {
-  if (h->overview) return;
+  if (h->overview || h->round) return;
   const gs_world *g = h->g;
+  /* homes that are full, their people with nowhere to go: a mark over the roof */
+  int marks = 0;
+  for (int i = 0; i < g->nst && marks < 16; i++) {
+    const gs_settle *s = &g->st[i];
+    float sx, sy;
+    if (!s->alive || s->faction || !gs_wants_room(g, i) || !gv_project((float)s->tx + 0.5f, gv_ground((float)s->tx + 0.5f, (float)s->tz + 0.5f) + 1.7f + 0.35f * (float)s->tier, (float)s->tz + 0.5f, &sx, &sy)) continue;
+    if (sx < 0 || sx > 1920 || sy < 60 || sy > 930) continue;
+    marks++;
+    cw_r2d_circle(cw_v2(sx, sy), 20, 0, rgba(0.05f, 0.06f, 0.09f, 0.8f));
+    pic_level(cw_v2(sx, sy), 28, rgba(1.0f, 0.66f, 0.2f, 1));
+  }
+  /* the walkers right by the cursor: a small mark, well clear of the head (the rest show what they are at by what they
+   * carry and the dots before them) */
   for (int i = 0; i < h->ui->nfocus; i++) {
     const gs_walker *w = &g->wk[h->ui->focus_walkers[i]];
-    if (!w->alive) continue;
-    float sx, sy;
-    if (!gv_project(w->x, gv_ground(w->x, w->z) + 0.75f, w->z, &sx, &sy)) continue;
+    float sx, sy, dx = w->x - h->ui->cur_x, dz = w->z - h->ui->cur_z;
+    if (!w->alive || dx * dx + dz * dz > 2.4f * 2.4f) continue;
+    if (!gv_project(w->x, gv_ground(w->x, w->z) + 1.25f, w->z, &sx, &sy)) continue;
     cw_color k = w->state == GS_W_SETTLE ? rgba(0.5f, 1.0f, 0.55f, 0.95f)
                  : w->state == GS_W_FLAG || w->state == GS_W_LEAD ? GOLD
                  : w->state == GS_W_GATHER ? rgba(0.45f, 0.9f, 1.0f, 0.95f)
                  : w->state >= GS_W_HUNT ? rgba(1.0f, 0.4f, 0.3f, 0.95f) : rgba(0.85f, 0.85f, 0.9f, 0.9f);
-    cw_vec2 c = { sx, sy - 14 };
-    cw_r2d_circle(c, 15, 0, rgba(0.05f, 0.06f, 0.09f, 0.7f));
-    if (w->state == GS_W_SETTLE) pic_house(c, 20, k);
-    else if (w->state == GS_W_FLAG || w->state == GS_W_LEAD) pic_flag(c, 20, k);
-    else if (w->state == GS_W_GATHER) pic_gather(c, 22, k);
-    else if (w->state >= GS_W_HUNT) pic_fight(c, 20, k);
-    else {
-      cw_r2d_circle(cw_v2(c.x - 5, c.y), 2.5f, 0, k);
-      cw_r2d_circle(cw_v2(c.x, c.y), 2.5f, 0, k);
-      cw_r2d_circle(cw_v2(c.x + 5, c.y), 2.5f, 0, k);
-    }
+    cw_vec2 c = { sx, sy - 34 };
+    if (w->state == GS_W_SETTLE) pic_house(c, 22, k);
+    else if (w->state == GS_W_FLAG || w->state == GS_W_LEAD) pic_flag(c, 24, k);
+    else if (w->state == GS_W_GATHER) pic_gather(c, 24, k);
+    else if (w->state >= GS_W_HUNT) pic_fight(c, 24, k);
   }
 }
 
@@ -263,10 +304,17 @@ static void overview(const hud_state *h) {
     cw_vec2 c = map_pt(w->x, w->z);
     cw_r2d_rect(cw_rect_make(c.x - 1.5f, c.y - 1.5f, 3, 3), rgba(TEAM[w->faction].r, TEAM[w->faction].g, TEAM[w->faction].b, 0.9f));
   }
-  if (g->flag_set[0]) pic_flag(map_pt((float)g->flag_x[0] + 0.5f, (float)g->flag_z[0] + 0.5f), 34, GOLD);
+  for (int f = 0; f < GS_FACTIONS; f++)
+    if (g->flag_set[f]) pic_flag(map_pt((float)g->flag_x[f] + 0.5f, (float)g->flag_z[f] + 0.5f), 34, f ? TEAM[1] : GOLD);
+  if (g->phase >= GS_OMEN) cw_r2d_circle_lines(map_pt(GS_MID, GS_MID), 34 + 6 * sinf((float)g->tick * 0.05f), 4, 0, GOLD);
+  if (h->rival && h->ui->hand) {
+    cw_vec2 p = map_pt(h->rival->x, h->rival->z);
+    cw_r2d_circle(p, 18, 0, rgba(0.05f, 0.03f, 0.03f, 0.85f));
+    pic_hand(p, 28, TEAM[1]);
+  }
   /* where the view looks, a diamond turned with it, and the map's own cursor */
   cw_vec2 v = map_pt(h->ui->cam_x, h->ui->cam_z);
-  float yw = 0.7853982f + (float)h->ui->quarter * 1.5707963f, rx = 24.0f / GS_W * MAP_S, rz = 17.0f / GS_W * MAP_S;
+  float yw = 0.7853982f + (float)h->ui->quarter * 1.5707963f, rx = 15.0f / GS_W * MAP_S, rz = 10.0f / GS_W * MAP_S;
   cw_vec2 q[4];
   for (int i = 0; i < 4; i++) {
     float ax = (i == 0 || i == 3 ? -1 : 1) * rx, az = (i < 2 ? -1 : 1) * rz;
@@ -284,6 +332,7 @@ static void overview(const hud_state *h) {
   text(h->sans, "your people", 92, 286, 24, INK, CW_ALIGN_LEFT);
   cw_r2d_circle(cw_v2(72, 336), 8, 0, TEAM[1]);
   text(h->sans, "the rival's people", 92, 322, 24, INK, CW_ALIGN_LEFT);
+  if (h->rival) pic_hand(cw_v2(72, 374), 24, TEAM[1]), text(h->sans, "the rival's hand", 92, 360, 24, INK, CW_ALIGN_LEFT);
 }
 
 void hud_map_pixels(const gs_world *g, uint8_t *px) {
@@ -314,15 +363,131 @@ void hud_map_pixels(const gs_world *g, uint8_t *px) {
     }
 }
 
+/* ── the controls, in a row ──────────────────────────────────────────── */
+/* each face button's glyph (the one to press solid) with what it does now; whichever is down turns gold */
+static void pad_row(const hud_state *h) {
+  const char *says[4] = { h->placing ? "plant" : h->levelling ? "level" : h->bar_focus ? "use" : "raise", h->placing ? "cancel" : h->levelling ? "done" : h->bar_focus ? "back" : "lower",
+                          h->bar_focus ? "back" : "bar", "next" };
+  const float G = 46, T = 28, H = 64;
+  float w = 28;
+  for (int i = 0; i < 4; i++) w += cw_prompt_action_size(h->acts[i], 0, G).x + 10 + cw_font_measure(h->sans, says[i], &(cw_text_style){ .size = T }).width + 26;
+  float x = 1896 - w, y = 24;
+  panel(x, y, w, H, 18);
+  x += 20;
+  for (int i = 0; i < 4; i++) {
+    bool down = cw_action_pressed(0, h->acts[i]);
+    cw_vec2 sz = cw_prompt_action(h->acts[i], 0, cw_v2(x, y + (H - G) * 0.5f), G, down ? GOLD : rgba(1, 1, 1, 1));
+    x += sz.x + 10;
+    x += text(h->sans, says[i], x, y + 14, T, down ? GOLD : INK, CW_ALIGN_LEFT) + 26;
+  }
+}
+
+/* ── over the world: the rival's hand named, the way to it, the guard on a home ── */
+static void marks(const hud_state *h) {
+  const gs_world *g = h->g;
+  float sx, sy;
+  if (h->rival && h->ui->hand && gv_project(h->rival->x, gv_ground(h->rival->x, h->rival->z) + 2.9f, h->rival->z, &sx, &sy) && sx > 60 && sx < 1860 && sy > 60 && sy < 920) {
+    const char *s = GS_INTENT_SAYS[h->rival->intent];
+    float w = cw_font_measure(h->sans, s, &(cw_text_style){ .size = 24 }).width + 62;
+    cw_r2d_round_rect(cw_rect_make(sx - w * 0.5f, sy - 40, w, 40), 14, 0, rgba(0.22f, 0.05f, 0.04f, 0.82f));
+    pic_hand(cw_v2(sx - w * 0.5f + 24, sy - 20), 26, TEAM[1]);
+    text(h->sans, s, sx - w * 0.5f + 44, sy - 35, 24, INK, CW_ALIGN_LEFT);
+  }
+  if (h->point) {
+    /* toward the rival's nearest home, from the middle of the view */
+    int best = -1;
+    float bd = 1e18f;
+    for (int i = 0; i < g->nst; i++) {
+      const gs_settle *s = &g->st[i];
+      if (!s->alive || s->faction != 1) continue;
+      float dx = (float)s->tx - h->ui->cam_x, dz = (float)s->tz - h->ui->cam_z, dd = dx * dx + dz * dz;
+      if (dd < bd) bd = dd, best = i;
+    }
+    float ox, oy, px, py;
+    if (best >= 0 && bd > 12 * 12 && gv_project(h->ui->cam_x, 1, h->ui->cam_z, &ox, &oy)) {
+      float l = sqrtf(bd), ux = ((float)g->st[best].tx - h->ui->cam_x) / l * 4, uz = ((float)g->st[best].tz - h->ui->cam_z) / l * 4;
+      if (gv_project(h->ui->cam_x + ux, 1, h->ui->cam_z + uz, &px, &py)) {
+        float dx = px - ox, dy = py - oy, dl = sqrtf(dx * dx + dy * dy);
+        dx /= dl, dy /= dl;
+        float t = fminf(fabsf(dx) > 0.001f ? 780 / fabsf(dx) : 1e9f, fabsf(dy) > 0.001f ? 300 / fabsf(dy) : 1e9f) + 8 * sinf((float)g->tick * 0.08f);
+        cw_vec2 c = { 960 + dx * t, 520 + dy * t };
+        cw_vec2 a[3] = { { c.x + dx * 46, c.y + dy * 46 }, { c.x - dx * 18 - dy * 34, c.y - dy * 18 + dx * 34 }, { c.x - dx * 18 + dy * 34, c.y - dy * 18 - dx * 34 } };
+        cw_r2d_circle(c, 62, 0, rgba(0.05f, 0.03f, 0.03f, 0.55f));
+        cw_r2d_polygon(a, 3, TEAM[1]);
+      }
+    }
+  }
+  if (h->guard > 0.01f && gv_project(h->ui->cur_x, gv_ground(h->ui->cur_x, h->ui->cur_z), h->ui->cur_z, &sx, &sy)) {
+    cw_r2d_circle(cw_v2(sx, sy), 64, 0, rgba(0.25f, 0.02f, 0.02f, 0.45f));
+    cw_r2d_arc(cw_v2(sx, sy), 50, 64, -1.5708f, -1.5708f + 6.2831853f * h->guard, 48, rgba(1.0f, 0.25f, 0.15f, 1));
+  }
+}
+static void banner(const hud_state *h) {
+  if (h->banner_a <= 0 || !h->banner || h->round) return;
+  float a = fminf(1, fminf(h->banner_a, (7.0f - h->banner_a) * 1.5f));
+  if (a <= 0) return;
+  cw_r2d_rect(cw_rect_make(0, 300, 1920, 190), rgba(0.03f, 0.03f, 0.05f, 0.62f * a));
+  text(h->serif, h->banner, 960, 318, 88, rgba(GOLD.r, GOLD.g, GOLD.b, a), CW_ALIGN_CENTER);
+  text(h->sans, h->banner2, 960, 428, 36, rgba(INK.r, INK.g, INK.b, a), CW_ALIGN_CENTER);
+}
+
+/* ── the panel a match begins and ends with ──────────────────────────── */
+static cw_rect round_rect(int i) {
+  if (i < GS_LEVELS) return cw_rect_make(436 + (float)i * 356, 592, 336, 150);
+  return cw_rect_make(760, 778, 400, 80);
+}
+int hud_round_at(float x, float y) {
+  for (int i = 0; i <= GS_LEVELS; i++) {
+    cw_rect r = round_rect(i);
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return i;
+  }
+  return -1;
+}
+static void round_panel(const hud_state *h) {
+  const gs_world *g = h->g;
+  char b[128];
+  cw_r2d_rect(cw_rect_make(0, 0, 1920, 1080), rgba(0.02f, 0.02f, 0.04f, 0.45f));
+  panel(400, 190, 1120, 700, 28);
+  bool won = g->winner == 0;
+  if (h->over) {
+    text(h->serif, won ? "The world is yours" : "Your people are gone", 960, 222, 92, won ? GOLD : TEAM[1], CW_ALIGN_CENTER);
+    text(h->sans, won ? "Not one of the rival's people is left." : "The rival's people have the world to themselves.", 960, 336, 38, INK, CW_ALIGN_CENTER);
+    int s = (int)(g->tick / GS_TPS);
+    snprintf(b, sizeof b, "%d:%02d played     %d people at your most, the rival %d", s / 60, s % 60, (int)g->peak[0], (int)g->peak[1]);
+    text(h->sans, b, 960, 400, 30, QUIET, CW_ALIGN_CENTER);
+    snprintf(b, sizeof b, "you took %d of its homes, it took %d of yours", g->taken_by[0], g->taken_by[1]);
+    text(h->sans, b, 960, 440, 30, QUIET, CW_ALIGN_CENTER);
+    text(h->serif, "Another round, against", 960, 516, 46, INK, CW_ALIGN_CENTER);
+  } else {
+    text(h->serif, "Two peoples, one world", 960, 222, 80, GOLD, CW_ALIGN_CENTER);
+    text(h->sans, "Make level ground, and your people will settle it and grow.", 960, 330, 34, INK, CW_ALIGN_CENTER);
+    text(h->sans, "Another god across the sea is doing the same. Leave it no people.", 960, 376, 34, INK, CW_ALIGN_CENTER);
+    text(h->sans, "If neither has won in sixteen minutes, the Groundswell comes: one hill, one last battle.", 960, 422, 30, QUIET, CW_ALIGN_CENTER);
+    text(h->serif, "Your rival", 960, 516, 46, INK, CW_ALIGN_CENTER);
+  }
+  for (int i = 0; i < GS_LEVELS; i++) {
+    cw_rect r = round_rect(i);
+    bool on = h->level == i;
+    cw_r2d_round_rect(r, 18, 0, on ? rgba(1.0f, 0.76f, 0.28f, 0.22f) : rgba(0.10f, 0.11f, 0.15f, 0.85f));
+    cw_r2d_round_rect_lines(r, 18, on ? 5 : 1.5f, 0, on ? GOLD : rgba(1, 1, 1, 0.2f));
+    for (int k = 0; k <= i; k++) pic_hand(cw_v2(r.x + r.w * 0.5f + ((float)k - (float)i * 0.5f) * 40, r.y + 36), 38, on ? TEAM[1] : QUIET);
+    text(h->serif, GS_LEVEL_NAME[i], r.x + r.w * 0.5f, r.y + 62, 42, on ? GOLD : INK, CW_ALIGN_CENTER);
+    text(h->sans, GS_LEVEL_SAYS[i], r.x + r.w * 0.5f, r.y + 112, 24, QUIET, CW_ALIGN_CENTER);
+  }
+  cw_prompt_text(h->sans, h->over ? "{move_left|move_right} choose     {raise} play again" : "{move_left|move_right} choose     {raise} begin", -1, cw_v2(960, 796), 44, INK, CW_ALIGN_CENTER);
+}
+
 void hud_draw(const hud_state *h) {
+  if (h->round) { round_panel(h); return; }
   intents(h);
   if (h->overview) { overview(h); return; }
+  marks(h);
   counts(h);
+  if (GS_MATCH) balance(h);
   bar(h);
   hint(h);
   tooltip(h);
-  /* the controls, small, at the top right, unless the player turned them off (Settings, Show controls); the hints stay */
-  if (!cw_shell_prompts_shown()) return;
-  static const char *const KEYS[] = { "{move_left|move_right|move_up|move_down} move", "{raise} raise  {lower} lower", "{bar} bar  {poi} next place", "{view_left|view_right} turn  {map} map" };
-  for (int i = 0; i < 4; i++) cw_prompt_text(h->sans, KEYS[i], -1, cw_v2(1896, 30 + (float)i * 40), 24, rgba(0.9f, 0.9f, 0.92f, 0.85f), CW_ALIGN_RIGHT);
+  banner(h);
+  /* the controls, at the top right, unless the player turned them off (Settings, Show controls); the hints stay */
+  if (cw_shell_prompts_shown()) pad_row(h);
 }

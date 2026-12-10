@@ -1,34 +1,36 @@
 [scene format=1]
 
-; Groundswell's scene: the afternoon light (the sky's sun drives the light and the water's mirror) and the camera.
+; Groundswell's scene: a low warm sun over a model on a table (the sky's sun drives the light and the water's mirror)
+; and the camera's long lens.
 ; The land, the water, the people and the effects are built in code (src/view.c).
 [node name="Main" type="Node3D"]
 
 [node name="Env" parent="." type="WorldEnvironment"]
-ambient_energy = 0.22
-sky_color = color(0.62, 0.74, 0.92, 1)
-ground_color = color(0.40, 0.36, 0.28, 1)
-hemi_energy = 0.5
+ambient_energy = 0.18
+ambient_color = color(0.75, 0.82, 1.0, 1)
+sky_color = color(0.66, 0.78, 1.0, 1)
+ground_color = color(0.46, 0.36, 0.24, 1)
+hemi_energy = 1.25
 
 [node name="Sky" parent="." type="ProceduralSky"]
-time_of_day = 15.2
+time_of_day = 14.9
 latitude = 38
 declination = 18
 north = 200
-rayleigh = 1.2
+rayleigh = 1.0
 mie = 0.8
 sun_energy = 4.5
 ground_color = color(0.36, 0.40, 0.44, 1)
 
 [node name="Sun" parent="." type="DirectionalLight3D"]
-color = color(1.0, 0.95, 0.86, 1)
-energy = 3.3
+color = color(1.0, 0.88, 0.68, 1)
+energy = 4.2
 shadow = true
 shadow_size = 2048
-shadow_extent = 34
+shadow_extent = 27
 
 [node name="Camera" parent="." type="Camera3D"]
 position = vec3(20, 30, 20)
-fov = 30
-near = 1
-far = 900
+fov = 18
+near = 8
+far = 300
