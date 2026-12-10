@@ -437,7 +437,9 @@ static void render(void *u, double alpha) {
     }
     fill_ui();
     if (!G.in_match) G.ui.cursor = false;
-    gv_frame(&G.g, &G.ui, G.focus != F_MAP ? 1.0f : (float)alpha, dt);
+    /* slowed (the bar, the map), a rules tick spreads over four frame ticks */
+    float a = G.in_match && G.focus != F_MAP ? ((float)(G.slow % 4) + (float)alpha) * 0.25f : (float)alpha;
+    gv_frame(&G.g, &G.ui, a, dt);
   }
   if (G.warn_a > 0) G.warn_a -= dt;
   if (G.in_match && cw_shell_hud_shown() && !cw_test_env("GROUNDSWELL_NO_HUD")) {
