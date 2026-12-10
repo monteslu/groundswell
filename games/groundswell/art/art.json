@@ -5,9 +5,21 @@
   "logo": "logo.png",
   "title": "title.jpg",
   "screenshots": [
-    { "path": "shot-1.jpg", "label": "The land levelled round the first homes: fields in rows, a hall with its towers, the bottom bar with the mana" },
-    { "path": "shot-2.jpg", "label": "A channel dug in from the shore, the sea run up it" },
-    { "path": "shot-3.jpg", "label": "The rally flag planted: the people come to it" },
-    { "path": "shot-4.jpg", "label": "The overview map of the world" }
+    {
+      "path": "shot-1.jpg",
+      "label": "A town by the shore: castles, tiled houses and the people at work in their fields"
+    },
+    {
+      "path": "shot-2.jpg",
+      "label": "The Level tool: ground made flat round a hall, which grows into a citadel"
+    },
+    {
+      "path": "shot-3.jpg",
+      "label": "A pit dug beside the village"
+    },
+    {
+      "path": "shot-4.jpg",
+      "label": "The overview map of the world"
+    }
   ]
 }
