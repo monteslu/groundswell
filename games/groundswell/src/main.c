@@ -629,7 +629,7 @@ static void init(void *u) {
   serif = cw_font_load("fonts/Cinzel.ttf", &(cw_font_desc){ .sdf_padding = 8 });
   sans = cw_ui_font_sans();
   cw_prompt_set_font(sans);
-  cw_shell_init(&(cw_shell_desc){ .title = "GROUNDSWELL", .subtitle = "shape the land, and they will come", .max_players = 1, .start = start,
+  cw_shell_init(&(cw_shell_desc){ .title = "GROUNDSWELL", .subtitle = "shape the land, and they will come", .max_players = 1, .prompts_setting = true, .start = start,
                                   .quit = shell_quit, .draw_background = draw_background, .pause_items = { PAUSE_ITEMS[0], PAUSE_ITEMS[1] },
                                   .pause_item = pause_item, .menu_update = menu_update, .font = serif, .accent = (cw_color){ 1.0f, 0.80f, 0.42f, 1 } });
   cw_quality_full_resolution(true);

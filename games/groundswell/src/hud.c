@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "cartwheel/prompt.h"
+#include "cartwheel/shell.h"
 #include "cartwheel/ui.h"
 
 const float HUD_POWER_MANA[6] = { 150, 300, 450, 600, 800, 1000 };
@@ -320,7 +321,8 @@ void hud_draw(const hud_state *h) {
   bar(h);
   hint(h);
   tooltip(h);
-  /* the controls, small, at the top right: each a press away from the thing it does */
+  /* the controls, small, at the top right, unless the player turned them off (Settings, Show controls); the hints stay */
+  if (!cw_shell_prompts_shown()) return;
   static const char *const KEYS[] = { "{move_left|move_right|move_up|move_down} move", "{raise} raise  {lower} lower", "{bar} bar  {poi} next place", "{view_left|view_right} turn  {map} map" };
   for (int i = 0; i < 4; i++) cw_prompt_text(h->sans, KEYS[i], -1, cw_v2(1896, 30 + (float)i * 40), 24, rgba(0.9f, 0.9f, 0.92f, 0.85f), CW_ALIGN_RIGHT);
 }
