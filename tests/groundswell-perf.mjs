@@ -1,9 +1,10 @@
 // Groundswell's frame cost, on romdev (a pool timing lane: CW_GPU_KIND=timing; GPU ms in Radeon 890M units when the
 // pool gives the lane's scale). Scenes, each measured over FRAMES frames of play:
-//   early    the first half minute of a game
-//   shaping  a stick held and the land rising and falling all the time (chunks rebuilt, the sea running into a dug pit)
-//   crowd    300 walkers at the cursor, the land rising and falling as well
-//   late     a world settled for minutes (hundreds of homes and walkers), the view over the busiest part
+//   early      the first seconds of a game
+//   shore      the shore raised and lowered without pause, as fast as a held button does (chunks rebuilt, the sea moving)
+//   late       a world grown for minutes: hundreds of homes and walkers
+//   late+land  the same with the land raised and lowered without pause under it
+//   gather, fight   the mode changed as the timing starts: every walker plans a new way
 //   node tests/groundswell-perf.mjs [--gpu gl|webgpu|both] [--frames n]
 import { openCart, call } from './lib/romdev.mjs';
 
@@ -40,21 +41,27 @@ for (const gpu of gpus) {
     await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }], h.frame + 30);
     await h.step(300);
     await measure(h, gpu, 'early');
-    await h.command('mana 1000');
-    await call('input', { op: 'set', ports: [{ south: true, right: true }] }, h.session);
-    await measure(h, gpu, 'shaping', ['mana 1000']);
-    await call('input', { op: 'set', ports: [{}] }, h.session);
-    await h.command('crowd 300');
-    await call('input', { op: 'set', ports: [{ east: true, left: true }] }, h.session);
-    await measure(h, gpu, 'crowd', ['mana 1000']);
-    await call('input', { op: 'set', ports: [{}] }, h.session);
+    await h.command('goto 9 64');
+    await h.command('churn 1');
+    await h.step(60);
+    await measure(h, gpu, 'shore');
+    await h.command('churn 0');
     await h.command('seed 7');
     await h.command('speed 32');
     await h.step(600);
     await h.command('speed 1');
     const st = await h.state();
     console.log(`  late: ${st['game.settlements']} homes, ${st['game.walkers']} walking, rival ${st['game.rival_pop']}; drawn walkers ${st['view.walkers']}, buildings ${st['view.buildings']}, trees ${st['view.trees']}`);
+    await h.step(120);
     await measure(h, gpu, 'late');
+    await h.command('churn 1');
+    await h.step(60);
+    await measure(h, gpu, 'late+land');
+    await h.command('churn 0');
+    for (const m of [1, 2]) {
+      await h.command(`mode ${m}`);
+      await measure(h, gpu, m === 1 ? 'gather' : 'fight');
+    }
     console.log(`  missing programs: ${st['cw.three.missing'] ?? '?'}`);
   } finally {
     await h.close();

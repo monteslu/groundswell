@@ -262,6 +262,7 @@ static void publish(void) {
 }
 
 static int tick_scale = 1;
+static bool churn;
 static void sim_tick(void) {
   gs_tick(&G.g);
   gv_events(&G.g);
@@ -350,6 +351,11 @@ static void fixed_update(void *u, double dt) {
       G.shape_dir = 0;
     } else shape_hold();
     break;
+  }
+  /* the frame-cost test's land: shaped at the fastest a held button does, up for a second and down for one */
+  if (churn && G.ticks % 5 == 0) {
+    G.g.mana[0] = GS_MANA_MAX;
+    gs_shape(&G.g, 0, (int)lroundf(G.cur_x), (int)lroundf(G.cur_z), (G.ticks / 60) & 1 ? 1 : -1);
   }
   /* time slows while the bar or the overview has the focus */
   bool slow = G.focus != F_MAP;
@@ -554,6 +560,10 @@ static void cmd_speed(int argc, const char **argv, cw_reply *r) {
   if (argc > 1) tick_scale = atoi(argv[1]) < 1 ? 1 : atoi(argv[1]) > 32 ? 32 : atoi(argv[1]);
   cw_reply_printf(r, "{\"speed\":%d}", tick_scale);
 }
+static void cmd_churn(int argc, const char **argv, cw_reply *r) {
+  churn = argc > 1 && atoi(argv[1]);
+  cw_reply_printf(r, "{\"churn\":%d}", churn);
+}
 /* the grounding gate: how far anything drawn floats */
 static void cmd_grounding(int argc, const char **argv, cw_reply *r) {
   float t, w, o, e, l;
@@ -650,6 +660,7 @@ static void init(void *u) {
   cw_debug_command("quarter", "quarter <n>: the view's quarter turns", cmd_quarter);
   cw_debug_command("seed", "seed <n>: a new world from that seed", cmd_seed);
   cw_debug_command("speed", "speed <n>: rules ticks a frame tick (1 to 32)", cmd_speed);
+  cw_debug_command("churn", "churn <0|1>: the land at the cursor raised and lowered without pause (the frame cost)", cmd_churn);
   cw_debug_command("grounding", "grounding [lift]: how far the worst thing drawn stands over the shown land", cmd_grounding);
   cw_debug_command("crowd", "crowd <n>: that many walkers round the cursor", cmd_crowd);
   cw_debug_command("where", "where: the biggest home on the canvas, and the cursor", cmd_where);
