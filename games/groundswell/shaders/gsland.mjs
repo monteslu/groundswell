@@ -43,5 +43,5 @@ export function surface({ TSL, p, base, caster }) {
   col = mix(col, col.mul(0.55), clamp(gs.y, 0, 1));
   // the sea bed: paler and bluer with depth
   col = mix(col, vec3(0.30, 0.42, 0.42), smoothstep(0.2, -1.2, P.y));
-  return { color: vec4(col, 1), roughness: mix(float(0.95), float(0.55), clamp(gs.y, 0, 1).mul(0.6)) };
+  return { color: vec4(col.mul(base.color.rgb), 1), roughness: mix(base.roughness, float(0.55), clamp(gs.y, 0, 1).mul(0.6)) };
 }

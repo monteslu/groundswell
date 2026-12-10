@@ -85,7 +85,7 @@ static void pic(int item, cw_vec2 c, float s, cw_color k) {
   else if (item == HUD_FLAG) pic_flag(c, s, k);
   else pic_map(c, s, k);
 }
-static const char *const ITEM_NAME[HUD_ITEMS] = { "", "", "", "", "", "", "Settle", "Gather", "Fight", "Go to flag", "Rally flag", "Map" };
+static const char *const ITEM_NAME[HUD_ITEMS] = { "", "", "", "", "", "", "Settle", "Gather", "Fight", "Rally", "Rally flag", "Map" };
 
 static void bar(const hud_state *h) {
   const gs_world *g = h->g;

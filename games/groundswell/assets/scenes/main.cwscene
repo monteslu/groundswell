@@ -5,10 +5,10 @@
 [node name="Main" type="Node3D"]
 
 [node name="Env" parent="." type="WorldEnvironment"]
-ambient_energy = 0.35
+ambient_energy = 0.22
 sky_color = color(0.62, 0.74, 0.92, 1)
 ground_color = color(0.40, 0.36, 0.28, 1)
-hemi_energy = 0.8
+hemi_energy = 0.5
 
 [node name="Sky" parent="." type="ProceduralSky"]
 time_of_day = 15.2
@@ -22,7 +22,7 @@ ground_color = color(0.36, 0.40, 0.44, 1)
 
 [node name="Sun" parent="." type="DirectionalLight3D"]
 color = color(1.0, 0.95, 0.86, 1)
-energy = 2.6
+energy = 3.3
 shadow = true
 shadow_size = 2048
 shadow_extent = 34

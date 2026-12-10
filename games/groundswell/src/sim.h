@@ -31,7 +31,7 @@
 #define GS_MAX_SETTLE 640
 #define GS_PATH 48
 #define GS_MANA_MAX 1000.0f
-#define GS_COST_LEVEL 2.0f /* mana a point a level */
+#define GS_COST_LEVEL 1.0f /* mana a point a level */
 #define GS_FACTIONS 2
 #define GS_TIERS 5
 #define GS_CHUNK 16       /* tiles a side of a dirty chunk (the view rebuilds a chunk at a time) */

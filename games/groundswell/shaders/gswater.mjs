@@ -30,7 +30,7 @@ export function surface({ TSL, p, base, caster }) {
   const nW = normalize(vec3(slope.x, float(1), slope.y));
   const n = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz).toVar();
   // the tint by depth
-  const k = smoothstep(0.0, 1.5, depth);
+  const k = smoothstep(0.0, 1.1, depth);
   const tint = mix(p.shallow.rgb, p.deep.rgb, k);
   // the sky mirrored, by fresnel
   const V = normalize(positionView.negate());
@@ -46,10 +46,10 @@ export function surface({ TSL, p, base, caster }) {
   const col = mix(tint.mul(0.65).add(sky.mul(fres)), vec3(0.95, 0.97, 1.0), foam);
   const alpha = clamp(mix(smoothstep(0.0, 0.9, depth).mul(0.55).add(0.3), float(0.92), k).add(foam.mul(0.4)), 0, 0.96).mul(smoothstep(0.0, 0.02, depth));
   return {
-    color: vec4(col, 1),
-    opacity: alpha,
+    color: vec4(col.mul(base.color.rgb), 1),
+    opacity: alpha.mul(base.opacity),
     normal: n,
-    emissive: sky.mul(fres).mul(0.5).add(tint.mul(0.12)).add(vec3(1, 1, 1).mul(foam.mul(0.25))),
-    roughness: mix(float(0.18), float(0.6), foam),
+    emissive: base.emissive.add(sky.mul(fres).mul(0.5)).add(tint.mul(0.12)).add(vec3(1, 1, 1).mul(foam.mul(0.25))),
+    roughness: mix(base.roughness, float(0.6), foam),
   };
 }

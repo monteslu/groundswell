@@ -391,6 +391,10 @@ static void put_q(t3_instanced_mesh *im, int i, float x, float y, float z, t3_qu
   t3_instanced_mesh_set_matrix_at(im, i, &m);
   t3_instanced_mesh_set_color_at(im, i, c);
 }
+static void upload(t3_instanced_mesh *im) {
+  im->instance_matrix->version++;
+  if (im->instance_color) im->instance_color->version++;
+}
 static bool near_view(float x, float z, float r) {
   float dx = x - V.at[0] - OFF, dz = z - V.at[2] - OFF;
   return dx * dx + dz * dz < r * r;
@@ -431,7 +435,7 @@ static void frame_walkers(const gs_world *g, float alpha) {
     n++;
   }
   V.body->count = V.head->count = n, V.legs->count = nl, V.banner->count = nb;
-  V.body->instance_matrix->version++, V.head->instance_matrix->version++, V.legs->instance_matrix->version++;
+  upload(V.body); upload(V.head); upload(V.legs); upload(V.banner);
   V.c_walkers = n;
 }
 
@@ -491,7 +495,7 @@ static void frame_buildings(const gs_world *g, float dt) {
     put(V.pennant, np++, x, ph + 0.17f + 0.05f * (float)s->tier, z, 1, 1, 1, wave + 0.6f, FACTION[s->faction]);
   }
   V.wall->count = nw, V.roof->count = nr, V.tower->count = nt, V.troof->count = ntr, V.pole->count = V.pennant->count = np;
-  V.wall->instance_matrix->version++, V.roof->instance_matrix->version++, V.pole->instance_matrix->version++, V.pennant->instance_matrix->version++;
+  upload(V.wall); upload(V.roof); upload(V.tower); upload(V.troof); upload(V.pole); upload(V.pennant);
   V.c_bld = np;
 }
 
@@ -510,7 +514,7 @@ static void frame_trees(const gs_world *g) {
       float gr = g->gr[z][x];
       if (gr < 1.25f) continue;
       float hsh = hash2(x * 3 + 7, z * 5 + 1);
-      float dens = gs_flat(g, x, z) ? 0.10f : 0.42f;
+      float dens = gs_flat(g, x, z) ? 0.06f : 0.26f;
       if (hsh > dens) continue;
       bool yard = false; /* a tile round a settlement is its yard */
       for (int dz = -1; dz <= 1 && !yard; dz++)
@@ -526,7 +530,7 @@ static void frame_trees(const gs_world *g) {
       else put(V.crown, n++, px, y + 0.42f * sz, pz, sz, sz * 0.85f, sz, hsh * 6, rgb(0.22f + 0.12f * hsh, 0.40f + 0.1f * hsh, 0.12f));
     }
   V.crown->count = n, V.pine->count = np, V.trunk->count = nt;
-  V.crown->instance_matrix->version++, V.pine->instance_matrix->version++, V.trunk->instance_matrix->version++;
+  upload(V.crown); upload(V.pine); upload(V.trunk);
   V.ntrees = nt, V.c_trees = nt;
 }
 
@@ -596,7 +600,7 @@ static void frame_ways(const gs_world *g, const gv_ui *ui, float alpha) {
     }
   }
   V.dots->count = n;
-  V.dots->instance_matrix->version++;
+  upload(V.dots);
 }
 
 /* ── effects ─────────────────────────────────────────────────────────── */
@@ -682,7 +686,7 @@ static void frame_effects(float dt) {
     i++;
   }
   V.puff_add->count = na, V.puff_dust->count = nd;
-  V.puff_add->instance_matrix->version++, V.puff_dust->instance_matrix->version++;
+  upload(V.puff_add); upload(V.puff_dust);
   int nr = 0;
   for (int i = 0; i < V.nring;) {
     ring *r = &V.rings[i];
@@ -693,7 +697,7 @@ static void frame_effects(float dt) {
     i++;
   }
   V.rings_im->count = nr;
-  V.rings_im->instance_matrix->version++;
+  upload(V.rings_im);
 }
 
 /* ── the camera ──────────────────────────────────────────────────────── */

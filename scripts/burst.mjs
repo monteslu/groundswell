@@ -1,0 +1,46 @@
+#!/usr/bin/env node
+// burst: a moment of play as a frame burst (development): the cart on romdev, into play, debug commands to set the
+// scene, then the pad held while shots are taken every few frames, and a GIF of them.
+//   node scripts/burst.mjs <name> --frames 120 --every 6 [--pad south,right] [--cmd "goto 40 60"]... [--then-pad ...]
+//       [--pre n] [--gpu gl|webgpu] [--app groundswell] [--env K=V]
+// --pre n: frames of play before the commands; --settle n: frames after them, before the burst.
+import { mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { openCart, call, ROOT } from '../tests/lib/romdev.mjs';
+
+const a = process.argv.slice(2);
+const name = a[0];
+const opt = (k, d) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : d; };
+const all = (k) => a.flatMap((x, i) => (x === k ? [a[i + 1]] : []));
+const FRAMES = +opt('--frames', 120), EVERY = +opt('--every', 6), PRE = +opt('--pre', 60), SETTLE = +opt('--settle', 30);
+const pads = all('--pad').length ? all('--pad') : [''];
+const dir = join(ROOT, 'out/burst', name);
+rmSync(dir, { recursive: true, force: true }), mkdirSync(dir, { recursive: true });
+const h = await openCart(opt('--app', 'groundswell'), { gpu: opt('--gpu', 'webgpu'), seed: 1, tag: `gs-burst-${name}` });
+try {
+  for (const e of all('--env')) await h.command(`env ${e}`);
+  await h.step(200);
+  if (opt('--app', 'groundswell') !== 'groundswell_auto') await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }], h.frame + 30);
+  await h.step(PRE);
+  for (const c of all('--cmd')) console.log(c, JSON.stringify(await h.command(c)));
+  await h.step(SETTLE);
+  let k = 0;
+  const per = Math.ceil(FRAMES / pads.length);
+  for (const p of pads) {
+    const port = {};
+    for (const b of p.split(',').filter(Boolean)) port[b] = true;
+    await call('input', { op: 'set', ports: [port] }, h.session);
+    const looks = [];
+    for (let f = EVERY; f <= per; f += EVERY) looks.push({ frame: f, shot: join(dir, `${String(k++).padStart(3, '0')}.png`) });
+    await h.looks(per, looks);
+  }
+  await call('input', { op: 'set', ports: [{}] }, h.session);
+  const st = await h.state();
+  console.log(JSON.stringify(Object.fromEntries(Object.entries(st).filter(([n]) => /^(game|cursor|view|ui)\./.test(n)))));
+} finally {
+  await h.close();
+}
+const gif = join(ROOT, 'out', `${name}.gif`);
+spawnSync('convert', ['-delay', String(Math.round(EVERY / 60 * 100)), '-loop', '0', join(dir, '*.png'), '-resize', '960x540', '-layers', 'optimize', gif], { stdio: 'inherit' });
+console.log(gif);

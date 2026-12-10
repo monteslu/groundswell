@@ -79,7 +79,7 @@ static void begin(uint32_t seed) {
   if (!seed) seed = 0x51f1e1du ^ (G.ticks * 2654435761u);
   gs_new(&G.g, seed);
   G.in_match = true;
-  G.cur_x = 34.5f, G.cur_z = 66.5f, G.cam_x = 35, G.cam_z = 66;
+  G.cur_x = 39.5f, G.cur_z = 66.5f, G.cam_x = 37, G.cam_z = 66;
   G.quarter = 0, G.focus = F_MAP, G.item = HUD_MODE0, G.placing = false;
   G.hold_t = G.shape_dir = G.shape_wait = G.shape_n = 0;
   G.hints_done = 0, G.warn = NULL, G.warn_a = 0;
@@ -225,7 +225,10 @@ static const char *hint_text(void) {
     return "Hold {raise} to raise the land, hold {lower} to lower it.";
   }
   if (G.hints_done == 1) {
-    if (g->tier_ups >= 2) G.hints_done = 2;
+    /* until one of their homes is a hall (tier 4), or a good while has passed */
+    for (int i = 0; i < g->nst; i++)
+      if (g->st[i].alive && g->st[i].faction == 0 && g->st[i].tier >= 4) G.hints_done = 2;
+    if (g->tick > 150 * GS_TPS) G.hints_done = 2;
     return "Flatten ground beside your people's homes: each level green tile is a field, and more fields make a bigger home.";
   }
   if (G.hints_done == 2) {
@@ -274,12 +277,28 @@ static void sim_tick(void) {
   }
 }
 
+/* a test's scene (GROUNDSWELL_STAGE=show: the program survey's, every kind of thing at once; or a debug command) */
+static void stage_show(void) {
+  gs_world *g = &G.g;
+  gs_set_flag(g, 0, 38, 66);
+  for (int i = 0; i < 6; i++) gs_spawn_walker(g, 0, 36.5f + (float)i * 0.7f, 63.5f, 2 + i * 3);
+  for (int i = 0; i < 4; i++) gs_spawn_walker(g, 1, 38.5f + (float)i * 0.7f, 63.9f, 2);
+  for (int z = 70; z < 78; z++)
+    for (int x = 30; x < 38; x++) gs_set_height(g, x, z, 4);
+  gs_found(g, 0, 33, 73, 40);
+  gs_set_mode(g, 0, GS_MODE_FLAG);
+  G.placing = true;
+  jump_to(35.5f, 75.5f); /* over open flat ground: the settle preview shows */
+}
 static void fixed_update(void *u, double dt) {
   (void)u, (void)dt;
   G.ticks++;
   if (!G.built) return;
   if (!cw_shell_update()) { publish(); return; }
   if (!G.in_match) { publish(); return; }
+  static bool staged;
+  const char *st = cw_test_env("GROUNDSWELL_STAGE");
+  if (st && !strcmp(st, "show") && !staged && G.g.tick > 20) staged = true, stage_show();
   cw_vec2 v = cw_input_vector(0, G.mv[0], G.mv[1], G.mv[2], G.mv[3], CW_DEADZONE_SCALED_RADIAL, 0.2f);
   bool jp_raise = cw_action_just_pressed(0, G.raise), jp_lower = cw_action_just_pressed(0, G.lower), jp_bar = cw_action_just_pressed(0, G.bar);
   if (cw_action_just_pressed(0, G.view_l)) G.quarter--;
@@ -452,6 +471,7 @@ static void bot_filter(cw_raw_input *in, uint64_t frame, void *u) {
   if (cw_debug_paused() && !cw_debug_steps_left()) return;
   const char *mode = cw_test_env("GROUNDSWELL_BOT"); /* idle: the gates' control, nobody plays */
   if (mode && !strcmp(mode, "idle")) return;
+  if (cw_test_env("GROUNDSWELL_STAGE")) return; /* the survey's scene plays by itself */
   gs_world *g = &G.g;
   /* the order the hints teach: shape land round the homes; at two minutes, plant the flag by the biggest home; at
    * two and a half, settle again */
@@ -532,6 +552,17 @@ static void cmd_speed(int argc, const char **argv, cw_reply *r) {
   if (argc > 1) tick_scale = atoi(argv[1]) < 1 ? 1 : atoi(argv[1]) > 32 ? 32 : atoi(argv[1]);
   cw_reply_printf(r, "{\"speed\":%d}", tick_scale);
 }
+/* a crowd for the frame cost: n walkers of the player's people round the cursor, on dry land */
+static void cmd_crowd(int argc, const char **argv, cw_reply *r) {
+  int n = argc > 1 ? atoi(argv[1]) : 100, made = 0;
+  for (int i = 0; made < n && i < n * 8; i++) {
+    float a = (float)i * 2.39996f, d = 1.0f + 0.35f * sqrtf((float)i);
+    float x = G.cur_x + cosf(a) * d, z = G.cur_z + sinf(a) * d;
+    if (x < 2 || z < 2 || x > GS_W - 2 || z > GS_W - 2 || !gs_dry(&G.g, (int)x, (int)z)) continue;
+    if (gs_spawn_walker(&G.g, 0, x, z, 1 + i % 5) >= 0) made++;
+  }
+  cw_reply_printf(r, "{\"crowd\":%d}", made);
+}
 /* where things are, for the gates: the cursor and the biggest settlements and the flag on the canvas */
 static void cmd_where(int argc, const char **argv, cw_reply *r) {
   (void)argc, (void)argv;
@@ -586,7 +617,7 @@ static void init(void *u) {
   cw_post_settings *ps = cw_pipeline_settings(cw_pipeline_of(cw_scene_app_tree()));
   ps->hdr = true;
   ps->tonemap = CW_TONEMAP_AGX;
-  ps->exposure = 1.05f;
+  ps->exposure = 1.0f;
   ps->bloom = true, ps->bloom_intensity = 0.05f, ps->bloom_threshold = 1.2f, ps->bloom_knee = 0.5f, ps->bloom_radius = 0.6f, ps->bloom_levels = 4;
   ps->vignette = true, ps->vignette_intensity = 0.2f, ps->vignette_smoothness = 0.6f;
   static const char *names[] = { "game.playing", "game.pop", "game.rival_pop", "game.settlements", "game.walkers", "game.mana", "game.mode", "game.flag",
@@ -610,6 +641,7 @@ static void init(void *u) {
   cw_debug_command("quarter", "quarter <n>: the view's quarter turns", cmd_quarter);
   cw_debug_command("seed", "seed <n>: a new world from that seed", cmd_seed);
   cw_debug_command("speed", "speed <n>: rules ticks a frame tick (1 to 32)", cmd_speed);
+  cw_debug_command("crowd", "crowd <n>: that many walkers round the cursor", cmd_crowd);
   cw_debug_command("where", "where: the biggest home on the canvas, and the cursor", cmd_where);
 #if GROUNDSWELL_AUTOPILOT
   gs_bot_init(&AB.bot);

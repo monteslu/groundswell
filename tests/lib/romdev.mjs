@@ -2,18 +2,17 @@
 // session a host), driven in ranges only: one frame step or one input timeline a span, never a call a frame (the server
 // is shared). At most two hosts at once (the callers run one, or two at a time).
 //
-//   const h = await openCart('destructo_check', { gpu: 'gl' | 'webgpu' });
-//   await h.step(600); await h.read('check.state'); await h.command('check status'); await h.close();
-//   const seen = await h.looks(200, [{ frame: 60, shot: '/abs/a.png', commands: ['notes'] }]);   // replies at chosen frames, one range
-//   const out = await runCheck('levels', ['--landmarks'], { gpu })   // the check cart: one check, its JSON lines
+//   const h = await openCart('groundswell', { gpu: 'gl' | 'webgpu' });
+//   await h.step(600); (await h.state())['game.pop']; await h.command('goto 40 60'); await h.close();
+//   const seen = await h.looks(200, [{ frame: 60, shot: '/abs/a.png', commands: ['where'] }]);   // replies at chosen frames, one range
 import { request as httpRequest } from 'node:http';
 import { join, resolve, dirname } from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-// DESTRUCTO_CART_DIR: another build's carts (a gate's old-build control, a before-and-after sheet)
-export const cartPath = (app) => join(resolve(ROOT, process.env.DESTRUCTO_CART_DIR || 'build/cart-wgpu/carts'), `${app}.wasc`);
+// GROUNDSWELL_CART_DIR: another build's carts (a gate's old-build control, a before-and-after sheet)
+export const cartPath = (app) => join(resolve(ROOT, process.env.GROUNDSWELL_CART_DIR || 'build/cart-wgpu/carts'), `${app}.wasc`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // the server: ROMDEV_URL (the pool sets it per lane; one host can run a romdev per GPU), or ROMDEV_PORT, else 127.0.0.1:7331
@@ -144,46 +143,6 @@ export async function openCart(app, { gpu = 'gl', seed = 1, tag = '', load = {} 
   return h;
 }
 
-// One check of the check cart (games/destructo/tools/checkcart.c): `check run <tool> args...` on a fresh host, then
-// one request a look: a range of 300 frames that reads the check's debug fields (check.state, .status, .ms, .threads,
-// .bytes) in the same call and ends the frame the check is done (stopWhen), with the wall clock waited between looks
-// (the check runs on the cart's job pool, not in its frames, so spinning frames would only take a core from it; the
-// wait grows with the run, a tenth of the time so far, at most a minute, so a long check costs tens of requests, not
-// thousands). Then its output in 64 KiB pieces. Returns { status, ms, threads, text, rows }: rows are its JSON lines.
-// log, when given, gets { state, status, bytes, ms, threads } at every look (as `check status` answers).
-export async function runCheck(tool, args = [], { gpu = 'gl', timeoutMin = 240, log = null } = {}) {
-  const h = await openCart('destructo_check', { gpu, tag: `check-${tool}` });
-  try {
-    const quote = (a) => (/[\s"]/.test(a) ? `"${a.replace(/["\\]/g, (c) => `\\${c}`)}"` : a);
-    const started = await h.command(['check', 'run', tool, ...args.map(String)].map(quote).join(' '));
-    if (!started || !started.started) throw new Error(`check run ${tool}: ${JSON.stringify(started)}`);
-    const t0 = Date.now();
-    const FIELDS = ['check.state', 'check.status', 'check.bytes', 'check.ms', 'check.threads'];
-    let st;
-    for (;;) {
-      const r = await call('frame', { op: 'step', frames: 300, fields: FIELDS, stopWhen: { field: 'check.state', equals: 2 } }, h.session, { timeoutMs: 600000 + 300 * 3000 });
-      if (!r || !r.fields) throw new Error('romdev returned no fields with the frame step (romdev 0.155.0 or later)');
-      const f = r.fields;
-      st = { state: f['check.state'], status: f['check.status'], bytes: f['check.bytes'], ms: f['check.ms'], threads: f['check.threads'] };
-      if (st.state === 2) break;
-      if (Date.now() - t0 > timeoutMin * 60000) throw new Error(`check ${tool} ${args.join(' ')}: still running after ${timeoutMin} minutes`);
-      if (log) log(st);
-      await sleep(Math.min(60000, 250 + (Date.now() - t0) / 10));
-    }
-    let text = '';
-    for (let from = 0; ;) {
-      const o = await h.command(`check out ${from} 65536`);
-      text += o.text;
-      from = o.to;
-      if (from >= o.len) break;
-    }
-    const rows = text.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l));
-    return { status: st.status, ms: st.ms, threads: st.threads, text, rows };
-  } finally {
-    await h.close();
-  }
-}
-
 // Runs async tasks at most `n` at a time (the gates use two: the server is shared), results in order.
 export async function inPairs(tasks, n = 2) {
   const out = new Array(tasks.length);
@@ -192,10 +151,4 @@ export async function inPairs(tasks, n = 2) {
     while (next < tasks.length) { const i = next++; out[i] = await tasks[i](); }
   }));
   return out;
-}
-
-// The --gpu option of a destructo gate: 'gl', 'webgpu' or both (the default)
-export function gpusArg(argv = process.argv) {
-  const i = argv.indexOf('--gpu');
-  return i > 0 ? argv[i + 1].split(',') : ['gl', 'webgpu'];
 }

@@ -6,13 +6,13 @@
 #include <string.h>
 
 const char *const GS_TIER_NAME[GS_TIERS + 1] = { "", "camp", "lodge", "homestead", "hall", "citadel" };
-const char *const GS_MODE_NAME[GS_MODE_COUNT] = { "Settle", "Gather", "Fight", "Go to flag" };
+const char *const GS_MODE_NAME[GS_MODE_COUNT] = { "Settle", "Gather", "Fight", "Rally" };
 
 /* people a tier holds, and how fast it grows (people a second) */
 static const int CAP[GS_TIERS + 1] = { 0, 3, 6, 12, 24, 40 };
 static const float RATE[GS_TIERS + 1] = { 0, 0.05f, 0.09f, 0.14f, 0.20f, 0.26f };
 #define SPEED (1.45f / GS_TPS)          /* tiles a tick */
-#define MANA_PER_PERSON (0.07f / GS_TPS) /* mana a person a tick */
+#define MANA_PER_PERSON (0.2f / GS_TPS) /* mana a person a tick */
 #define SITE_R 11                        /* how far a walker looks for a place to settle (tiles) */
 #define DECIDE_BUDGET 20                 /* walkers that may plan a path in one tick */
 #define WATER_K 0.21f
@@ -222,7 +222,7 @@ void gs_new(gs_world *g, uint32_t seed) {
       g->w[z][x] = gr < GS_SEA ? GS_SEA - gr : 0;
       g->wet_was[z][x] = g->w[z][x] >= GS_WET;
     }
-  for (int i = 0; i < GS_FACTIONS; i++) g->mana[i] = 80, g->leader[i] = -1, g->mode[i] = GS_MODE_SETTLE;
+  for (int i = 0; i < GS_FACTIONS; i++) g->mana[i] = 150, g->leader[i] = -1, g->mode[i] = GS_MODE_SETTLE;
   memset(g->land_dirty, 1, sizeof g->land_dirty);
   memset(g->water_dirty, 1, sizeof g->water_dirty);
   g->claims_dirty = true, g->flag_field_dirty = true;
