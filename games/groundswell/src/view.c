@@ -109,9 +109,52 @@ float gv_ground(float x, float z) {
   if (fz > RP - 1.001f) fz = RP - 1.001f;
   int ix = (int)fx, iz = (int)fz;
   float tx = fx - (float)ix, tz = fz - (float)iz;
-  /* the same triangle split as the mesh: two triangles a quad, the diagonal alternating */
+  /* the mesh's own triangles (grid(): two a quad, the diagonal alternating), so what stands here stands on the picture */
   float h00 = V.RH[iz][ix], h10 = V.RH[iz][ix + 1], h01 = V.RH[iz + 1][ix], h11 = V.RH[iz + 1][ix + 1];
-  return h00 * (1 - tx) * (1 - tz) + h10 * tx * (1 - tz) + h01 * (1 - tx) * tz + h11 * tx * tz;
+  if (((ix + iz) & 1) == 0) /* the diagonal from (1, 0) to (0, 1) */
+    return tx + tz <= 1 ? h00 + (h10 - h00) * tx + (h01 - h00) * tz : h11 + (h01 - h11) * (1 - tx) + (h10 - h11) * (1 - tz);
+  return tz >= tx ? h00 + (h11 - h01) * tx + (h01 - h00) * tz : h00 + (h10 - h00) * tx + (h11 - h10) * tz; /* (0, 0) to (1, 1) */
+}
+
+/* how far the worst home's, tree's and walker's foot stands over the shown land (metres, above 0 floats), over the
+ * whole world: each as its instance was put this frame (the matrices), at its base's corners. lift is added (the gate's control) */
+static float base_gap(const t3_instanced_mesh *im, float hx, float hy, float hz, float lift) {
+  float worst = -1;
+  const float *m = (const float *)im->instance_matrix->array;
+  for (int i = 0; i < im->count; i++, m += 16)
+    for (int c = 0; c < 4; c++) {
+      float lx = c & 1 ? hx : -hx, lz = c & 2 ? hz : -hz;
+      float x = m[0] * lx + m[4] * hy + m[8] * lz + m[12], y = m[1] * lx + m[5] * hy + m[9] * lz + m[13], z = m[2] * lx + m[6] * hy + m[10] * lz + m[14];
+      float gap = y + lift - gv_ground(x + OFF, z + OFF);
+      if (gap > worst) worst = gap;
+    }
+  return worst;
+}
+static float TENT_WORST;
+void gv_grounding(float lift, float *tents, float *walls, float *towers, float *trees, float *legs, int *checked) {
+  *tents = TENT_WORST + lift;
+  *walls = -1;
+  /* the walls that stand on the ground (a hall's chimney is a wall part that stands on its roof: shorter than 0.2 m wide) */
+  const float *m = (const float *)V.wall->instance_matrix->array;
+  for (int i = 0; i < V.wall->count; i++, m += 16) {
+    float sx = sqrtf(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]), sz = sqrtf(m[8] * m[8] + m[9] * m[9] + m[10] * m[10]);
+    if (sx < 0.13f && sz < 0.13f) continue;
+    for (int c = 0; c < 4; c++) {
+      float lx = c & 1 ? 0.5f : -0.5f, lz = c & 2 ? 0.5f : -0.5f;
+      float gap = m[13] + lift - gv_ground(m[0] * lx + m[8] * lz + m[12] + OFF, m[2] * lx + m[10] * lz + m[14] + OFF);
+      if (gap > *walls) *walls = gap;
+    }
+  }
+  *towers = base_gap(V.tower, 1, 0, 1, lift);
+  *trees = base_gap(V.trunk, 0.05f, 0, 0.05f, lift);
+  *legs = -1; /* a walking leg swings clear of the ground by design: the hip's height over the ground less the leg */
+  const float *l = (const float *)V.legs->instance_matrix->array;
+  for (int i = 0; i < V.legs->count; i++, l += 16) {
+    float sc = sqrtf(l[0] * l[0] + l[1] * l[1] + l[2] * l[2]);
+    float gap = l[13] - 0.17f * sc + lift - gv_ground(l[12] + OFF, l[14] + OFF);
+    if (gap > *legs) *legs = gap;
+  }
+  *checked = V.c_bld + V.trunk->count + V.c_walkers;
 }
 
 /* the lattice heights at a shown sample, bilinear */
@@ -456,6 +499,7 @@ static const tier_shape TS[GS_TIERS + 1] = {
 };
 static void frame_buildings(const gs_world *g, float dt) {
   int nw = 0, nr = 0, nt = 0, ntr = 0, np = 0;
+  float tent = -1;
   for (int i = 0; i < g->nst; i++) {
     const gs_settle *s = &g->st[i];
     if (!s->alive) { V.bscale[i] = 0; continue; }
@@ -473,7 +517,11 @@ static void frame_buildings(const gs_world *g, float dt) {
     float ry = hash2(s->tx, s->tz) > 0.5f ? 0 : PI * 0.5f;
     t3_color wallc = s->tier >= 4 ? rgb(0.62f, 0.60f, 0.56f) : rgb(0.55f, 0.40f, 0.26f);
     if (s->tier == 1) {
-      put(V.roof, nr++, x, y, z, t->rr * k, t->rh * k, t->rr * k, ry + PI * 0.25f, rgb(0.86f, 0.80f, 0.66f));
+      put(V.roof, nr++, x, y - 0.1f, z, t->rr * k, t->rh * k + 0.1f, t->rr * k, ry + PI * 0.25f, rgb(0.86f, 0.80f, 0.66f));
+      for (int q = 0; q < 4; q++) { /* (the grounding check: the tent's four corners) */
+        float gap = y - 0.1f - gv_ground(x + (q < 2 ? 0.25f : -0.25f), z + (q & 1 ? 0.25f : -0.25f));
+        if (gap > tent) tent = gap;
+      }
     } else {
       put(V.wall, nw++, x, y - 0.3f, z, t->w * k, t->h * k + 0.3f, t->d * k, ry, wallc); /* (walls reach into the ground) */
       put(V.roof, nr++, x, y + t->h * k, z, t->rr * k, t->rh * k, t->rr * k, ry + PI * 0.25f, ROOF[s->faction]);
@@ -502,6 +550,7 @@ static void frame_buildings(const gs_world *g, float dt) {
   V.wall->count = nw, V.roof->count = nr, V.tower->count = nt, V.troof->count = ntr, V.pole->count = V.pennant->count = np;
   upload(V.wall); upload(V.roof); upload(V.tower); upload(V.troof); upload(V.pole); upload(V.pennant);
   V.c_bld = np;
+  TENT_WORST = tent;
 }
 
 /* ── trees ───────────────────────────────────────────────────────────── */

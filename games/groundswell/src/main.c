@@ -554,6 +554,13 @@ static void cmd_speed(int argc, const char **argv, cw_reply *r) {
   if (argc > 1) tick_scale = atoi(argv[1]) < 1 ? 1 : atoi(argv[1]) > 32 ? 32 : atoi(argv[1]);
   cw_reply_printf(r, "{\"speed\":%d}", tick_scale);
 }
+/* the grounding gate: how far anything drawn floats */
+static void cmd_grounding(int argc, const char **argv, cw_reply *r) {
+  float t, w, o, e, l;
+  int n;
+  gv_grounding(argc > 1 ? (float)atof(argv[1]) : 0, &t, &w, &o, &e, &l, &n);
+  cw_reply_printf(r, "{\"tents\":%.3f,\"walls\":%.3f,\"towers\":%.3f,\"trees\":%.3f,\"legs\":%.3f,\"checked\":%d}", t, w, o, e, l, n);
+}
 /* a crowd for the frame cost: n walkers of the player's people round the cursor, on dry land */
 static void cmd_crowd(int argc, const char **argv, cw_reply *r) {
   int n = argc > 1 ? atoi(argv[1]) : 100, made = 0;
@@ -643,6 +650,7 @@ static void init(void *u) {
   cw_debug_command("quarter", "quarter <n>: the view's quarter turns", cmd_quarter);
   cw_debug_command("seed", "seed <n>: a new world from that seed", cmd_seed);
   cw_debug_command("speed", "speed <n>: rules ticks a frame tick (1 to 32)", cmd_speed);
+  cw_debug_command("grounding", "grounding [lift]: how far the worst thing drawn stands over the shown land", cmd_grounding);
   cw_debug_command("crowd", "crowd <n>: that many walkers round the cursor", cmd_crowd);
   cw_debug_command("where", "where: the biggest home on the canvas, and the cursor", cmd_where);
 #if GROUNDSWELL_AUTOPILOT

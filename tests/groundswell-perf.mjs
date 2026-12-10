@@ -21,6 +21,7 @@ const pct = (a, q) => { const s = [...a].sort((x, y) => x - y); return s.length 
 const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '-');
 
 async function measure(h, gpu, what, commands = []) {
+  const before = (await h.state())['game.shaped'];
   const r = await call('frame', { op: 'timing', frames: FRAMES, warmup: 30, series: true, commands, maxSeconds: 600 }, h.session, { timeoutMs: 900000 });
   const s = r.series || {};
   const sc = scaleOf(gpu);
@@ -28,6 +29,7 @@ async function measure(h, gpu, what, commands = []) {
   const g = (s.gpuMs || s.gpu || []).filter((x) => x != null), c = (s.cpuMs || s.cpu || []).filter((x) => x != null);
   const gr = g.map(toRef);
   console.log(`${gpu.padEnd(6)} ${what.padEnd(9)} GPU ${f2(mean(gr))} ms (p95 ${f2(pct(gr, 0.95))})${sc ? ' in 890M units' : ''}   CPU ${f2(mean(c))} ms (p95 ${f2(pct(c, 0.95))}, worst ${f2(Math.max(...c))})`);
+  console.log(`         land points moved while timed: ${(await h.state())['game.shaped'] - before}`);
   return { g, c };
 }
 for (const gpu of gpus) {

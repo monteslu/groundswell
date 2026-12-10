@@ -35,6 +35,9 @@ bool gv_pick(float sx, float sy, float *x, float *z);
 float gv_ground(float x, float z);
 /* the camera's yaw (radians, eased): the d-pad maps by it */
 float gv_yaw(void);
+/* the grounding check: how far the worst tent, wall, tower, tree and walker's leg drawn now stands over the shown land
+ * (metres; above 0 floats), lift added to each (the gate's control) */
+void gv_grounding(float lift, float *tents, float *walls, float *towers, float *trees, float *legs, int *checked);
 /* debug: chunks rebuilt last frame, instances drawn */
 void gv_counts(int *land_chunks, int *water_chunks, int *walkers, int *buildings, int *trees);
 #endif
