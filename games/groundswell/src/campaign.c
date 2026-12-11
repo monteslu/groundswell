@@ -43,7 +43,14 @@ static const char *who(int f, int n, bool cap) {
 }
 static int living(uint16_t m) { int n = 0; while (m) n += m & 1, m >>= 1; return n; }
 
-enum { HOW_RAID, HOW_WATER, HOW_QUAKE, HOW_BOG, HOW_FIRE };
+enum { HOW_RAID, HOW_WATER, HOW_QUAKE, HOW_BOG, HOW_FIRE, HOW_HILL, HOWS };
+/* a world's rival by name ("Hask"), or NULL: it has none */
+static const char *foe(int w) {
+  static char b[32];
+  snprintf(b, sizeof b, "%.*s", (int)strcspn(GW[w].foe, ","), GW[w].foe);
+  return strstr(b, "no name") ? NULL : b;
+}
+static bool same_foe(int a, int b) { return !strncmp(GW[a].foe, GW[b].foe, strcspn(GW[a].foe, ",")); }
 
 /* what is said of a world when it is won and nobody was lost */
 static const char *const AFTER[GW_WORLDS] = {
@@ -68,6 +75,26 @@ static const char *const AFTER[GW_WORLDS] = {
   "From the top of the tallest tree you can see it. There is smoke.",
   "Nobody cheered.",
 };
+/* of a world lost: by what took most of their homes; or by the hill, when hardly any were taken */
+static const char *const LOST_TO[HOWS][2] = {
+  { "They came in at every door at once. Most people got as far as the boats.", "There are strangers' lamps in the windows now. You can see them from here." },
+  { "The low houses went first. From the hill you could see the roofs, then not.", "They pulled people into the boats through the upstairs windows." },
+  { "There was a street there in the morning. By noon there were two halves of it.", "They left by the far side. Nobody could get across to fetch anything." },
+  { "Nobody could find the path again. They had only just learned it.", "It took the houses slowly. There was time to carry out the chairs." },
+  { "You could see the smoke from the boats until well after dark.", "Somebody saved the seed corn. Nobody saved anything else." },
+  { "They could see from the bottom of the hill how many there were at the top.", "They were too few on the hill. They had known it going up." },
+};
+/* the same, as they come back to try again */
+static const char *const AGAIN[HOWS] = {
+  "Last time nobody saw them coming. There is a watch tonight.",
+  "Last time the sea came in. They are asking for higher ground.",
+  "Last time the ground opened. They tread more softly now.",
+  "Last time it was the bog. They have all learned how to drain one.",
+  "Last time it was the fire. There is a bucket by every door.",
+  "Last time they were too few on the hill. They mean to be more.",
+};
+/* how a family's home was lost, as it happens: theirs, and (a raid's) whose people */
+static const char *const FELL[HOW_HILL] = { "%s took %s home.", "The water took %s home.", "The ground opened under %s home.", "The bog took %s home.", "Fire took %s home." };
 static const char *const LOST[5] = {
   "The boats put out in the dark. There was room for everyone who came.",
   "Somebody carried their front door down to the boat. Nobody asked why.",
@@ -91,13 +118,18 @@ static struct {
   /* this world's */
   int home[GC_FAMILIES];   /* the settlement each lives in, or -1 */
   int32_t born[GC_FAMILIES];
+  int taken[GC_FAMILIES];  /* the home of theirs the rival has, or -1 */
+  int by[HOWS];            /* their people's homes lost here, by what */
+  int stood;               /* the homes they have */
+  bool fought;             /* the last battle came */
+  bool answered;
   bool fell[GC_FAMILIES];  /* it lost one here */
   gc_stone dead[GC_FAMILIES];
   int ndead, nborn, child_f, child_n;
   char said[128];
   bool say;
   const char *line;        /* the panel's */
-  char line_b[160];
+  char line_b[160], line_c[160], open[160]; /* (and what is said as a world begins) */
   bool won, over, end_due;
   float stone[GC_STONES][2];
   int nstone, first_stone, fresh;
@@ -132,13 +164,20 @@ void gc_unlock(int n) {
   C.map = n < GW_WORLDS ? n : GW_WORLDS - 1, S->at = (uint8_t)C.map;
 }
 
+/* the last of the stones that the rival of a world put there, in a world before it: its place, or -1 */
+static int avenge(int w) {
+  for (int i = S->nstones - 1; i >= 0; i--)
+    if (S->stone[i].world < w && same_foe(S->stone[i].world, w)) return i;
+  return -1;
+}
 /* ── a world ─────────────────────────────────────────────────────────── */
 void gc_begin(gs_world *g, gs_god *rival, int w) {
   gw_make(g, w);
   gw_rival(rival, g, w);
   C.world = C.map = w;
   S->at = (uint8_t)w;
-  for (int f = 0; f < GC_FAMILIES; f++) C.home[f] = -1, C.fell[f] = false;
+  for (int f = 0; f < GC_FAMILIES; f++) C.home[f] = C.taken[f] = -1, C.fell[f] = false;
+  memset(C.by, 0, sizeof C.by), C.answered = C.fought = false, C.line_c[0] = 0;
   C.ndead = C.nborn = 0, C.say = C.over = C.won = C.end_due = false, C.line = NULL, C.card = 0;
   for (int i = 0, f = 0; i < g->nst && f < GC_FAMILIES; i++)
     if (g->st[i].alive && g->st[i].faction == 0) C.home[f] = i, C.born[f] = g->st[i].born, f++;
@@ -153,6 +192,15 @@ void gc_begin(gs_world *g, gs_god *rival, int w) {
     }
   for (int i = 0; i < C.nstone; i++)
     if (S->stone[S->nstones - 1 - i].world == w - 1) C.fresh++;
+  /* what has happened, as they come ashore: the last try here, the stones just carried, or whose rival this is */
+  int by = avenge(w), carried = 0;
+  for (int i = 0; i < S->nstones; i++) carried += S->stone[i].world == w - 1;
+  C.open[0] = 0;
+  if (S->won[w]) return;
+  if (S->why[w]) snprintf(C.open, sizeof C.open, "%s", AGAIN[(S->why[w] - 1) % HOWS]);
+  else if (carried == 1) snprintf(C.open, sizeof C.open, "The first thing ashore is a stone for %s.", who(S->stone[S->nstones - 1].family, S->stone[S->nstones - 1].who, false));
+  else if (carried) snprintf(C.open, sizeof C.open, "The first things ashore are the stones. There are %d new ones.", carried);
+  else if (by >= 0 && foe(w)) snprintf(C.open, sizeof C.open, "%s again. Nobody has forgotten %s.", foe(w), who(S->stone[by].family, S->stone[by].who, false));
 }
 int gc_stones(const gs_world *g, float (*xz)[2], int most, int *fresh) {
   (void)g;
@@ -182,9 +230,19 @@ const char *gc_home(const gs_world *g, int i) {
   return NULL;
 }
 static void fallen(const gs_world *g, int f, int how) {
+  char b[96];
   C.home[f] = -1;
+  if (how < 0) snprintf(b, sizeof b, "%s have lost their home.", many(f));
+  else {
+    char theirs[48], raid[48];
+    snprintf(theirs, sizeof theirs, "t%s'", many(f) + 1);
+    if (foe(C.world)) snprintf(raid, sizeof raid, "%s's people", foe(C.world));
+    else snprintf(raid, sizeof raid, "Strangers");
+    if (how == HOW_RAID) snprintf(b, sizeof b, FELL[0], raid, theirs);
+    else snprintf(b, sizeof b, FELL[how], theirs);
+  }
   if (how < 0 || C.fell[f] || living(S->alive[f]) < 2) {
-    snprintf(C.said, sizeof C.said, "%s have lost their home.", many(f)), C.say = true;
+    snprintf(C.said, sizeof C.said, "%s", b), C.say = true;
     return;
   }
   /* one of them does not get out: any but, if it can be helped, a child */
@@ -196,18 +254,34 @@ static void fallen(const gs_world *g, int f, int how) {
   if (pick < 0) return;
   C.fell[f] = true;
   C.dead[C.ndead++] = (gc_stone){ (uint8_t)f, (uint8_t)pick, (uint8_t)C.world, (uint8_t)how };
-  snprintf(C.said, sizeof C.said, "%s have lost their home. %s did not get out.", many(f), who(f, pick, true)), C.say = true;
+  snprintf(C.said, sizeof C.said, "%s %s did not get out.", b, who(f, pick, true)), C.say = true;
 }
 void gc_tick(const gs_world *g) {
   if (C.world < 0 || C.over) return;
+  if (g->phase < GS_CLASH) C.stood = g->settles[0];
+  else if (g->phase == GS_CLASH) C.fought = true;
   for (int i = 0; i < g->nev; i++) {
     const gs_event *e = &g->ev[i];
     if (e->kind == GS_EV_SETTLE && e->b == 0) {
       for (int f = 0; f < GC_FAMILIES; f++)
         if (C.home[f] < 0) { C.home[f] = e->a, C.born[f] = g->st[e->a].born; break; }
+    } else if (e->kind == GS_EV_TAKEN && e->b == 0 && g->phase < GS_CLASH) {
+      /* a home of theirs taken back; or the first of the rival's, after somebody was lost */
+      int f = 0;
+      while (f < GC_FAMILIES && C.taken[f] != e->a) f++;
+      if (f < GC_FAMILIES) {
+        C.taken[f] = -1;
+        if (C.home[f] < 0) C.home[f] = e->a, C.born[f] = g->st[e->a].born;
+        snprintf(C.said, sizeof C.said, "%s have their home back.", many(f)), C.say = true;
+      } else if (C.ndead && !C.answered) {
+        snprintf(C.said, sizeof C.said, "You have taken one of %s%s homes. Somebody says %s's name.", foe(C.world) ? foe(C.world) : "their", foe(C.world) ? "'s" : "", NAME[C.dead[0].family][C.dead[0].who]), C.say = true;
+        C.answered = true;
+      }
     } else if ((e->kind == GS_EV_RUIN || e->kind == GS_EV_TAKEN) && e->c == 0 && g->phase < GS_CLASH) {
+      if (e->kind == GS_EV_TAKEN) C.by[HOW_RAID]++;
+      else if (e->b > 0 && e->b < HOW_HILL) C.by[e->b]++;
       for (int f = 0; f < GC_FAMILIES; f++)
-        if (C.home[f] == e->a) { fallen(g, f, e->kind == GS_EV_TAKEN ? HOW_RAID : e->b == 0 ? -1 : e->b); break; }
+        if (C.home[f] == e->a) { C.taken[f] = e->kind == GS_EV_TAKEN ? e->a : -1, fallen(g, f, e->kind == GS_EV_TAKEN ? HOW_RAID : e->b == 0 ? -1 : e->b); break; }
     }
   }
 }
@@ -223,7 +297,12 @@ void gc_over(const gs_world *g) {
   C.nborn = 0;
   if (!C.won) {
     if (S->lost[w] < 255) S->lost[w]++;
-    C.line = LOST[(S->lost[w] + w) % 5];
+    int most = 0, all = 0;
+    for (int k = 0; k < HOW_HILL; k++) most = C.by[k] > C.by[most] ? k : most, all += C.by[k];
+    if (g->pop[1] > 0 && C.fought && C.by[most] * 4 < 3 * C.stood) most = HOW_HILL; /* (most of their homes stood: it was lost on the hill) */
+    S->why[w] = (uint8_t)(all || most == HOW_HILL ? 1 + most : 0);
+    C.line = !all && most != HOW_HILL ? LOST[(S->lost[w] + w) % 5] : LOST_TO[most][S->lost[w] & 1];
+    if (C.ndead) snprintf(C.line_c, sizeof C.line_c, "%s would not leave without %s.", many(C.dead[0].family), who(C.dead[0].family, C.dead[0].who, false));
     return;
   }
   bool first = !S->won[w];
@@ -233,6 +312,9 @@ void gc_over(const gs_world *g) {
   S->lived[w] = (uint16_t)(g->pop[0] > 65535 ? 65535 : g->pop[0]);
   C.end_due = first && w == GW_WORLDS - 1;
   C.line = AFTER[w];
+  S->why[w] = 0;
+  int by = first ? avenge(w) : -1;
+  if (by >= 0 && foe(w)) snprintf(C.line_c, sizeof C.line_c, "Nobody said so, but this was for %s.", who(S->stone[by].family, S->stone[by].who, false));
   if (!first) return; /* (what it cost, it cost the first time) */
   for (int i = 0; i < C.ndead; i++) {
     gc_stone d = C.dead[i];
@@ -261,6 +343,17 @@ static float text(cw_font f, const char *s, float x, float y, float size, cw_col
   else if (al == CW_ALIGN_RIGHT) x -= m.width;
   cw_r2d_text(f, s, cw_v2(x, y), &st);
   return m.width;
+}
+/* a line in the middle of a panel: one too long for it goes on two, at the end of a sentence, or is set smaller. What it took, downward */
+static float lines(cw_font f, const char *s, float y, float size, float most, cw_color c) {
+  const char *stop = strstr(s, ". ");
+  float w = cw_font_measure(f, s, &(cw_text_style){ .size = size }).width;
+  if (!stop && w > most) size *= most / w;
+  if (!stop || w <= most) { text(f, s, 960, y, size, c, CW_ALIGN_CENTER); return size * 1.4f; }
+  char b[160];
+  snprintf(b, sizeof b, "%.*s", (int)(stop - s) + 1, s);
+  text(f, b, 960, y, size, c, CW_ALIGN_CENTER), text(f, stop + 2, 960, y + size * 1.25f, size, c, CW_ALIGN_CENTER);
+  return size * 2.65f;
 }
 static void panel(float x, float y, float w, float h, float r) {
   cw_r2d_round_rect(cw_rect_make(x, y, w, h), r, 0, rgba(0.05f, 0.06f, 0.09f, 0.78f));
@@ -407,7 +500,7 @@ void gc_panel(const gs_world *g, cw_font serif, cw_font sans, bool over) {
     snprintf(b, sizeof b, "World %d of %d", C.world + 1, GW_WORLDS);
     text(sans, b, 960, 294, 26, QUIET, CW_ALIGN_CENTER);
     text(serif, w->name, 960, 322, 92, GOLD, CW_ALIGN_CENTER);
-    text(sans, w->story, 960, 436, 34, INK, CW_ALIGN_CENTER);
+    text(sans, C.open[0] ? C.open : w->story, 960, 436, 34, INK, CW_ALIGN_CENTER);
     cw_r2d_rect(cw_rect_make(760, 500, 400, 1.5f), rgba(1, 1, 1, 0.16f));
     text(sans, w->brings ? w->brings : w->foe, 960, 526, 30, w->brings ? INK : RED, CW_ALIGN_CENTER);
     if (w->tools) snprintf(b, sizeof b, "Leave the rival no people, or be the stronger when the hill rises in %d minutes.", (w->rise + 30) / 60);
@@ -426,8 +519,9 @@ void gc_panel(const gs_world *g, cw_font serif, cw_font sans, bool over) {
   snprintf(b, sizeof b, "%d:%02d     you took %d of its homes, it took %d of yours", s / 60, s % 60, g->taken_by[0], g->taken_by[1]);
   text(sans, b, 960, 432, 28, QUIET, CW_ALIGN_CENTER);
   cw_r2d_rect(cw_rect_make(760, 496, 400, 1.5f), rgba(1, 1, 1, 0.16f));
-  if (C.line) text(sans, C.line, 960, 530, 38, rgba(1, 0.92f, 0.78f, 1), CW_ALIGN_CENTER);
-  float y = 604;
+  float y = 524;
+  if (C.line) y += lines(sans, C.line, y, 38, 1080, rgba(1, 0.92f, 0.78f, 1)) + 14;
+  if (C.line_c[0]) text(sans, C.line_c, 960, y, 30, QUIET, CW_ALIGN_CENTER), y += 44;
   for (int i = 1; i < C.ndead && C.won && i < 3; i++, y += 40) {
     snprintf(b, sizeof b, DIED[C.dead[i].how % 5], who(C.dead[i].family, C.dead[i].who, true));
     text(sans, b, 960, y, 28, QUIET, CW_ALIGN_CENTER);

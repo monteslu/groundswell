@@ -20,6 +20,7 @@ typedef struct gc_save {
   uint8_t next[GC_FAMILIES];    /* the next child's number */
   uint8_t begun, at, ended, nstones;
   gc_stone stone[GC_STONES];
+  uint8_t why[GW_WORLDS];       /* how each was last lost: 1 + GC_..., 0 it has not been */
 } gc_save;
 
 void gc_init(void *block);          /* the save's block (zeros: a new voyage); it is written only by gc_keep */
