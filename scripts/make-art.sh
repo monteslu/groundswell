@@ -54,12 +54,10 @@ cat > "$A/art.json" <<JSON
   "screenshots": [
     { "path": "$SET-1.jpg", "label": "A town by the shore: castles, tiled houses and the people at work in their fields" },
     { "path": "$SET-2.jpg", "label": "Close: the people of a homestead in a ring on their green, the wash on the line" },
-    { "path": "$SET-3.jpg", "label": "Wide: the whole shore and its villages" },
     { "path": "$SET-4.jpg", "label": "The Groundswell: a hill heaved up out of the sea, and everyone left in the world fighting for it" },
     { "path": "$SET-power-3.jpg", "label": "The Firemount: a mountain heaves up under a town and lava runs down it to the sea" },
     { "path": "$SET-power-4.jpg", "label": "The Great Tide: the sea over the low land" },
-    { "path": "$SET-power-1.jpg", "label": "The Landbreak: the ground torn open under a town" },
-    { "path": "$SET-5.jpg", "label": "The overview map of the world: two islands, two peoples" }
+    { "path": "$SET-power-1.jpg", "label": "The Landbreak: the ground torn open under a town" }
   ]
 }
 JSON
