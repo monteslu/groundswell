@@ -3302,6 +3302,7 @@ void gv_init(cw_node root) {
       t3_retain(FOLK[i].geo[0]);
       IM[i]->mesh.base.cast_shadow = i == 0 || i == 1 || i == 4 || i >= 7;
     }
+    for (int i = 0; i < 14; i++) FOLK[i].geo[1]->version += 1000; /* (on GL an instanced mesh knows it has another geometry by its version alone: one of the same version would be drawn with the first one's vertices) */
     gm_coarse = false;
   }
   V.flowers = inst_lit("Flowers", gm_flowers(), 0.9f, 600, false, true, NULL);
@@ -3350,6 +3351,7 @@ void gv_init(cw_node root) {
     { uint8_t px[16]; memset(px, 255, sizeof px); t3_texture *solid = t3_data_texture_new(2, 2, px); cw_surface_set_texture(V.cloth->mesh.materials[0], "gssway", "leaf", solid), cw_surface_set_texture(V.wash->mesh.materials[0], "gssway", "leaf", solid); }
     for (int k = 0; k < GROWN; k++) {
       for (int q = 1; q >= 0; q--) gm_coarse = q, GROW_GEO[k][q] = gm_tree(GROWS[k].kind, GROWS[k].seed);
+      GROW_GEO[k][1]->version += 1000; /* (as the people's) */
       GROW[k] = inst(GROWS[k].name, GROW_GEO[k][0], LEAVES, grow_cap(k), k < FIRST_LOW || low_of(k));
     }
     t3_material *rm = t3_mesh_standard_material_new(0xffffff);
