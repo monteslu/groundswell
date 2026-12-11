@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+- The voyage: a campaign of twenty worlds, on a map of the sea. Win one and the next opens; a world lost can be tried
+  again at once. What has been won is kept.
+- Each world its own land: islands, a ring, a causeway, cliffs, deep woods, a fen, a long valley, a mountain wall; each
+  its own look, by day, dusk or moonlight, in autumn or under snow; and rivals who raid, or save for the storm, or leave
+  you be until you strike.
+- Six families sail from world to world. Their homes are known by name, and whoever does not come out of one has a stone
+  that goes where the others do.
+- The rally flag, the modes and the six powers come one at a time.
+- An ending. The single match is a press away from the map.
+- Willows hang in leaf, not in threads.
+
 ## 0.3.0
 
 - Six powers, cast from the bar with mana and aimed with the cursor: Landbreak tears the ground open, Mire lays a bog,

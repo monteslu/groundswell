@@ -34,7 +34,7 @@ static const look LOOK[GW_LOOKS] = {
     .turf = { 0.270f, 0.205f, 0.060f, 0.62f }, .mist = 0.08f, .shallow = { 0.22f, 0.46f, 0.44f }, .deep = { 0.016f, 0.085f, 0.150f }, .air = { 1.05f, 0.97f, 0.90f }, .hour = 15.3f, .sky_e = 4.3f },
   /* snow on the ground and the roofs, a low pink sun, blue in the shade */
   [GW_SNOW] = { .sun = { 1.0f, 0.80f, 0.62f }, .sun_e = 3.5f, .amb = { 0.72f, 0.84f, 1.0f }, .amb_e = 0.34f, .sky = { 0.56f, 0.72f, 1.0f }, .ground = { 0.50f, 0.54f, 0.62f }, .hemi = 1.35f, .expo = { 0.90f, 0.95f, 1.03f },
-    .turf = { 0.200f, 0.200f, 0.120f, 0.6f }, .snow = 0.92f, .shallow = { 0.24f, 0.44f, 0.48f }, .deep = { 0.016f, 0.060f, 0.105f }, .air = { 0.92f, 0.96f, 1.06f }, .hour = 15.3f, .sky_e = 3.6f },
+    .turf = { 0.260f, 0.215f, 0.120f, 0.92f }, .snow = 1.0f, .shallow = { 0.24f, 0.44f, 0.48f }, .deep = { 0.016f, 0.060f, 0.105f }, .air = { 0.92f, 0.96f, 1.06f }, .hour = 15.3f, .sky_e = 3.6f },
   /* a grey wet morning, reeds and pools, mist on the low ground */
   [GW_MARSH] = { .sun = { 1.0f, 0.92f, 0.76f }, .sun_e = 3.3f, .amb = { 0.86f, 0.94f, 0.94f }, .amb_e = 0.58f, .sky = { 0.74f, 0.84f, 0.90f }, .ground = { 0.44f, 0.44f, 0.30f }, .hemi = 2.3f, .expo = { 0.97f, 1.01f, 0.98f },
     .turf = { 0.150f, 0.165f, 0.055f, 0.72f }, .mist = 0.75f, .shallow = { 0.085f, 0.130f, 0.070f }, .deep = { 0.018f, 0.052f, 0.046f }, .air = { 0.80f, 0.88f, 0.80f }, .murk = 0.9f, .hour = 14.2f, .sky_e = 3.8f },

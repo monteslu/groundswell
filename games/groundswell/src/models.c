@@ -516,10 +516,11 @@ t3_geometry *gm_tree(int kind, int seed) {
   }
   case GM_WILLOW:
     limb((v3){ 0, -0.3f, 0 }, (v3){ 0.12f, 1.25f, 0 }, 0.17f, 0.11f, (v3){ 0.08f, 0, 0.05f }, L_BARK, w);
-    crown((v3){ 0.1f, 1.95f, 0 }, 0.85f, 0.45f, 26, 0.62f, L_BIRCH, L_OAK, (col){ 1.0f, 1.05f, 0.8f });
-    for (int i = 0; i < 22; i++) {
-      float a = (float)i * 2.399f, q = tr(0.55f, 1.05f), lit = tr(0.75f, 1.1f);
-      card((v3){ 0.1f + cosf(a) * q, tr(1.85f, 2.25f), sinf(a) * q }, 0.75f, tr(1.2f, 1.65f), a + PI * 0.5f + tr(-0.6f, 0.6f), 0, (v3){ cosf(a), 0.7f, sinf(a) }, L_WILLOW, (col){ lit, lit * 1.05f, lit * 0.85f }, true);
+    crown((v3){ 0.1f, 2.05f, 0 }, 0.70f, 0.42f, 22, 0.58f, L_BIRCH, L_OAK, (col){ 1.0f, 1.05f, 0.8f });
+    for (int i = 0; i < 9; i++) { /* its boughs, hanging all round in curtains of leaves: thick above, and thin below */
+      float a = (float)i * 0.698f + tr(-0.15f, 0.15f), q = tr(0.72f, 0.90f), y = tr(1.75f, 1.95f), x = 0.1f + cosf(a) * q, z = sinf(a) * q;
+      crown((v3){ x, y, z }, 0.30f, 0.32f, 6, 0.46f, L_BIRCH, L_BIRCH, (col){ 0.95f, 1.05f, 0.75f });
+      crown((v3){ x * 1.12f, y - 0.48f, z * 1.12f }, 0.20f, 0.30f, 5, 0.36f, L_BIRCH, L_BIRCH, (col){ 0.80f, 0.95f, 0.62f });
     }
     break;
   case GM_BUSH:

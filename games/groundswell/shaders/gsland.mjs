@@ -116,7 +116,7 @@ export function surface({ TSL, p, base, caster }) {
   const bareK = smoothstep(0.50, 0.70, nB.mul(0.6).add(nC.mul(0.4))).mul(p.cover.y).mul(smoothstep(0.6, 0.9, L)).toVar();
   col = mix(col, soil.mul(vec3(2.05, 1.55, 1.02)), bareK.mul(0.55).mul(float(1).sub(bank)));
   // snow: on all that lies open to the sky, thin on the paths and where the wind takes it
-  const snowK = p.cover.x.mul(float(1).sub(smoothstep(0.04, 0.42, bare))).mul(smoothstep(0.62, 0.86, up)).mul(smoothstep(0.62, 0.95, L)).mul(float(1).sub(worn.mul(0.55))).mul(smoothstep(0.26, 0.46, nB.mul(0.5).add(nC.mul(0.5)).add(0.16)).mul(0.75).add(0.25)).toVar();
+  const snowK = p.cover.x.mul(float(1).sub(smoothstep(0.04, 0.42, bare))).mul(smoothstep(0.40, 0.72, up.add(strand.sub(0.5).mul(0.35)))).mul(smoothstep(0.62, 0.95, L)).mul(float(1).sub(worn.mul(0.55))).mul(smoothstep(0.14, 0.42, nB.mul(0.5).add(nC.mul(0.5))).mul(0.16).add(0.84)).toVar();
   col = mix(col, vec3(0.70, 0.74, 0.82).mul(nC.mul(0.16).add(0.90)), snowK);
   // under the sea
   const web = texture(p.noise, P.xz.mul(0.31).add(vec2(t.mul(0.021), t.mul(0.013)))).x.sub(nB.mul(0.5).add(nC.mul(0.5)));

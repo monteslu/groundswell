@@ -158,7 +158,8 @@ static void arts(gs_god *d, const gs_world *g) {
   uint8_t has = d->m.has & g->allow[d->f];
   if (d->pw >= 0 || g->phase >= GS_RISING) return;
   if (d->level == GS_NEWCOMER) { /* the power the hint speaks of */
-    if (d->hint != GS_HINT_POWER) return;
+    if (d->keen && sec > 60 && g->casts[d->f][d->keen - 1] < 3 && gs_power_test(g, d->f, d->keen - 1, GS_MID, GS_MID) > 0 && (d->keen - 1 == GS_P_CALL ? g->pop[d->f] > 60 && g->pop[d->f] > g->pop[1 - d->f] + g->pop[1 - d->f] / 5 : pick_place(d, g, d->keen - 1))) { d->pw = d->keen - 1, d->pw_t = 0; if (GS_POWER_R[d->pw] <= 0) d->pw_x = d->x, d->pw_z = d->z; return; }
+    if (d->hint != GS_HINT_POWER || d->keen) return;
     for (int k = GS_POWERS - 1; k >= 0; k--)
       if ((has >> k & 1) && gs_power_test(g, d->f, k, GS_MID, GS_MID) > 0 && pick_place(d, g, k)) { d->pw = k, d->pw_t = 0; return; }
     return;
@@ -273,7 +274,7 @@ bool gs_god_plan(gs_god *d, const gs_world *g, float hx, float hz, gs_order *o) 
   }
   float cost;
   gs_shape_test(g, d->f, o->px, o->pz, dir, &cost);
-  if (g->mana[d->f] < cost + 2) { d->intent = GS_INTENT_SAVE, d->rest_until = t + 100; return false; } /* (while it fills again) */
+  if (g->mana[d->f] < cost + 2 || (d->keen && t > 90 * GS_TPS && g->casts[d->f][d->keen - 1] < 3 && g->mana[d->f] < GS_POWER_PRICE[d->keen - 1] && (g->allow[d->f] >> (d->keen - 1) & 1) && rnd(d) % 2)) { d->intent = GS_INTENT_SAVE, d->rest_until = t + 100; return false; } /* (while it fills again) */
   d->intent = d->war ? calm : d->proj == 1 ? GS_INTENT_LEVEL : d->proj == 2 ? GS_INTENT_ROOM : GS_INTENT_BRIDGE;
   o->kind = GS_DO_SHAPE, o->dir = dir;
   return true;

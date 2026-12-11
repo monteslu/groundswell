@@ -2111,15 +2111,15 @@ static int seasoned(int k, float a, float b, float c, t3_color *t) {
   case GW_WOODLAND: if (k >= 5 && k < 7 && c < 0.8f) k = (int)(a * 2.99f); *t = rgb(t->r * 0.86f, t->g * 0.98f, t->b * 0.80f); break;
   case GW_AUTUMN:
     if (k >= 7 && k < 11 && b < 0.75f) k = (int)(a * 4.99f);
-    if (k < 5) { /* oaks to copper, birches to gold, a red one here and there */
+    if (k < 5 || k == 11) { /* oaks to copper, birches to gold, a red one here and there */
       static const t3_color FALL[5] = { { 2.5f, 0.92f, 0.30f }, { 2.2f, 1.25f, 0.36f }, { 2.8f, 0.60f, 0.26f }, { 2.0f, 1.45f, 0.42f }, { 1.7f, 0.80f, 0.34f } };
       const t3_color *f = &FALL[(int)(c * 37.0f + a * 11.0f) % 5];
       *t = rgb(t->r * f->r, t->g * f->g * 0.86f, t->b * f->b);
-    } else if (k == 11) *t = rgb(t->r * 1.8f, t->g * 1.15f, t->b * 0.5f);
+    }
     break;
-  case GW_SNOW: if (k < 7 && b < 0.80f) k = 7 + (a > 0.5f); *t = rgb(t->r * 0.82f, t->g * 0.86f, t->b * 0.90f); break;
+  case GW_SNOW: if ((k < 7 && b < 0.85f) || k == 11) k = 7 + (a > 0.5f); *t = rgb(t->r * 0.82f, t->g * 0.86f, t->b * 0.90f); break;
   case GW_MARSH: if (k < 3 || (k >= 5 && k < 9)) k = b > 0.45f ? 11 : 3 + (a > 0.5f); *t = rgb(t->r * 1.05f, t->g * 0.96f, t->b * 0.86f); break;
-  case GW_DRY: if (k < 9 && b < 0.85f) k = 9 + (a > 0.5f); *t = rgb(t->r * 1.30f, t->g * 0.98f, t->b * 0.66f); break;
+  case GW_DRY: if ((k < 9 && b < 0.85f) || k == 11) k = 9 + (a > 0.5f); *t = rgb(t->r * 1.30f, t->g * 0.98f, t->b * 0.66f); break;
   default: break;
   }
   return k;
@@ -2189,8 +2189,9 @@ static void frame_trees(const gs_world *g) {
       float hsh = hash2(x * 3 + 7, z * 5 + 1), gr = g->gr[z][x], a = hash2(x, z * 7), b = hash2(x * 11, z), c = hash2(x * 13, z * 17);
       float px = (float)x + 0.5f + (a - 0.5f) * 0.7f, pz = (float)z + 0.5f + (b - 0.5f) * 0.7f;
       t3_color t = rgb(0.86f + 0.26f * a, 0.90f + 0.18f * b, 0.86f + 0.1f * c);
-      static const t3_color LOW[GW_LOOKS] = { [GW_COAST] = { 1, 1, 1 }, [GW_HIGHLAND] = { 1.35f, 1.0f, 0.95f }, [GW_WOODLAND] = { 0.85f, 0.95f, 0.8f }, [GW_AUTUMN] = { 1.65f, 1.02f, 0.62f }, [GW_SNOW] = { 1.1f, 1.05f, 1.05f }, [GW_MARSH] = { 1.15f, 1.0f, 0.7f }, [GW_DRY] = { 2.1f, 1.25f, 0.62f }, [GW_DUSK] = { 1, 1, 1 }, [GW_NIGHT] = { 1, 1, 1 } };
+      static const t3_color LOW[GW_LOOKS] = { [GW_COAST] = { 1, 1, 1 }, [GW_HIGHLAND] = { 1.35f, 1.0f, 0.95f }, [GW_WOODLAND] = { 0.85f, 0.95f, 0.8f }, [GW_AUTUMN] = { 1.65f, 1.02f, 0.62f }, [GW_SNOW] = { 2.5f, 1.05f, 1.15f }, [GW_MARSH] = { 1.15f, 1.0f, 0.7f }, [GW_DRY] = { 2.1f, 1.25f, 0.62f }, [GW_DUSK] = { 1, 1, 1 }, [GW_NIGHT] = { 1, 1, 1 } };
       t = rgb(t.r * LOW[SEASON].r, t.g * LOW[SEASON].g, t.b * LOW[SEASON].b);
+      t3_color bush = SEASON == GW_SNOW ? rgb(0.9f + 0.2f * a, 0.9f + 0.1f * b, 0.95f) : t; /* (an evergreen, under the snow: the grass and the ferns are straw) */
       /* grass in tufts, near to only, off the fields and the yards */
       if (!claimed && d2 < 19 * 19 && Z < 1.25f && gr > 1.05f) {
         bool yard = false;
@@ -2222,11 +2223,11 @@ static void frame_trees(const gs_world *g) {
         for (int q = -1; q <= 1; q++)
           for (int e = -1; e <= 1; e++) beside = beside || g->occ[z + q][x + e];
         if (beside && !g->occ[z][x] && s->tier >= 2 && hsh < 0.55f && V.flowers->count < 600 && Z < 1.3f) put(V.flowers, V.flowers->count++, px, gv_ground(px, pz), pz, 0.62f, 0.62f, 0.62f, hsh * 60, rgb(1, 1, 1)); /* a garden's */
-        if (s->tier >= 3 && dx == -2 && dz == -2 && hash2(s->tx * 3, s->tz * 11) < 0.7f && !screens_home(g, x, z)) GROWN_AT((int)(hash2(s->tz, s->tx) * 2.99f), (float)x + 0.2f, (float)z + 0.2f, 0.92f, t); /* the home's own oak, at its back */
+        if (s->tier >= 3 && dx == -2 && dz == -2 && hash2(s->tx * 3, s->tz * 11) < 0.7f && !screens_home(g, x, z)) GROWN_AT((int)(hash2(s->tz, s->tx) * 2.99f), (float)x + 0.2f, (float)z + 0.2f, 0.92f, bush); /* the home's own oak, at its back */
         if (!beside || s->tier >= 2) {
           int crop = crop_of(g, x, z);
           float how = 0.50f + 0.5f * hash2(s->tz * 7 + quarter, s->tx * 5);
-          if (crop == 0 && (abs(dx) > 1 || abs(dz) > 1) && ((x + z) & 1) == 0) GROWN_AT(5 + (a > 0.5f), (float)x + 0.5f, (float)z + 0.5f, 0.62f + 0.15f * b, t);
+          if (crop == 0 && (abs(dx) > 1 || abs(dz) > 1) && ((x + z) & 1) == 0) GROWN_AT(5 + (a > 0.5f), (float)x + 0.5f, (float)z + 0.5f, 0.62f + 0.15f * b, bush);
           if (crop == 1) { /* wheat: greener the younger */
             t3_color wt = rgb(0.55f + 0.45f * how, 0.75f + 0.25f * how, 0.45f + 0.35f * how);
             int per = Z < 1.25f ? 4 : 1;
@@ -2241,7 +2242,7 @@ static void frame_trees(const gs_world *g) {
             if (g->claim[z + oz][x + ox] || g->w[z + oz][x + ox] > 0.01f) continue;
             float bx = (float)x + 0.5f + 0.46f * (float)ox, bz = (float)z + 0.5f + 0.46f * (float)oz;
             if (PATHS[((((int)(bz * 4)) & (PT - 1)) * PT + (((int)(bx * 4)) & (PT - 1))) * 4] > 90 || hash2(x * 7 + side, z * 5) < 0.12f) continue;
-            if (style < 0.40f) { if (n[22] < grow_cap(22)) put(GROW[22], n[22]++, bx, gv_ground(bx, bz) - 0.03f, bz, 1.04f, 0.95f + 0.25f * hash2(x * 3 + side, z), 1, ox ? PI * 0.5f : 0, t); }
+            if (style < 0.40f) { if (n[22] < grow_cap(22)) put(GROW[22], n[22]++, bx, gv_ground(bx, bz) - 0.03f, bz, 1.04f, 0.95f + 0.25f * hash2(x * 3 + side, z), 1, ox ? PI * 0.5f : 0, bush); }
             else put_row(GROW[21], &n[21], bx, bz, 1, ox ? PI * 0.5f : 0, rgb(1, 1, 1));
           }
         }
@@ -2254,7 +2255,7 @@ static void frame_trees(const gs_world *g) {
       if (!flat && hsh > 0.16f) { /* a bank: a fern or a bush in places, so the step still shows */
         if (hsh > 0.16f && hsh < 0.30f && rocks < 900) { float rs = 0.22f + 0.5f * b * b; put(V.rock, rocks++, px, low_ground(px, pz, 0.12f) - 0.08f, pz, rs, rs, rs, a * 6.28f, rgb(1.3f, 1.2f, 1.0f)); }
         else if (hsh > 0.90f) GROWN_AT(17, px, pz, 0.7f, t);
-        else if (hsh > 0.82f) GROWN_AT(12, px, pz, 0.6f, t);
+        else if (hsh > 0.82f) GROWN_AT(12, px, pz, 0.6f, bush);
         continue;
       }
       /* nothing tall that stands between the eye and a home */
@@ -2268,14 +2269,14 @@ static void frame_trees(const gs_world *g) {
         int k = gr < 1.7f && c < 0.35f ? 11 : (zone > 0.64f && c > 0.12f) || gr > 5.2f ? 7 + (b > 0.5f) : zone > 0.54f && c < 0.45f ? 9 + (b > 0.5f) : c < 0.45f ? (int)(c * 6.6f) : c < 0.74f ? 3 + (a > 0.5f) : 5 + (a > 0.5f);
         if (k < 3 && c >= 0.45f) k = 0;
         float edge = thick < 0.62f ? 0.78f : 1.0f; /* smaller toward a wood's edge */
-        t3_color leaf = t;
+        t3_color leaf = bush;
         k = seasoned(k, a, b, c, &leaf);
         GROWN_AT(k, px, pz, edge * (0.72f + 0.42f * b), leaf);
-      } else if (c < 0.26f) GROWN_AT(12 + (a > 0.5f), px, pz, 0.75f + 0.5f * b, t);
-      else if (c < 0.46f) GROWN_AT(17, px, pz, 0.7f + 0.3f * b, t);
+      } else if (c < 0.26f) GROWN_AT(12 + (a > 0.5f), px, pz, 0.75f + 0.5f * b, bush);
+      else if (c < 0.46f) { if (SEASON != GW_SNOW || c < 0.34f) GROWN_AT(17, px, pz, (SEASON == GW_SNOW ? 0.8f : 1.0f) * (0.7f + 0.3f * b), t); }
       else if (c < 0.80f) GROWN_AT(16, px, pz, 0.8f + 0.4f * b, t);
       else if (c < 0.90f) { if (rocks < 900) put(V.rock, rocks++, px, low_ground(px, pz, 0.12f) - 0.14f, pz, 0.5f + 0.8f * b, 0.5f + 0.7f * b, 0.5f + 0.8f * b, a * 6.28f, rgb(0.9f + 0.15f * a, 0.9f + 0.15f * a, 0.88f + 0.14f * a)); }
-      else if (c < 0.93f) GROWN_AT(18, px, pz, 1.0f, t);
+      else if (c < 0.93f) GROWN_AT(18, px, pz, 1.0f, bush);
     }
   for (int k = 0; k < GROWN; k++) GROW[k]->count = n[k], GROW[k]->mesh.geometry = GROW_GEO[k][Z > (k < FIRST_LOW ? 1.3f : 0.75f)], upload(GROW[k]);
   V.washing->count = V.wash->count = nw, upload(V.washing), upload(V.wash);

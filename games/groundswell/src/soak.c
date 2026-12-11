@@ -93,7 +93,7 @@ int main(int argc, char **argv) {
   uint32_t seed = 1;
   int seconds = 1800, every = 30, profile = 0;
   const char *player = "newcomer", *rival = "none", *scen = "match", *answer = "";
-  int at = 300, world = -1, mask = -1;
+  int at = 300, world = -1, mask = -1, keen = 0;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (!strcmp(argv[i], "--seed")) seed = (uint32_t)strtoul(argv[i + 1], NULL, 10);
     else if (!strcmp(argv[i], "--seconds")) seconds = atoi(argv[i + 1]);
@@ -114,6 +114,7 @@ int main(int argc, char **argv) {
       return 0;
     }
     else if (!strcmp(argv[i], "--world")) world = atoi(argv[i + 1]);
+    else if (!strcmp(argv[i], "--keen")) keen = atoi(argv[i + 1]) + 1;
     else if (!strcmp(argv[i], "--powers")) mask = atoi(argv[i + 1]);
     else if (!strcmp(argv[i], "--profile")) profile = atoi(argv[i + 1]);
   }
@@ -126,7 +127,7 @@ int main(int argc, char **argv) {
   if (world >= 0 && strcmp(rival, "quiet")) gw_rival(&R, g, world), rl = 0;
   else if (rl >= 0) gs_god_init(&R, g, 1, (gs_level)rl);
   if (world >= 0) P.rng ^= seed * 747796405u, R.rng ^= seed * 1013904223u; /* (a world is one land: the seed is how the gods play it) */
-  P.m.has = 0xff;
+  P.m.has = 0xff, P.keen = keen;
   gs_hints hints = { 0 };
   int max_tier = 0, first_tier[GS_TIERS + 1] = { 0 }, full_mana = 0, met = -1, live = 0, hint_s[GS_HINTS] = { 0 };
   int channel_x = -1, channel_z = g->start_z[0];

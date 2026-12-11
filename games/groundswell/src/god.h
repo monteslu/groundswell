@@ -53,6 +53,7 @@ typedef struct gs_god {
   int war;             /* 0 peace, 1 rally, 2 fight */
   int want_mode, want_flag, fx, fz;
   int press;           /* ticks to its next press */
+  int keen;            /* newcomer: one power (1 + which) it saves for and casts whenever it can, hint or no hint (the tests: is a world won by it) */
   int done, bridged;   /* projects finished, bridge steps */
   int pw, pw_want;     /* the power it is about to cast, or -1; the one it is waiting to be able to */
   float pw_x, pw_z;    /* where */
