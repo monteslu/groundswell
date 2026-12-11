@@ -57,6 +57,7 @@ void gv_zoom(float z);                     /* the eye this much nearer (debug: 1
 void gv_trouble(bool *alarm, bool *fight); /* in view: a home has just taken fright; blows are being struck */
 float gv_mood(void); /* how much trouble is in view, 0..1 (the picture cools with it) */
 int gv_villagers(void);
+void gv_woods(bool on); /* a wood everywhere */
 void gv_part(const char *what, bool on); /* a part of the picture on or off, to see what it costs (tests) */ /* people at home shown out in their fields (the last frame) */
 /* what the last frame drew: land and water chunks rebuilt, walkers, homes and trees shown */
 void gv_counts(int *land_chunks, int *water_chunks, int *walkers, int *buildings, int *trees);

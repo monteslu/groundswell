@@ -347,14 +347,15 @@ static void spray(v3 o, float size, v3 face, float roll, v3 n, int cell, col c) 
   tri(i[0], i[1], i[3]), tri(i[0], i[3], i[2]), tri(i[0], i[3], i[1]), tri(i[0], i[2], i[3]);
 }
 /* a crown: n sprays over a soft ball about c, rx across and ry up, each facing out of it, dark in its heart and under
- * it. Coarse: fewer and bigger */
+ * it. Coarse, for far off: every other one of the very same sprays, and those bigger, so it is the same tree to the eye */
 static void crown(v3 c, float rx, float ry, int n, float size, int cell, int cell2, col k) {
-  if (gm_coarse) n = (n + 1) / 2, size *= 1.32f;
   for (int i = 0; i < n; i++) {
     float y = 1 - 1.8f * ((float)i + 0.5f) / (float)n, a = (float)i * 2.39996f + tr(-0.4f, 0.4f), q = sqrtf(1 - y * y), d = tr(0.55f, 1.0f);
     v3 dir = { cosf(a) * q, y, sinf(a) * q }, o = { c.x + dir.x * rx * d, c.y + dir.y * ry * d, c.z + dir.z * rx * d };
     float lit = 0.46f + 0.34f * d + 0.26f * dir.y, hue = tr(0.9f, 1.1f);
-    spray(o, size * tr(0.8f, 1.15f), (v3){ dir.x + tr(-0.45f, 0.45f), fmaxf(dir.y, 0) + 0.75f + tr(-0.3f, 0.3f), dir.z + tr(-0.45f, 0.45f) }, tr(0, 6.28f), (v3){ dir.x * 0.9f, dir.y * 0.9f + 0.75f, dir.z * 0.9f }, i % 3 ? cell : cell2, (col){ k.r * lit * hue, k.g * lit, k.b * lit });
+    float sz = size * tr(0.8f, 1.15f), j0 = tr(-0.45f, 0.45f), j1 = tr(-0.3f, 0.3f), j2 = tr(-0.45f, 0.45f), roll = tr(0, 6.28f);
+    if (gm_coarse && (i & 1)) continue;
+    spray(o, sz * (gm_coarse ? 1.30f : 1), (v3){ dir.x + j0, fmaxf(dir.y, 0) + 0.75f + j1, dir.z + j2 }, roll, (v3){ dir.x * 0.9f, dir.y * 0.9f + 0.75f, dir.z * 0.9f }, i % 3 ? cell : cell2, (col){ k.r * lit * hue, k.g * lit, k.b * lit });
   }
 }
 /* a shrub's lobe: leaves thick over a dark heart that nothing shows through */
@@ -440,7 +441,9 @@ t3_geometry *gm_tree(int kind, int seed) {
       for (int i = 0; i < n; i++) {
         float a = (float)i / (float)n * 2 * PI + (float)j * 0.7f + tr(-0.2f, 0.2f), lit = 0.62f + 0.40f * t + tr(-0.08f, 0.08f);
         /* a bough: hung out and down from the stem */
-        card((v3){ cosf(a) * 0.04f, y + 0.12f, sinf(a) * 0.04f }, rr * 1.02f, rr * 1.28f, PI * 0.5f - a + PI, 1.02f + 0.1f * t + tr(-0.1f, 0.1f), (v3){ cosf(a) * 0.8f, 0.8f, sinf(a) * 0.8f }, i & 1 ? L_SPRUCE : L_SPRUCE2, (col){ lit * 1.75f, lit * 1.7f, lit * 1.35f }, true);
+        float tip = tr(-0.1f, 0.1f);
+        if (gm_coarse && (i + j) % 3 == 1 && n > 4) continue; /* (from afar, two of each three, broader) */
+        card((v3){ cosf(a) * 0.04f, y + 0.12f, sinf(a) * 0.04f }, rr * (gm_coarse && n > 4 ? 1.30f : 1.02f), rr * 1.28f, PI * 0.5f - a + PI, 1.02f + 0.1f * t + tip, (v3){ cosf(a) * 0.8f, 0.8f, sinf(a) * 0.8f }, i & 1 ? L_SPRUCE : L_SPRUCE2, (col){ lit * 1.75f, lit * 1.7f, lit * 1.35f }, true);
       }
     }
     card((v3){ 0, H + 0.22f, 0 }, 0.34f, 0.7f, tr(0, 3), 0, (v3){ 0, 1, 0.3f }, L_SPRUCE, w, true);
@@ -563,16 +566,42 @@ t3_geometry *gm_gull(void) {
   return done();
 }
 t3_geometry *gm_boat(void) {
-  col wood = rgb(0.42f, 0.24f, 0.11f), in = rgb(0.22f, 0.12f, 0.06f), sail = rgb(0.93f, 0.88f, 0.76f);
-  for (int i = 0; i < 7; i++) { /* the hull, in ribs that taper to the stem and the stern */
-    float t = ((float)i - 3) / 3.0f, k = 1 - t * t * 0.8f;
-    box(0, -0.10f + 0.06f * t * t, t * 0.62f, 0.46f * k + 0.04f, 0.24f, 0.22f, 0, i & 1 ? wood : dim(wood, 0.9f));
-    if (i > 0 && i < 6) box(0, 0.14f, t * 0.62f, 0.36f * k, 0.02f, 0.21f, 0, in);
+  col wood = rgb(0.36f, 0.20f, 0.09f), in = rgb(0.20f, 0.12f, 0.06f), sail = rgb(0.86f, 0.80f, 0.66f), dyed = rgb(0.50f, 0.17f, 0.09f);
+  enum { NT = 12, NA = 8 };
+  for (int side = 0; side < 2; side++) { /* the hull's planks, outside and in */
+    int base = M.nv;
+    for (int j = 0; j <= NT; j++)
+      for (int i = 0; i <= NA; i++) {
+        float t = (float)j / NT * 2 - 1, an = (float)i / NA * PI, taper = t > 0 ? t : t * 0.86f, w = 0.27f * sqrtf(fmaxf(0, 1 - powf(fabsf(taper), 2.3f))) * (side ? 0.88f : 1), d = (0.20f - 0.06f * t * t) * (side ? 0.42f : 1), y0 = 0.13f + 0.11f * t * t;
+        float c = cosf(an), q = sinf(an);
+        col k = dim(side ? in : wood, (i & 1 ? 0.86f : 1.0f) * (0.75f + 0.35f * (1 - q)));
+        vert((v3){ c * w, y0 - q * d, t * 0.72f }, (v3){ side ? -c : c, side ? q : -q * 0.7f + 0.2f, side ? 0 : t * 0.5f }, k);
+      }
+    for (int j = 0; j < NT; j++)
+      for (int i = 0; i < NA; i++) {
+        int p = base + j * (NA + 1) + i, q = p + NA + 1;
+        if (side) tri(p, q + 1, q), tri(p, p + 1, q + 1);
+        else tri(p, q, q + 1), tri(p, q + 1, p + 1);
+      }
   }
-  round_(0, 0.1f, 0.10f, 0.025f, 0.018f, 1.35f, 6, 0, in, wood);
-  for (int i = 0; i < 6; i++) { /* a full sail */
-    float t = (float)i / 6, b = sinf((t + 0.08f) * PI) * 0.14f;
-    box(0, 0.34f + 0.155f * (float)i, 0.12f + b, 0.72f - 0.30f * t, 0.16f, 0.03f, 0, i == 2 || i == 3 ? rgb(0.75f, 0.25f, 0.15f) : sail);
+  for (int i = -1; i <= 1; i++) box(0, 0.10f, (float)i * 0.30f, 0.44f - 0.06f * (float)(i * i), 0.022f, 0.085f, 0, rgb(0.42f, 0.27f, 0.13f));
+  round_(0, -0.02f, 0.14f, 0.024f, 0.014f, 1.50f, 8, 0, in, wood);
+  limb((v3){ -0.36f, 1.33f, 0.16f }, (v3){ 0.36f, 1.33f, 0.1601f }, 0.014f, 0.014f, (v3){ 0, 0.01f, 0 }, L_PLAIN, wood);
+  enum { NU = 8, NV = 9 };
+  for (int side = 0; side < 2; side++) { /* a full sail, a broad stripe across it */
+    int base = M.nv;
+    for (int j = 0; j <= NV; j++)
+      for (int i = 0; i <= NU; i++) {
+        float v = (float)j / NV, u = (float)i / NU * 2 - 1, hw = 0.35f + 0.06f * (1 - v), full = 0.22f * sinf(v * PI * 0.92f + 0.1f) * (1 - 0.75f * u * u), foot = j == 0 ? 0.05f * (1 - u * u) : 0;
+        col k = dim(j >= 4 && j <= 6 ? dyed : sail, (0.86f + 0.14f * cosf(u * 9)) * (side ? 0.8f : 1));
+        vert((v3){ u * hw, 0.36f + 0.96f * v + foot, 0.16f + full + (side ? -0.004f : 0) }, (v3){ u * 0.6f * (side ? -1.0f : 1.0f), 0.15f, side ? -1.0f : 1.0f }, k);
+      }
+    for (int j = 0; j < NV; j++)
+      for (int i = 0; i < NU; i++) {
+        int p = base + j * (NU + 1) + i, q = p + NU + 1;
+        if (side) tri(p, q + 1, p + 1), tri(p, q, q + 1);
+        else tri(p, p + 1, q + 1), tri(p, q + 1, q);
+      }
   }
   return done();
 }

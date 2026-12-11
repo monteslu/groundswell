@@ -851,6 +851,10 @@ static void cmd_part(int argc, const char **argv, cw_reply *r) {
   else gv_part(w, on);
   cw_reply_printf(r, "{\"part\":%d}", on);
 }
+static void cmd_woods(int argc, const char **argv, cw_reply *r) {
+  gv_woods(argc < 2 || atoi(argv[1]));
+  cw_reply_printf(r, "{\"woods\":1}");
+}
 static void cmd_mini(int argc, const char **argv, cw_reply *r) {
   if (argc > 1) G.mini = atoi(argv[1]) != 0;
   cw_reply_printf(r, "{\"mini\":%d}", G.mini);
@@ -981,6 +985,7 @@ static void init(void *u) {
   cw_debug_command("zoom", "zoom <f>: the eye this much nearer", cmd_zoom);
   cw_debug_command("raid", "raid <n> [dx dz]: n bands of the rival's by the cursor, at war", cmd_raid);
   cw_debug_command("part", "part <name> <0|1>: a part of the picture on or off", cmd_part);
+  cw_debug_command("woods", "woods <0|1>: a wood on every tile (the frame cost)", cmd_woods);
   cw_debug_command("mini", "mini <0|1>: the miniature blur", cmd_mini);
   cw_debug_command("crowd", "crowd <n>: that many walkers round the cursor", cmd_crowd);
   cw_debug_command("where", "where: the biggest home on the canvas, and the cursor", cmd_where);

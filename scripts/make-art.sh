@@ -14,7 +14,7 @@ mkdir -p "$T" "$A"
 B="node scripts/burst.mjs"
 $B art-town --pre 10 --cmd showcase --settle 760 --frames 2 --every 2 >/dev/null
 $B art-clean --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd showcase --settle 760 --frames 2 --every 2 >/dev/null
-$B art-close --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd "showcase few" --cmd "goto 72.2 127.2" --cmd "step 0" --settle 760 --frames 2 --every 2 >/dev/null
+$B art-close --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd "showcase few" --cmd "goto 72.2 127.2" --cmd "step 0" --settle 2560 --frames 2 --every 2 >/dev/null
 $B art-wide --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd showcase --cmd "step 2" --settle 760 --frames 2 --every 2 >/dev/null
 $B art-battle --pre 10 --cmd "seed 2" --cmd "rival 1" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 70" --cmd "goto 128 128" --settle 1500 --frames 2 --every 2 >/dev/null
 $B art-map --pre 10 --cmd "seed 2" --cmd "rival 1" --cmd "warp 150" --cmd "warp 150" --cmd "warp 60" --settle 30 --pad "select@4;@20" --frames 1 --every 24 >/dev/null
@@ -44,7 +44,7 @@ cat > "$A/art.json" <<JSON
   "title": "title.jpg",
   "screenshots": [
     { "path": "$SET-1.jpg", "label": "A town by the shore: castles, tiled houses and the people at work in their fields" },
-    { "path": "$SET-2.jpg", "label": "Close: the people of a homestead, their children and their dog" },
+    { "path": "$SET-2.jpg", "label": "Close: the people of a homestead in a ring on their green, the wash on the line" },
     { "path": "$SET-3.jpg", "label": "Wide: the whole shore and its villages" },
     { "path": "$SET-4.jpg", "label": "The Groundswell: a hill heaved up out of the sea, and everyone left in the world fighting for it" },
     { "path": "$SET-5.jpg", "label": "The overview map of the world: two islands, two peoples" }

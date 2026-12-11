@@ -7,6 +7,7 @@
 //   late+land  the same with the land raised and lowered without pause under it
 //   rising, clash  the Groundswell heaving up the middle of the world; the last battle on it
 //   gather, fight   the mode changed as the timing starts: every walker plans a new way
+//   --woods     only a wood on every tile, at the three zooms
 //   node tests/groundswell-perf.mjs [--gpu gl|webgpu|both] [--frames n]
 import { openCart, call } from './lib/romdev.mjs';
 
@@ -32,6 +33,8 @@ async function measure(h, gpu, what, commands = []) {
   const g = (s.gpuMs || s.gpu || []).filter((x) => x != null), c = (s.cpuMs || s.cpu || []).filter((x) => x != null);
   const gr = g.map(toRef);
   console.log(`${gpu.padEnd(6)} ${what.padEnd(9)} GPU ${f2(mean(g))} ms (p95 ${f2(pct(g, 0.95))}, worst ${f2(Math.max(...g))}) on this card${sc ? `, ${f2(mean(gr))} (p95 ${f2(pct(gr, 0.95))}, worst ${f2(Math.max(...gr))}) in 890M units` : ''}   CPU ${f2(mean(c))} ms (p95 ${f2(pct(c, 0.95))}, worst ${f2(Math.max(...c))})`);
+  const odd = (a) => { const m = pct(a, 0.5), o = a.map((v, i) => [i, v]).filter(([, v]) => v > Math.max(1.5 * m, m + 1)); return o.length ? `${o.length}: ${o.slice(0, 8).map(([i, v]) => `${f2(v)} ms at ${i}`).join(', ')}` : 'none'; };
+  console.log(`         frames well over the rest: GPU ${odd(g)}; CPU ${odd(c)}`);
   console.log(`         land points moved while timed: ${(await h.state())['game.shaped'] - before}`);
   return { g, c };
 }
@@ -44,6 +47,13 @@ for (const gpu of gpus) {
     await h.step(300);
     await h.command('showcase');
     await h.step(300);
+    if (argv.includes('--woods')) { // a wood on every tile, at the three zooms
+      await h.command('seed 2');
+      await h.command('goto 64 150');
+      await h.command('woods 1');
+      for (const [z, n] of [[0, 'woods close'], [1, 'woods'], [2, 'woods wide']]) { await h.command(`step ${z}`); await h.step(150); console.log(`  ${(await h.state())['view.trees']} things grow`); await measure(h, gpu, n); }
+      continue;
+    }
     if (!argv.includes('--parts')) {
     await measure(h, gpu, 'showcase');
     for (const [z, n] of [[0, 'close'], [2, 'wide']]) { await h.command(`step ${z}`); await h.step(120); await measure(h, gpu, n); }
