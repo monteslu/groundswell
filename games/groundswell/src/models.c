@@ -27,6 +27,7 @@ static int vert(v3 p, v3 n, col c) {
   M.t[M.nv * 2] = UV[0], M.t[M.nv * 2 + 1] = UV[1];
   return M.nv++;
 }
+bool gm_coarse; /* fewer facets, and nothing too small to see from the normal view */
 static void tri(int a, int b, int c) {
   if (M.ni + 3 > M.ci) M.ci = M.ci ? M.ci * 2 : 768, M.ix = realloc(M.ix, sizeof(uint16_t) * (size_t)M.ci);
   M.ix[M.ni++] = (uint16_t)a, M.ix[M.ni++] = (uint16_t)b, M.ix[M.ni++] = (uint16_t)c;
@@ -68,6 +69,7 @@ static void box(float cx, float y, float cz, float w, float h, float d, float ry
 }
 /* a round solid standing at y: radius r0 at its foot, r1 at its top; a lid when r1 is not a point */
 static void round_(float cx, float y, float cz, float r0, float r1, float h, int seg, float turn, col c0, col c1) {
+  if (gm_coarse && seg > 6) seg = seg / 2 < 6 ? 6 : seg / 2;
   float slope = (r0 - r1) / h;
   for (int i = 0; i < seg; i++) {
     float a = turn + (float)i / (float)seg * 2 * PI, b = turn + (float)(i + 1) / (float)seg * 2 * PI;
@@ -91,6 +93,7 @@ static float hashf(int a, int b) {
 }
 /* a ball (a lump: its surface pushed in and out by rough), lit from under (c0) to above (c1) */
 static void ball(float cx, float cy, float cz, float rx, float ry, float rz, int seg, float rough, int seed, float from, col c0, col c1) {
+  if (gm_coarse) seg = seg / 2 < 5 ? 5 : seg / 2;
   int rings = seg * 2 / 3 < 3 ? 3 : seg * 2 / 3, base = M.nv;
   for (int j = 0; j <= rings; j++)
     for (int i = 0; i <= seg; i++) {
@@ -151,6 +154,7 @@ t3_geometry *gm_head(void) {
   round_(0, 0.71f, 0, 0.038f, 0.034f, 0.08f, 8, 0, dim(s, 0.55f), dim(s, 0.75f));
   ball(0, 0.892f, -0.004f, 0.084f, 0.096f, 0.094f, 12, 0, 0, 0, dim(s, 0.85f), s); /* the skull */
   ball(0, 0.832f, 0.022f, 0.062f, 0.066f, 0.068f, 10, 0, 0, 0, dim(s, 0.62f), dim(s, 0.95f)); /* the jaw */
+  if (gm_coarse) return done();
   ball(0, 0.905f, 0.068f, 0.062f, 0.014f, 0.026f, 8, 0, 0, 0, dim(s, 0.7f), s); /* the brow */
   ball(0, 0.866f, 0.094f, 0.014f, 0.028f, 0.020f, 6, 0, 0, 0, dim(s, 0.8f), s); /* a nose */
   ball(0, 0.826f, 0.084f, 0.024f, 0.006f, 0.008f, 6, 0, 0, 0, dim(red, 0.55f), dim(red, 0.6f));
@@ -363,7 +367,7 @@ t3_geometry *gm_tree(int kind, int seed) {
     break;
   }
   case GM_WHEAT:
-    for (int i = 0; i < 4; i++) card((v3){ tr(-0.1f, 0.1f), 0.24f, tr(-0.1f, 0.1f) }, 0.50f, 0.50f, (float)i * 0.785f + tr(0, 0.3f), 0, (v3){ 0, 1, 0.1f }, L_WHEAT, (col){ 1.05f, 1.0f, 0.85f }, false);
+    for (int i = 0; i < 4; i++) card((v3){ tr(-0.12f, 0.12f), 0.24f, tr(-0.12f, 0.12f) }, 0.72f, 0.50f, (float)i * 0.785f + tr(0, 0.3f), tr(-0.18f, 0.18f), (v3){ 0, 1, 0.1f }, L_WHEAT, (col){ 1.05f, 1.0f, 0.85f }, false);
     break;
   case GM_VEG: /* a short row of them */
     for (int i = 0; i < 3; i++) crown((v3){ -0.17f + 0.17f * (float)i, 0.06f, tr(-0.02f, 0.02f) }, 0.05f, 0.04f, 4, 0.13f, L_HAW, L_HAW, i & 1 ? (col){ 1.3f, 1.6f, 1.3f } : (col){ 1.0f, 1.45f, 0.8f });
@@ -393,10 +397,10 @@ t3_geometry *gm_rock(void) {
 }
 t3_geometry *gm_flowers(void) {
   static const col C[4] = { { 0.95f, 0.92f, 0.85f }, { 0.95f, 0.66f, 0.08f }, { 0.85f, 0.16f, 0.14f }, { 0.60f, 0.35f, 0.80f } };
-  for (int i = 0; i < 7; i++) {
-    float a = (float)i * 2.4f, r = 0.07f + 0.05f * (float)i, x = cosf(a) * r, z = sinf(a) * r, h = 0.10f + 0.05f * hashf(i, 3);
-    box(x, -0.08f, z, 0.018f, h + 0.08f, 0.018f, a, rgb(0.14f, 0.28f, 0.05f));
-    ball(x, h + 0.02f, z, 0.042f, 0.032f, 0.042f, 5, 0, 0, 0, dim(C[(i * 7 / 3) % 4], 0.8f), C[(i * 7 / 3) % 4]);
+  for (int i = 0; i < 16; i++) {
+    float a = (float)i * 2.4f, r = 0.10f + 0.036f * (float)i, x = cosf(a) * r, z = sinf(a) * r, h = 0.10f + 0.05f * hashf(i, 3);
+    box(x, -0.08f, z, 0.010f, h + 0.08f, 0.018f, a, rgb(0.14f, 0.28f, 0.05f));
+    ball(x, h + 0.02f, z, 0.026f, 0.020f, 0.026f, 5, 0, 0, 0, dim(C[(i * 5 / 9) % 4], 0.8f), C[(i * 5 / 9) % 4]);
   }
   return done();
 }
@@ -443,8 +447,8 @@ t3_geometry *gm_hair(int kind) {
     ball(0, 0.99f, -0.06f, 0.065f, 0.06f, 0.065f, 7, 0, 0, 0, dim(w, 0.8f), w);
     break;
   default: /* a straw hat */
-    round_(0, 0.895f, -0.005f, 0.200f, 0.13f, 0.034f, 16, 0, rgb(0.36f, 0.26f, 0.11f), rgb(0.60f, 0.46f, 0.22f));
-    ball(0, 0.925f, -0.005f, 0.135f, 0.11f, 0.135f, 10, 0, 0, 0.45f, rgb(0.48f, 0.36f, 0.16f), rgb(0.66f, 0.52f, 0.27f));
+    round_(0, 0.895f, -0.005f, 0.200f, 0.13f, 0.034f, 16, 0, rgb(0.66f, 0.52f, 0.26f), rgb(0.92f, 0.76f, 0.42f));
+    ball(0, 0.925f, -0.005f, 0.135f, 0.11f, 0.135f, 10, 0, 0, 0.45f, rgb(0.80f, 0.64f, 0.33f), rgb(0.98f, 0.83f, 0.50f));
     round_(0, 0.925f, -0.005f, 0.137f, 0.131f, 0.026f, 16, 0, rgb(0.16f, 0.09f, 0.05f), rgb(0.16f, 0.09f, 0.05f));
     break;
   }

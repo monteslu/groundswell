@@ -67,3 +67,5 @@ depth+instbig+xgscloth_plain
 depth+instbig+xgsghost_plain
 # surveyed (tools/programs.mjs): 1 state(s) the runs drew
 standard+trans+senv+l1001+xgswater
+# surveyed (tools/programs.mjs): 1 state(s) the runs drew
+standard+trans+senv+l1001+xgswater_plain

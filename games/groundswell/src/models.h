@@ -5,6 +5,7 @@
 #include "three.h"
 
 /* a person, a metre tall and lean (fit is the rule for every figure), looking along +z. The tunic takes the people's colour, the head and the bare arms the skin's */
+extern bool gm_coarse; /* the next models built have fewer facets (people seen from afar) */
 t3_geometry *gm_tunic(void);
 t3_geometry *gm_sash(void); /* over a tunic of plain cloth: the people's colour */
 t3_geometry *gm_head(void);

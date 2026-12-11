@@ -624,6 +624,7 @@ static float startled(float x, float z) {
 /* a stride's phase (radians) for each metre walked, for one this tall: so a foot stays where it was set down */
 #define PACE(s_) (5.4f / (PERSON * (s_)))
 static bool OLD_POSE;
+static struct { t3_instanced_mesh *im; t3_geometry *geo[2]; } FOLK[11]; /* a person's parts, fine and coarse */
 static int P_STICK, P_DOG, P_SHEEP, P_HEN;
 static int P_N, P_SPEAR, P_HOE, P_SHEAF, P_PACK, P_BUCKET, P_FORK, P_SMOCK, P_BLUE, P_HAIR[4];
 /* nobody stands in anybody: each gives way a little to those already placed this frame (in the same order every frame,
@@ -681,7 +682,7 @@ static void person(const figure *f0) {
   float cl = cosf(lean), sl = sinf(lean), leg = GM_HIP * (OLD_POSE ? s : tall), hy = y + leg * (moving ? 0.97f : 1) + bob * (OLD_POSE ? 0.4f : 0.6f);
   float pivot = OLD_POSE ? 0 : GM_HIP * tall, bx = f->x - st * sl * pivot, by = OLD_POSE ? y + bob : hy - cl * pivot, bz = f->z - ct * sl * pivot;
 #define AT(ox, oy, oz) (t3_vec3){ bx + (ox) * ct + ((oy) * sl + (oz) * cl) * st, by + (oy) * cl - (oz) * sl, bz - (ox) * st + ((oy) * sl + (oz) * cl) * ct }
-  static const t3_color DYE[GS_FACTIONS] = { { 0.045f, 0.150f, 0.46f }, { 0.50f, 0.060f, 0.040f } }; /* woad and madder: the flags' colours, in wool */
+  static const t3_color DYE[GS_FACTIONS] = { { 0.030f, 0.190f, 0.80f }, { 0.86f, 0.095f, 0.055f } }; /* woad and madder: the flags' colours, in wool */
   t3_color fc = DYE[f->faction];
   float pale = hc > 0.72f ? 0.16f : hc > 0.5f ? 0.07f : 0; /* some cloth has seen more sun */
   fc = rgb((fc.r + (0.75f - fc.r) * pale) * shade, (fc.g + (0.75f - fc.g) * pale) * shade, (fc.b + (0.85f - fc.b) * pale) * shade);
@@ -690,7 +691,7 @@ static void person(const figure *f0) {
   static const t3_color TROUSERS[4] = { { 1, 1, 1 }, { 0.45f, 0.50f, 0.65f }, { 1.2f, 1.25f, 1.3f }, { 0.55f, 0.45f, 0.40f } };
   t3_color skin = SKIN[(id >> 3) % 5];
   /* at home a good half wear undyed cloth, cream, linen, olive or grey, with a sash of the people's colour; whoever marches wears it all */
-  static const t3_color CLOTH[5] = { { 0.56f, 0.49f, 0.36f }, { 0.25f, 0.27f, 0.13f }, { 0.44f, 0.36f, 0.26f }, { 0.30f, 0.31f, 0.32f }, { 0.64f, 0.60f, 0.52f } }; /* (none of it near a skin's colour) */
+  static const t3_color CLOTH[5] = { { 0.90f, 0.82f, 0.62f }, { 0.86f, 0.62f, 0.24f }, { 0.80f, 0.70f, 0.54f }, { 0.72f, 0.72f, 0.72f }, { 0.96f, 0.93f, 0.86f } }; /* (none of it near a skin's colour) */
   t3_color cloth = fc;
   if (f->home && hash2((int)id, 53) < 0.58f) {
     t3_color k = CLOTH[(id >> 4) % 5];
@@ -1114,7 +1115,7 @@ static void frame_villagers(const gs_world *g) {
       int fx = s->tx + RING[q][0], fz = s->tz + RING[q][1];
       if (fx > 0 && fz > 0 && fx < GS_W && fz < GS_W && g->claim[fz][fx] == i + 1) own++;
     }
-    if (n > 3 + own / 2) n = 3 + own / 2; /* (no more than it has room for: they would stand in a knot) */
+    if (n > 4 + own) n = 4 + own; /* (no more than it has room for: they would stand in a knot) */
     float edge = gm_home_half(s->tier) * HOME_S + 0.12f;
     for (int m = 0; m < n; m++) {
       uint32_t id = (uint32_t)(i * 131 + m * 17 + s->tx * 7);
@@ -1124,7 +1125,7 @@ static void frame_villagers(const gs_world *g) {
       float tx = hx, tz = hz;
       bool field = false;
       /* this round's errand: over to another home along the path, a field of the home's own, or the yard */
-      if (!child && hash2((int)id + 5, c) < 0.26f) to = LINK[i].to[(id + (uint32_t)c) & 1];
+      if (!child && hash2((int)id + 5, c) < 0.40f) to = LINK[i].to[(id + (uint32_t)c) & 1];
       if (to >= 0 && (to >= g->nst || !g->st[to].alive)) to = -1;
       for (int k = 0; k < 10 && to < 0 && !field && !child; k++) {
         int q = (m * 7 + c * 11 + k * 5) % 24, fx = s->tx + RING[q][0], fz = s->tz + RING[q][1];
@@ -1200,6 +1201,7 @@ static void frame_villagers(const gs_world *g) {
   V.dog->count = P_DOG, V.sheep->count = P_SHEEP, V.hen->count = P_HEN, V.stick->count = P_STICK, V.fork->count = P_FORK;
   upload(V.dog), upload(V.sheep), upload(V.hen), upload(V.stick), upload(V.fork);
   V.body->count = P_BLUE, V.smock->count = V.sash->count = P_SMOCK, V.head->count = P_N, V.arms->count = V.sleeve->count = V.legs->count = P_N * 2, V.spear->count = P_SPEAR, V.hoe->count = P_HOE, V.sheaf->count = P_SHEAF, V.pack->count = P_PACK, V.bucket->count = P_BUCKET;
+  for (int i = 0; i < 11; i++) FOLK[i].im->mesh.geometry = FOLK[i].geo[Z > 0.75f];
   V.blob->count = P_N, upload(V.blob);
   upload(V.body), upload(V.smock), upload(V.sash), upload(V.head), upload(V.arms), upload(V.sleeve), upload(V.legs), upload(V.spear), upload(V.hoe), upload(V.sheaf), upload(V.pack), upload(V.bucket);
   for (int k = 0; k < 4; k++) V.hair[k]->count = P_HAIR[k], upload(V.hair[k]);
@@ -1337,10 +1339,10 @@ static void put_row(t3_instanced_mesh *im, int *n, float x, float z, float s, fl
 }
 /* would a tree here stand between the eye and a home? */
 static bool screens_home(const gs_world *g, int x, int z) {
-  for (int q = 1; q <= 7; q++)
+  for (int q = 1; q <= 9; q++)
     for (int e = -1; e <= 1; e++) {
       int X = x - q + e, ZZ = z - q - e;
-      if (X > 0 && ZZ > 0 && X + 1 < GS_W && ZZ < GS_W && (g->occ[ZZ][X] || g->occ[ZZ][X + 1])) return true;
+      if (X > 0 && ZZ > 0 && X + 1 < GS_W && ZZ < GS_W && (g->occ[ZZ][X] || g->occ[ZZ][X + 1] || (q <= 4 && g->claim[ZZ][X]))) return true; /* (or its fields, where its people are) */
     }
   return false;
 }
@@ -1398,7 +1400,7 @@ static void frame_trees(const gs_world *g) {
           if (crop == 1) { /* wheat: greener the younger */
             t3_color wt = rgb(0.55f + 0.45f * how, 0.75f + 0.25f * how, 0.45f + 0.35f * how);
             int per = Z < 1.25f ? 4 : 1;
-            for (int q = 0; q < per * per; q++) GROWN_AT(19, (float)x + ((float)(q % per) + 0.3f + 0.4f * hash2(x * 9 + q, z)) / (float)per, (float)z + ((float)(q / per) + 0.3f + 0.4f * hash2(x, z * 9 + q)) / (float)per, (Z < 1.25f ? 0.62f : 1.5f) * (0.45f + 0.55f * how), wt);
+            for (int q = 0; q < per * per; q++) GROWN_AT(19, (float)x + ((float)(q % per) + 0.3f + 0.4f * hash2(x * 9 + q, z)) / (float)per, (float)z + ((float)(q / per) + 0.46f + 0.08f * hash2(x, z * 9 + q)) / (float)per, (Z < 1.25f ? 0.56f : 1.5f) * (0.45f + 0.55f * how) * (0.85f + 0.3f * hash2(x * 5 + q, z * 3)), wt);
           }
           if (crop == 2 && Z < 1.25f)
             for (int q = 0; q < 6; q++) put_row(GROW[20], &n[20], (float)x + 0.25f + 0.5f * (float)(q & 1), (float)z + 0.17f + 0.33f * (float)(q >> 1), 0.6f + 0.4f * how, 0, t);
@@ -1658,11 +1660,11 @@ void gv_events(const gs_world *g) {
   /* smoke from the hearths of the bigger homes */
   for (int i = 0; i < g->nst; i++) {
     const gs_settle *s = &g->st[i];
-    if (!s->alive || s->tier < 2 || s->tier > 4 || !s->pop || (g->tick + (uint32_t)i * 7) % 34) continue;
+    if (!s->alive || s->tier < 2 || s->tier > 4 || !s->pop || (g->tick + (uint32_t)i * 7) % 11) continue;
     const float *CH = HEARTH[s->tier][kind_of(s)];
     float ox = CH[0], oz = CH[2], yw = home_turn(s), cs = cosf(yw), sn = sinf(yw);
     float x = (float)s->tx + 0.5f + ox * cs + oz * sn, z = (float)s->tz + 0.5f - ox * sn + oz * cs;
-    add_puff(x, gv_ground((float)s->tx + 0.5f, (float)s->tz + 0.5f) + CH[1], z, 0.16f, 0.42f, 0.10f, 3.2f, 0.42f, rgb(0.72f, 0.72f, 0.75f), false);
+    add_puff(x, gv_ground((float)s->tx + 0.5f, (float)s->tz + 0.5f) + CH[1], z, 0.14f + 0.10f * frand(), 0.34f, 0.08f + 0.08f * frand(), 3.0f, 0.24f, rgb(0.84f, 0.83f, 0.82f), false);
   }
 }
 static float BEACON_Y, BEACON_A; /* the pillar of light where the Groundswell will rise: how bright */
@@ -1787,6 +1789,21 @@ void gv_reset(void) {
   memset(V.anim, 0, sizeof V.anim);
 }
 int gv_villagers(void) { return V.c_villagers; }
+void gv_part(const char *what, bool on) {
+  for (int k = 0; k < GROWN; k++) {
+    bool tree = k < FIRST_LOW, low = k >= FIRST_LOW && k < FIRST_GRASS;
+    if ((!strcmp(what, "trees") && tree) || (!strcmp(what, "bushes") && low) || (!strcmp(what, "grass") && k >= FIRST_GRASS)) GROW[k]->mesh.base.visible = on;
+    if (!strcmp(what, "leafshade") && (tree || low)) GROW[k]->mesh.base.cast_shadow = on;
+  }
+  t3_instanced_mesh *const ALL[] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.head, V.arms, V.blob, V.hair[0], V.hair[1], V.hair[2], V.hair[3] };
+  for (int i = 0; i < 12; i++) if (!strcmp(what, "people")) ALL[i]->mesh.base.visible = on;
+  if (!strcmp(what, "shadow")) cw_node_set(V.sun, "shadow", cw_val_bool(on));
+  if (!strcmp(what, "land")) V.land_mat->visible = on;
+  if (!strcmp(what, "water")) V.water_mat->visible = on;
+  for (int t = 1; t <= GS_TIERS; t++)
+    for (int kd = 0; kd < KINDS; kd++)
+      for (int q = 0; q < HM[t][kd].n; q++) if (!strcmp(what, "homes")) HM[t][kd].part[q]->mesh.base.visible = on;
+}
 void gv_counts(int *land_chunks, int *water_chunks, int *walkers, int *buildings, int *trees) {
   *land_chunks = V.c_land, *water_chunks = V.c_water, *walkers = V.c_walkers, *buildings = V.c_bld, *trees = V.c_trees;
 }
@@ -2101,6 +2118,17 @@ void gv_init(cw_node root) {
   {
     t3_instanced_mesh *const WOVEN[] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.head, V.arms };
     for (int i = 0; i < 7; i++) cw_surface_apply(WOVEN[i]->mesh.materials[0], "gscloth"), cw_surface_set_texture(WOVEN[i]->mesh.materials[0], "gscloth", "noise", V.noise);
+  }
+  { /* people close to are drawn fine, from further off coarse; only what is big enough to tell casts */
+    static const struct { int hair; t3_geometry *(*make)(void); } F[12] = { { -1, gm_tunic }, { -1, gm_tunic }, { -1, gm_sash }, { -1, gm_sleeve }, { -1, gm_leg }, { -1, gm_head }, { -1, gm_arm }, { 0, NULL }, { 1, NULL }, { 2, NULL }, { 3, NULL }, { -1, NULL } };
+    t3_instanced_mesh *const IM[11] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.head, V.arms, V.hair[0], V.hair[1], V.hair[2], V.hair[3] };
+    gm_coarse = true;
+    for (int i = 0; i < 11; i++) {
+      FOLK[i].im = IM[i], FOLK[i].geo[0] = IM[i]->mesh.geometry, FOLK[i].geo[1] = F[i].make ? F[i].make() : gm_hair(F[i].hair);
+      t3_retain(FOLK[i].geo[0]);
+      IM[i]->mesh.base.cast_shadow = i == 0 || i == 1 || i == 4 || i >= 7;
+    }
+    gm_coarse = false;
   }
   V.flowers = inst_lit("Flowers", gm_flowers(), 0.9f, 600, false, true, NULL);
   V.gull = inst_lit("Gulls", gm_gull(), 0.8f, 8, true, true, NULL), V.wing = inst_lit("Wings", gm_wing(), 0.8f, 16, true, true, NULL);

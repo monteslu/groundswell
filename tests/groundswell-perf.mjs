@@ -44,6 +44,7 @@ for (const gpu of gpus) {
     await h.step(300);
     await h.command('showcase');
     await h.step(300);
+    if (!argv.includes('--parts')) {
     await measure(h, gpu, 'showcase');
     for (const [z, n] of [[0, 'close'], [2, 'wide']]) { await h.command(`step ${z}`); await h.step(120); await measure(h, gpu, n); }
     await h.command("step 1");
@@ -57,6 +58,7 @@ for (const gpu of gpus) {
     await h.step(60);
     await measure(h, gpu, 'shore');
     await h.command('churn 0');
+    }
     await h.command('seed 2');
     await h.command('rival 1');
     for (let i = 0; i < 5; i++) await h.command('warp 150');
@@ -65,6 +67,20 @@ for (const gpu of gpus) {
     await h.step(120);
     await measure(h, gpu, 'late');
     for (const [z, n] of [[0, 'late close'], [2, 'late wide']]) { await h.command(`step ${z}`); await h.step(120); await measure(h, gpu, n); }
+    if (argv.includes('--parts')) {
+      await measure(h, gpu, 'late wide');
+      for (const [p, off] of [['prepass', 0], ['ssao', 0], ['trees', 0], ['bushes', 0], ['grass', 0], ['leafshade', 0], ['homes', 0], ['mini', 0], ['people', 0], ['shadow', 0], ['land', 0], ['water', 0]]) {
+        const c = (v) => (p === 'mini' ? `mini ${v}` : `part ${p} ${v}`);
+        await h.command(c(off));
+        await h.step(20);
+        await measure(h, gpu, `${off ? 'with' : 'no'} ${p}`);
+        const now = await h.state();
+        if (now['cw.three.missing'] > 0) console.log(`  missing: not a fair reading: ${now['cw.three.missing']} draw states were skipped`);
+        await h.command(c(1 - off));
+        await h.step(20);
+      }
+      continue;
+    }
     await h.command('step 1');
     await h.step(60);
     await h.command('churn 1');

@@ -39,17 +39,18 @@ export function surface({ TSL, p, base, caster }) {
   lush = mix(lush, vec3(0.260, 0.320, 0.075), smoothstep(2.4, 3.6, lv).mul(0.55));
   lush = mix(lush, vec3(0.290, 0.265, 0.095), smoothstep(4.4, 5.6, lv).mul(0.75));
   lush = mix(lush, vec3(0.300, 0.245, 0.135), smoothstep(6.4, 7.6, lv));
-  lush = mix(lush, vec3(0.065, 0.200, 0.048), smoothstep(0.60, 0.36, texture(p.noise, P.xz.mul(0.062).add(vec2(0.4, 0.8))).x).mul(0.55)); // clover in the hollows
+  lush = mix(lush, vec3(0.065, 0.200, 0.048), smoothstep(0.60, 0.36, nB.mul(0.55).add(nA.mul(0.45))).mul(0.55)); // clover in the hollows
   const turf = mix(ga.mul(vec3(0.62, 0.80, 0.34)), lush.mul(gl.mul(1.25).add(0.42)), 0.72);
   // the banks: rock where it is steep, earth over and between, turf hanging over the lip
   const side = vec2(P.x.add(P.z).mul(0.7071), P.y);
-  const wall = mix(texture(p.rockc, vec2(P.x, P.y).mul(0.52)).rgb, texture(p.rockc, vec2(P.z, P.y).mul(0.52)).rgb, smoothstep(0.35, 0.65, abs(normalWorld.x).div(abs(normalWorld.x).add(abs(normalWorld.z)).add(0.001))));
-  const earth = texture(p.soilc, side.mul(0.7)).rgb;
+  const wall = texture(p.rockc, side.mul(0.52)).rgb;
+  const soil = texture(p.soilc, mix(side.mul(0.7), P.xz.mul(0.62), smoothstep(0.80, 0.90, up))).rgb.toVar();
+  const earth = soil;
   const fr = L.sub(0.02).fract().add(nB.sub(0.5).mul(0.26)).add(nC.sub(0.5).mul(0.28)).toVar();
   let rock = mix(wall.mul(vec3(1.45, 1.30, 1.10)), earth.mul(vec3(1.45, 1.18, 0.88)), smoothstep(0.42, 0.66, fr));
   rock = rock.mul(mix(float(0.62), float(1.06), smoothstep(0.0, 0.40, fr)));
   // here and there the bank has slumped, and the turf has grown down over it
-  const slump = smoothstep(0.54, 0.70, texture(p.noise, P.xz.mul(0.085).add(vec2(0.13, 0.57))).x).mul(0.72).toVar();
+  const slump = smoothstep(0.55, 0.66, nA.mul(0.5).add(nB.mul(0.5))).mul(0.72).toVar();
   const bank = float(1).sub(smoothstep(0.80, 0.90, up.add(nC.sub(0.5).mul(0.06)))).toVar();
   const hang = smoothstep(float(0.66).sub(slump), float(0.84).sub(slump), fr);
   const bare = bank.mul(float(1).sub(hang)).toVar();
@@ -67,13 +68,12 @@ export function surface({ TSL, p, base, caster }) {
   const lay = texture(p.lay, P.xz.mul(0.0078125)).toVar();
   const open = float(1).sub(bank);
   const rag = nC.sub(0.5).mul(0.45).add(nB.sub(0.5).mul(0.35)).toVar();
-  const soil = texture(p.soilc, P.xz.mul(0.62)).rgb.toVar();
   const hayk = smoothstep(0.26, 0.50, lay.w.add(rag.mul(0.6))).mul(open);
   const bales = sin(P.x.mul(0.5).add(P.z.mul(3.1)).add(nB.mul(2.2))).mul(0.5).add(0.5);
   col = mix(col, mix(vec3(0.420, 0.370, 0.100), vec3(0.560, 0.480, 0.180), bales.mul(0.6).add(nC.mul(0.4))).mul(gl.mul(0.7).add(0.65)), hayk.mul(0.82));
   const tillk = smoothstep(0.20, 0.42, lay.z.add(rag.mul(0.6))).mul(open);
   // (the furrows run one way here, another there)
-  const way = smoothstep(0.47, 0.53, texture(p.noise, P.xz.mul(0.017).add(vec2(0.7, 0.2))).x).toVar();
+  const way = smoothstep(0.47, 0.53, nA).toVar();
   const rows = sin(mix(P.x.mul(2.2).sub(P.z.mul(9.0)), P.x.mul(8.6).add(P.z.mul(3.4)), way).add(nB.mul(1.6))).mul(0.5).add(0.5);
   const leaf = smoothstep(0.55, 0.85, rows.add(nC.sub(0.5).mul(0.9))).mul(smoothstep(0.55, 0.85, lay.z)); // the riper ones are in leaf
   let till = soil.mul(mix(float(0.62), float(1.15), rows)).mul(vec3(0.92, 0.84, 0.74));
@@ -81,7 +81,7 @@ export function surface({ TSL, p, base, caster }) {
   col = mix(col, till, tillk.mul(0.92));
   const wheatk = smoothstep(0.16, 0.36, lay.y.add(rag.mul(0.5))).mul(open);
   const ripe = smoothstep(0.45, 0.95, lay.y);
-  const ear = texture(p.noise, vec2(P.x.add(P.z).mul(0.7), P.x.sub(P.z).mul(3.4))).x;
+  const ear = nC;
   const drill = sin(mix(P.x.sub(P.z.mul(0.72)), P.x.mul(0.3).add(P.z.mul(1.1)), way).mul(11.0).add(nB.mul(2.4))).mul(0.5).add(0.5);
   const wheat = mix(vec3(0.180, 0.300, 0.045), vec3(0.720, 0.490, 0.110), ripe).mul(ear.mul(0.75).add(nC.mul(0.35)).add(0.42)).mul(drill.mul(0.34).add(0.76));
   col = mix(col, wheat, wheatk.mul(0.95));
@@ -89,14 +89,12 @@ export function surface({ TSL, p, base, caster }) {
   const worn = smoothstep(0.30, 0.60, lay.x.add(rag.mul(0.8))).mul(smoothstep(0.6, 0.9, L)).toVar();
   col = mix(col, soil.mul(vec3(1.75, 1.45, 1.10)), worn.mul(0.86));
   // under the sea
-  const web = texture(p.noise, P.xz.mul(0.31).add(vec2(t.mul(0.021), t.mul(0.013)))).x.sub(texture(p.noise, P.xz.mul(0.27).sub(vec2(t.mul(0.017), t.mul(-0.019)))).x);
+  const web = texture(p.noise, P.xz.mul(0.31).add(vec2(t.mul(0.021), t.mul(0.013)))).x.sub(nB.mul(0.5).add(nC.mul(0.5)));
   const under = smoothstep(0.50, 0.25, L);
   col = col.add(vec3(0.30, 0.30, 0.22).mul(smoothstep(0.10, 0.0, abs(web))).mul(under).mul(smoothstep(-2.6, 0.2, L)).mul(0.5));
   col = mix(col, vec3(0.055, 0.105, 0.105), smoothstep(0.4, -2.6, L).mul(0.8));
-  // the light the ground sees of the sky, and clouds' shadows drifting
+  // the light the ground sees of the sky
   col = col.mul(clamp(gs.y, 0.60, 1.18));
-  const cloud = texture(p.noise, P.xz.mul(0.0085).add(vec2(t.mul(0.0016), t.mul(0.0010)))).x;
-  col = col.mul(mix(float(1.0), float(0.86), smoothstep(0.50, 0.70, cloud)));
   // the reach
   const rt = texture(p.reach, P.xz.mul(0.00390625).add(0.5)).toVar();
   const far = smoothstep(0.52, 0.44, rt.x).mul(p.unit.z).mul(p.unit.y);

@@ -28,10 +28,11 @@ export function surface({ TSL, p, base, caster }) {
   const ph1 = fract(t.mul(0.6)), ph2 = fract(t.mul(0.6).add(0.5));
   const wph = abs(ph1.mul(2).sub(1));
   const drift = vec2(t.mul(0.014), t.mul(0.009));
+  const uv2 = vec2(xz.x.mul(0.8).sub(xz.y.mul(0.6)), xz.x.mul(0.6).add(xz.y.mul(0.8))).mul(0.31).sub(drift.mul(1.4));
+  const fine = texture(p.ripples, uv2).xy.toVar(); // (the finer layer only drifts)
   const rip = (shift) => {
     const uv1 = xz.mul(0.13).add(drift).sub(shift.mul(0.13));
-    const uv2 = vec2(xz.x.mul(0.8).sub(xz.y.mul(0.6)), xz.x.mul(0.6).add(xz.y.mul(0.8))).mul(0.31).sub(drift.mul(1.4)).sub(shift.mul(0.31));
-    return texture(p.ripples, uv1).xy.add(texture(p.ripples, uv2).xy).mul(2).sub(2);
+    return texture(p.ripples, uv1).xy.add(fine).mul(2).sub(2);
   };
   const reachF = float(6.0);
   const r = mix(rip(flow.mul(ph1.mul(reachF))), rip(flow.mul(ph2.mul(reachF))), wph).toVar();
@@ -44,7 +45,11 @@ export function surface({ TSL, p, base, caster }) {
   const n = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz).toVar();
   // the tint by depth
   const k = float(1).sub(pow(float(2.718), depth.mul(-0.62)));
-  const tint = mix(p.shallow.rgb, p.deep.rgb, k).mul(r.x.add(r.y).mul(0.42).add(1)).mul(heave.mul(0.10).mul(k).add(1));
+  // further out the water deepens and its colour drifts; each swell is dark in its trough and clear along its back
+  const drifts = texture(p.noise, xz.mul(0.025).add(vec2(t.mul(0.002), 0.4))).x.toVar();
+  const deeper = p.deep.rgb.mul(mix(vec3(0.55, 0.62, 0.72), vec3(1.25, 1.30, 1.15), smoothstep(0.32, 0.68, drifts)));
+  const swell = smoothstep(-0.6, 0.95, heave).mul(0.55).add(0.72);
+  const tint = mix(p.shallow.rgb, deeper, k).mul(r.x.add(r.y).mul(0.46).add(1)).mul(mix(float(1), swell, k.mul(0.8).add(0.1)));
   // the sky mirrored, by fresnel
   const V = normalize(positionView.negate());
   const ndv = clamp(dot(n, V), 0, 1);
@@ -62,10 +67,10 @@ export function surface({ TSL, p, base, caster }) {
   const wash = float(1).sub(smoothstep(0.02, 0.13, depth.add(sin(t.mul(0.9).add(fm.mul(12.0))).mul(0.035))));
   const foam = clamp(crest.mul(0.38).add(wash.mul(fn.mul(0.9).add(0.25))).add(fast.mul(smoothstep(0.35, 0.7, fn)).mul(0.8)), 0, 1).mul(smoothstep(0.0, 0.01, depth)).toVar();
   // the sun's sparkle: specks that come and go
-  const spark = texture(p.ripples, vec2(xz.x.add(xz.y).mul(0.28), xz.x.sub(xz.y).mul(0.95)).add(vec2(t.mul(0.031), t.mul(0.017)))).x.add(texture(p.ripples, vec2(xz.x.add(xz.y).mul(0.24), xz.x.sub(xz.y).mul(0.82)).sub(vec2(t.mul(0.023), t.mul(-0.029)))).y);
-  // (only down the sun's own road: where the mirrored way comes near the sun's, streaked along the waves)
-  const road = pow(clamp(dot(normalize(cameraWorldMatrix.mul(vec4(reflect(V.negate(), normalize(cameraViewMatrix.mul(vec4(normalize(vec3(slope.x.mul(0.5), float(1), slope.y.mul(0.5))), 0)).xyz)), 0)).xyz), p.sun.xyz), 0, 1), 9);
-  const glitter = smoothstep(1.02, 1.30, spark.add(heave.mul(0.06))).mul(smoothstep(0.15, 0.8, depth)).mul(smoothstep(0.25, 0.75, road));
+  const spark = texture(p.ripples, vec2(xz.x.add(xz.y).mul(0.28), xz.x.sub(xz.y).mul(0.95)).add(vec2(t.mul(0.031), t.mul(0.017)))).x.add(fine.y);
+  // (in a broad swathe down the water where the sun lies on it, streaked along the waves; nowhere else)
+  const road = smoothstep(0.35, 0.85, sin(xz.x.sub(xz.y).mul(0.085).add(1.1)).mul(0.5).add(0.5)).mul(smoothstep(0.30, 0.65, drifts));
+  const glitter = smoothstep(1.14, 1.34, spark.add(heave.mul(0.10))).mul(smoothstep(0.15, 0.8, depth)).mul(road);
   let col = mix(tint.add(sky.mul(fres)), vec3(0.88, 0.94, 0.97), foam);
   const rt = texture(p.reach, xz.mul(0.00390625).add(0.5)).toVar();
   const far = smoothstep(0.52, 0.44, rt.x).mul(p.unit.z).mul(p.unit.y);

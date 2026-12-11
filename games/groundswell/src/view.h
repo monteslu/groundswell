@@ -55,7 +55,8 @@ void gv_poses(bool on, float x, float z); /* every pose, held still (debug) */
 void gv_scale(int which); /* people against buildings, trees and land (debug): 0, 1, 2 */
 void gv_zoom(float z);                     /* the eye this much nearer (debug: 1 the game's own) */
 float gv_mood(void); /* how much trouble is in view, 0..1 (the picture cools with it) */
-int gv_villagers(void); /* people at home shown out in their fields (the last frame) */
+int gv_villagers(void);
+void gv_part(const char *what, bool on); /* a part of the picture on or off, to see what it costs (tests) */ /* people at home shown out in their fields (the last frame) */
 /* what the last frame drew: land and water chunks rebuilt, walkers, homes and trees shown */
 void gv_counts(int *land_chunks, int *water_chunks, int *walkers, int *buildings, int *trees);
 #endif

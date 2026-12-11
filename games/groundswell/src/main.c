@@ -835,6 +835,16 @@ static void cmd_raid(int argc, const char **argv, cw_reply *r) {
   gs_set_mode(&G.g, 1, GS_MODE_FIGHT);
   cw_reply_printf(r, "{\"raid\":%d}", n);
 }
+/* part <trees|bushes|grass|leafshade|homes|ssao|prepass> <0|1>: what a part costs (tests/groundswell-perf.mjs --parts) */
+static void cmd_part(int argc, const char **argv, cw_reply *r) {
+  cw_post_settings *ps = cw_pipeline_settings(cw_pipeline_of(cw_scene_app_tree()));
+  const char *w = argc > 1 ? argv[1] : "";
+  bool on = argc > 2 && atoi(argv[2]);
+  if (!strcmp(w, "ssao")) ps->ssao = on;
+  else if (!strcmp(w, "prepass")) ps->depth_prepass = on;
+  else gv_part(w, on);
+  cw_reply_printf(r, "{\"part\":%d}", on);
+}
 static void cmd_mini(int argc, const char **argv, cw_reply *r) {
   if (argc > 1) G.mini = atoi(argv[1]) != 0;
   cw_reply_printf(r, "{\"mini\":%d}", G.mini);
@@ -920,7 +930,8 @@ static void init(void *u) {
   ps->hdr = true;
   ps->tonemap = CW_TONEMAP_NEUTRAL;
   ps->exposure = 1.35f;
-  ps->ssao = true, ps->ssao_radius = 0.7f, ps->ssao_intensity = 0.8f;
+  ps->depth_prepass = true; /* (the leaf cards and the overdrawn land are shaded once) */
+  ps->ssao = true, ps->ssao_slices = 1, ps->ssao_radius = 0.7f, ps->ssao_intensity = 0.8f;
   ps->bloom = true, ps->bloom_intensity = 0.05f, ps->bloom_threshold = 1.2f, ps->bloom_knee = 0.5f, ps->bloom_radius = 0.6f, ps->bloom_levels = 4;
   ps->vignette = true, ps->vignette_intensity = 0.16f, ps->vignette_smoothness = 0.6f;
   static const char *names[] = { "game.playing", "game.pop", "game.rival_pop", "game.settlements", "game.walkers", "game.mana", "game.mode", "game.flag",
@@ -962,6 +973,7 @@ static void init(void *u) {
   cw_debug_command("scale", "scale <0|1|2>: people against everything else", cmd_scale);
   cw_debug_command("zoom", "zoom <f>: the eye this much nearer", cmd_zoom);
   cw_debug_command("raid", "raid <n>: n bands of the rival's by the cursor, at war", cmd_raid);
+  cw_debug_command("part", "part <name> <0|1>: a part of the picture on or off", cmd_part);
   cw_debug_command("mini", "mini <0|1>: the miniature blur", cmd_mini);
   cw_debug_command("crowd", "crowd <n>: that many walkers round the cursor", cmd_crowd);
   cw_debug_command("where", "where: the biggest home on the canvas, and the cursor", cmd_where);
