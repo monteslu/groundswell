@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.0
+
+- The last battle is fought, and what you do in it matters. The two peoples draw up in ranks on either side of the hill,
+  and meet. Whoever stands higher strikes harder, whoever stands in water hardly strikes at all, and on narrow dry
+  ground a big host cannot bring all its people to bear: so shape the land under them. Plant the flag and your people
+  stand there; choose Fight and they go for the rival. Landbreak, Mire, Champion and Firemount can still be cast. The
+  rival does all of it too.
+- The hints say what to do in it, and the top of the screen who has the higher ground.
+- Those who fall lie where they fell, and their own kneel by them.
+- People have knees: they stride, dig, fight and flinch with their feet on the ground.
+- Faces have brows, cheeks and lips, and hair lies in locks, seen close.
+- The Great Tide throws up spray, drops and mist, and its edge runs over the land in a smooth line.
+- Raiders and armies march in file, round a corner as round a corner.
+- Low Country is easier, Winter Wall harder, in step with the voyage.
+
 ## 0.5.1
 
 - People stand on the ground: nobody's feet leave it when they are startled, or in a fight.

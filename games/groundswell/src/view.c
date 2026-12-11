@@ -99,7 +99,7 @@ static struct {
   float reach_show;
   bool first;
   /* instanced things */
-  t3_instanced_mesh *body, *smock, *sash, *head, *armour, *cape, *blade, *arms, *sleeve, *legs, *gown, *hair[5], *spear, *hoe, *sheaf, *pack, *bucket, *blob, *fork, *dog, *tail, *washing, *wash, *ladder, *planks, *patch, *bell, *bellpost, *doorway, *sheep, *hen, *stick, *grave, *flowers, *gull, *wing, *boat;
+  t3_instanced_mesh *body, *smock, *sash, *head, *armour, *cape, *blade, *arms, *sleeve, *legs, *shins, *gown, *hair[5], *spear, *hoe, *sheaf, *pack, *bucket, *blob, *fork, *dog, *tail, *washing, *wash, *ladder, *planks, *patch, *bell, *bellpost, *doorway, *sheep, *hen, *stick, *grave, *flowers, *gull, *wing, *boat;
   t3_instanced_mesh *pole, *cloth;
   t3_instanced_mesh *rock;
   t3_instanced_mesh *dots, *rings_im, *puff_add, *puff_dust;
@@ -214,7 +214,7 @@ float gv_ground(float x, float z) {
   return tall(field(x, z, NULL, NULL), x, z) * GV_UNIT;
 }
 
-static bool CARRIED[MAX_PEOPLE]; /* a person drawn in somebody's arms */
+static bool CARRIED[MAX_PEOPLE]; /* a person drawn in somebody's arms, or going down in a bog */
 /* how far the worst home's, tree's and walker's foot stands over the shown land (metres, above 0 floats), of all that
  * is drawn: each as its instance was put this frame (the matrices), at its base. lift is added (the gate's control) */
 static float base_gap(const t3_instanced_mesh *im, float hx, float hy, float hz, float lift) {
@@ -229,7 +229,7 @@ static float base_gap(const t3_instanced_mesh *im, float hx, float hy, float hz,
     }
   return worst;
 }
-void gv_grounding(float lift, float *homes, float *trees, float *legs, int *checked) {
+void gv_grounding(float lift, float *homes, float *trees, float *legs, float *deep, int *checked) {
   *homes = -1;
   for (int t = 1; t <= GS_TIERS; t++) {
     float feet[8][2];
@@ -249,18 +249,18 @@ void gv_grounding(float lift, float *homes, float *trees, float *legs, int *chec
   *trees = -1;
   for (int k = 0; k < FIRST_LOW; k++) *trees = fmaxf(*trees, base_gap(GROW[k], 0.08f, -0.3f, 0.08f, lift));
   *trees = fmaxf(*trees, base_gap(V.rock, 0.08f, -0.10f, 0.08f, lift));
-  *legs = -1; /* a person's: the lower of the two boots' soles over the ground under it, as they are drawn (one leg of a stride is always in the air) */
-  const float *l = (const float *)V.legs->instance_matrix->array;
-  for (int i = 0; i + 1 < V.legs->count; i += 2) {
+  *legs = *deep = -1; /* a person's: the lower of the two boots' soles over the ground under it, as they are drawn (one leg of a stride is always in the air), and how far under it either goes */
+  const float *l = (const float *)V.shins->instance_matrix->array;
+  for (int i = 0; i + 1 < V.shins->count; i += 2) {
     float low = 99;
     for (int k = 0; k < 2; k++, l += 16)
-      for (int c = 0; c < 4; c++) {
-        float x = c & 1 ? 0.03f : -0.03f, y = GM_SOLE, z = c & 2 ? 0.086f : -0.038f;
-        low = fminf(low, l[1] * x + l[5] * y + l[9] * z + l[13] + lift - gv_ground(l[0] * x + l[4] * y + l[8] * z + l[12] + OFF, l[2] * x + l[6] * y + l[10] * z + l[14] + OFF));
+      for (int c = 0; c < 2; c++) {
+        float z = c ? GM_TOE : GM_HEEL;
+        low = fminf(low, l[9] * z - l[5] * GM_SOLE + l[13] + lift - gv_ground(l[8] * z - l[4] * GM_SOLE + l[12] + OFF, l[10] * z - l[6] * GM_SOLE + l[14] + OFF));
       }
-    if (!CARRIED[i / 2]) *legs = fmaxf(*legs, low);
+    if (!CARRIED[i / 2]) *legs = fmaxf(*legs, low), *deep = fmaxf(*deep, -low);
   }
-  *checked = V.c_bld + V.ntrees + V.legs->count / 2;
+  *checked = V.c_bld + V.ntrees + V.shins->count / 2;
 }
 
 /* the lattice heights at a shown sample, bilinear */
@@ -381,7 +381,7 @@ static void build_water(const gs_world *g, int cx, int cz) {
   static float S[FV][FV];
   float run = fx_tide(g);
   /* what is whole to a tile's corner is worked out once for it, though the water is drawn finer: the bed broadly, the bore */
-  static float BROAD[GS_CHUNK + 1][GS_CHUNK + 1], UP[GS_CHUNK + 1][GS_CHUNK + 1];
+  static float BROAD[GS_CHUNK + 1][GS_CHUNK + 1], UP[GS_CHUNK + 1][GS_CHUNK + 1], COV[GS_CHUNK + 1][GS_CHUNK + 1]; /* COV: how much of the ground about it is under water, while the sea is over the land */
   {
     static const float G5[5] = { 1 / 16.0f, 4 / 16.0f, 6 / 16.0f, 4 / 16.0f, 1 / 16.0f };
     static float ROW[GS_CHUNK + 9][GS_CHUNK + 1];
@@ -396,11 +396,17 @@ static void build_water(const gs_world *g, int cx, int cz) {
       for (int a = 0; a <= GS_CHUNK; a++) {
         float v = 0;
         for (int d = -2; d <= 2; d++) v += ROW[b + 4 + d * 2][a] * G5[d + 2];
-        BROAD[b][a] = v, UP[b][a] = 0;
+        BROAD[b][a] = v, UP[b][a] = 0, COV[b][a] = 1;
         if (run <= 0) continue;
         int px = cx * GS_CHUNK + a, pz = cz * GS_CHUNK + b;
         bool bank = false;
         for (int q = 0; q < 4; q++) bank = bank || g->gr[clampi(pz - (q >> 1), 0, GS_W - 1)][clampi(px - (q & 1), 0, GS_W - 1)] > GS_TIDE_H - 0.1f; /* (none of it over ground it does not reach) */
+        {
+          static const float R4[4] = { 0.15f, 0.35f, 0.35f, 0.15f };
+          float c = 0;
+          for (int q = 0; q < 16; q++) c += R4[q & 3] * R4[q >> 2] * fminf(1, g->w[clampi(pz + (q >> 2) - 2, 0, GS_W - 1)][clampi(px + (q & 3) - 2, 0, GS_W - 1)] * 8);
+          COV[b][a] = c;
+        }
         if (!bank) UP[b][a] = fmaxf(fmaxf(fx_bore(g, px, pz), fx_bore(g, px - 1, pz)), fmaxf(fx_bore(g, px, pz - 1), fx_bore(g, px - 1, pz - 1)));
       }
   }
@@ -447,6 +453,20 @@ static void build_water(const gs_world *g, int cx, int cz) {
         if (up > 0.02f) y += up * 0.30f, dep += up * 0.3f, up *= 0.35f + 1.1f * vnoise((float)px * 0.8f, (float)pz * 0.8f), vx += up * 0.13f, vz += up * 0.10f;
       }
       if (run > 0 && n > 0) y += run * (0.10f * sinf((float)px * 0.9f + (float)pz * 0.55f - V.time * 2.6f) + 0.06f * sinf((float)pz * 1.4f - (float)px * 0.5f - V.time * 3.4f));
+      if (run > 0 && shore) { /* where the tide's edge lies over the land: a wandering line, no tile's corner in it */
+        float u = X_ - (float)(cx * GS_CHUNK), v = Z_ - (float)(cz * GS_CHUNK);
+        int i0 = clampi((int)u, 0, GS_CHUNK - 1), j0 = clampi((int)v, 0, GS_CHUNK - 1);
+        u -= (float)i0, v -= (float)j0;
+        float cov = (COV[j0][i0] * (1 - u) + COV[j0][i0 + 1] * u) * (1 - v) + (COV[j0 + 1][i0] * (1 - u) + COV[j0 + 1][i0 + 1] * u) * v;
+        if (cov > 0.01f && cov < 0.985f) {
+          float gy = ground * GV_UNIT, edge = (cov - 0.42f + 0.34f * (vnoise(X_ * 1.1f + 7, Z_ * 1.1f) - 0.5f)) * 0.75f;
+          if (n <= 0 || under) { /* (a point with no water: the sheet runs on over the ground to where it thins out) */
+            float level = g->sea * GV_UNIT;
+            if (gy < level + 0.10f) y = fmaxf(level - 0.25f * (1 - cov), gy + 0.02f), any = true, n = 1, dep = edge;
+          } else if (gy > -0.2f) dep = fminf(dep, edge + fmaxf(0, cov - 0.8f) * 8), y = fmaxf(y, fminf(gy + 0.02f, y + 0.12f));
+        }
+      }
+      if (run > 0 && ground > 0.6f) y = fminf(y, 1.93f * GV_UNIT); /* (none of it slops up over a bank it has come against) */
       S[b][a] = y;
       pos[k * 3] = X_ - OFF, pos[k * 3 + 1] = y, pos[k * 3 + 2] = Z_ - OFF;
       float sp = sqrtf(vx * vx + vz * vz);
@@ -832,7 +852,7 @@ static void add_puff(float x, float y, float z, float vx, float vy, float vz, fl
 static void add_ring(float x, float y, float z, float r, float life, t3_color c);
 /* ── people ──────────────────────────────────────────────────────────── */
 enum { CARRY_NONE, CARRY_SPEAR, CARRY_HOE, CARRY_SHEAF, CARRY_PACK, CARRY_BUCKET, CARRY_FORK };
-typedef struct { float x, z, yaw, step; /* how far through a stride (radians); < 0 standing */ int faction, carry, work; /* work: 1 hoeing, 2 fighting */ float s; uint32_t id; bool home; /* one of a home's, not a walker */ bool posed; float pose; /* held still for a look: its clock */ float scare; /* 0..1: hands thrown up */ bool pipe, mourn, hold, point, hammer, join, hug; /* join: arms out to either side; hug: round another */ /* at what it looks at */ float lift; /* carried, this high */ bool gilt; /* a champion, in gold */ } figure;
+typedef struct { float x, z, yaw, step; /* how far through a stride (radians); < 0 standing */ int faction, carry, work; /* work: 1 hoeing, 2 fighting */ float s; uint32_t id; bool home; /* one of a home's, not a walker */ bool posed; float pose; /* held still for a look: its clock */ float scare; /* 0..1: hands thrown up */ bool pipe, mourn, hold, point, hammer, join, hug; /* join: arms out to either side; hug: round another */ /* at what it looks at */ float lift; /* carried, this high */ float down; /* 0..1: fallen, and lying where it fell */ bool kneel, rank; /* in the ranks: its place is its own */ bool gilt; /* a champion, in gold */ } figure;
 #define STARTS 6
 static struct { float x, z, t; } START[STARTS]; /* where the land has just moved, and how long ago: those near throw up their hands */
 static const gs_world *WG; /* the world being drawn */
@@ -846,11 +866,12 @@ static float startled(float x, float z) {
   }
   return a;
 }
+void gv_startle(float x, float z) { START[START_I].x = x, START[START_I].z = z, START[START_I].t = V.time, START_I = (START_I + 1) % STARTS; }
 /* a stride's phase (radians) for each metre walked, for one this tall: so a foot stays where it was set down */
 #define PACE(s_) (5.4f / (PERSON * (s_)))
 #define HEROES 4
 static bool OLD_POSE;
-static struct { t3_instanced_mesh *im; t3_geometry *geo[2]; } FOLK[13]; /* a person's parts, fine and coarse */
+static struct { t3_instanced_mesh *im; t3_geometry *geo[2]; } FOLK[14]; /* a person's parts, fine and coarse */
 static int P_BELL, P_DOORWAY, P_STICK, P_DOG, P_SHEEP, P_HEN;
 static int P_SASH, P_LADDER, P_PATCH;
 static int P_HERO, P_N, P_SPEAR, P_HOE, P_SHEAF, P_PACK, P_BUCKET, P_FORK, P_SMOCK, P_BLUE, P_GOWN, P_HAIR[5];
@@ -892,10 +913,10 @@ static void person(const figure *f0) {
   if (P_N >= MAX_PEOPLE) return;
   figure moved_ = *f0;
   const figure *f = &moved_;
-  if (f->work != 2 && !f->posed) elbow_room(&moved_.x, &moved_.z);
+  if (f->work != 2 && !f->posed && f->down <= 0 && !f->rank) elbow_room(&moved_.x, &moved_.z);
   if (f->work != 2 && f->lift >= 0) off_the_bank(&moved_.x, &moved_.z);
   int n = P_N++;
-  CARRIED[n] = f->lift > 0;
+  CARRIED[n] = f->lift != 0 || f->down > 0;
   uint32_t id = f->id;
   bool moving = f->step >= 0, fight = f->work == 2, hoe = f->work == 1;
   float y = gv_ground(f->x, f->z), s = f->s * PERSON * (0.95f + 0.1f * (float)(id % 7) / 7.0f);
@@ -906,24 +927,48 @@ static void person(const figure *f0) {
   int hair = woman ? (ha > 0.667f ? 2 : 1) : boy || hash2((int)id, 59) < 0.45f ? 0 : 4;
   int hk = f->gilt ? 1 : f->carry == CARRY_HOE || f->carry == CARRY_SHEAF ? (hb < 0.55f ? 3 : hair) : hb < 0.15f ? 3 : hair;
   bool gown = woman && hk != 3 && f->home && !fight && !hoe && f->carry != CARRY_FORK;
-  float swing = moving ? sinf(f->step) * (gown ? 0.42f : 0.70f) : 0, bob = moving ? fabsf(cosf(f->step)) * 0.045f * s : fight ? -fabsf(sinf(t * 0.5f)) * 0.03f * s : 0; /* (a fighter's weight goes down into its knees: nobody's feet leave the ground) */
+  float swing = moving ? sinf(f->step) * (gown ? 0.42f : 0.70f) : 0, dip = moving ? 0.010f + 0.026f * fabsf(sinf(f->step)) : fight ? 0.055f + 0.030f * sinf(t) : f->kneel ? 0.185f : gown ? 0 : 0.004f; /* how far the knees let it down (a share of its height) */
   float wild = fight ? 0 : f->scare > 0 ? f->scare : f->posed ? (f->work == 3 ? 1 : 0) : startled(f->x, f->z);
-  if (wild > 0) bob -= fabsf(sinf(V.time * 11.0f + (float)id)) * 0.05f * wild * s, hoe = hoe && wild < 0.3f;
+  if (wild > 0) dip += (0.5f - 0.5f * cosf(V.time * 15.0f + (float)id)) * 0.085f * wild, hoe = hoe && wild < 0.3f; /* (it bounds on its knees: nobody's feet leave the ground) */
   float dig = hoe ? 0.5f + 0.5f * sinf(t) : 0;
-  float lean = f->mourn ? 0.30f : moving ? 0.12f : fight ? 0.18f + 0.18f * sinf(t) : hoe ? 0.18f + 0.40f * dig : 0, turn = f->yaw + (fight ? sinf(t * 0.5f) * 0.3f : 0);
+  float lean = f->down > 0 ? 0 : f->kneel ? 0.34f : f->mourn ? 0.30f : moving ? 0.12f : fight ? 0.18f + 0.18f * sinf(t) : hoe ? 0.18f + 0.40f * dig : 0, turn = f->yaw + (fight ? sinf(t * 0.5f) * 0.3f : 0);
   t3_quat up = t3_quat_from_euler((t3_euler){ 0, turn, 0, 0 }), q = t3_quat_multiply(up, t3_quat_from_euler((t3_euler){ lean, 0, 0, 0 }));
   float ct = cosf(turn), st = sinf(turn);
   put(V.blob, n, f->x, gv_ground(f->x, f->z) + 0.03f, f->z, 0.85f * s, 1, 0.85f * s, 0, rgb(0, 0, 0));
-  y = fminf(y, fminf(gv_ground(f->x + ct * GM_HIP_X * s, f->z - st * GM_HIP_X * s), gv_ground(f->x - ct * GM_HIP_X * s, f->z + st * GM_HIP_X * s))); /* both feet on it */
-  y += f->lift;
   float shade = 0.80f + 0.36f * (float)(id % 11) / 11.0f;
   /* no two quite alike: how broad and how tall, the skin, the hair or the hat, the dye of the clothes */
   float wide = s * (0.96f + 0.12f * ha), tall = s * (0.97f + 0.15f * hb);
   /* The hip is where a body bends: it stands a leg's length up, the legs hang from it, and all above it leans about it.
    * bx, by, bz is where a leaned part's own origin (the figure's feet) then comes to be; at() a point of the leaned
    * body (across, up, forward) in the world. (OLD_POSE: bent at the feet, as it once was: the joints check's control) */
-  float cl = cosf(lean), sl = sinf(lean), leg = GM_HIP * (OLD_POSE ? s : tall), hy = y + leg * (moving ? 0.97f : 1) + bob * (OLD_POSE ? 0.4f : 0.6f);
-  float pivot = OLD_POSE ? 0 : GM_HIP * tall, bx = f->x - st * sl * pivot, by = OLD_POSE ? y + bob : hy - cl * pivot, bz = f->z - ct * sl * pivot;
+  /* where its feet are, fore and aft of the hips: each set down ahead and left behind as the body goes over it, then
+   * brought through the air; a fighter's or a digger's one before the other */
+  float fz[2], toe[2], heel[2], off_[2], hipx = GM_HIP_X * wide;
+  y = 1e9f;
+  for (int l = 0, near = 0; l < 2; l++) {
+    float up_ = 0;
+    if (moving) {
+      float A = (gown ? 0.10f : 0.235f) * s, u = (f->step - 1.5708f) * 0.1591549f + (l ? 0.5f : 0);
+      u -= floorf(u);
+      if (u < 0.5f) fz[l] = A * (1 - 4 * u);
+      else { float v = (u - 0.5f) * 2; fz[l] = A * (2 * v * v * (3 - 2 * v) - 1), up_ = 0.085f * s * sinf(v * PI); }
+    } else fz[l] = (l ? -1.0f : 1.0f) * (fight ? 0.115f : f->kneel ? 0.15f : hoe ? 0.075f : 0.014f * (ha - 0.5f)) * s;
+    if (near) fz[l] *= 0.15f;
+    float side = l ? hipx : -hipx;
+    float tz = fz[l] + GM_TOE * s, hz = fz[l] + GM_HEEL * s; /* (the ground under its toe, and its heel) */
+    toe[l] = gv_ground(f->x + ct * side + st * tz, f->z - st * side + ct * tz) + f->lift, heel[l] = gv_ground(f->x + ct * side + st * hz, f->z - st * side + ct * hz) + f->lift;
+    y = fminf(y, fmaxf(toe[l], heel[l])), toe[l] += up_, heel[l] += up_;
+    off_[l] = up_ + f->lift;
+    if (l == 1 && !near && fabsf(fmaxf(toe[0], heel[0]) - fmaxf(toe[1], heel[1])) > 0.17f * s) near = 1, l = -1, y = 1e9f; /* (over a bank's edge it takes shorter steps) */
+  }
+  if (f->down > 0) { /* over backward, onto the ground as it lies */
+    float len = 0.8f * tall, rise = gv_ground(f->x - st * len, f->z - ct * len) - gv_ground(f->x, f->z), k = f->down * f->down * (3 - 2 * f->down);
+    lean = -(1.5708f - fminf(0.9f, fmaxf(-0.9f, atan2f(rise, len)))) * k;
+    y = gv_ground(f->x, f->z) + 0.075f * s * k;
+    q = t3_quat_multiply(up, t3_quat_from_euler((t3_euler){ lean, 0, 0, 0 }));
+  }
+  float cl = cosf(lean), sl = sinf(lean), hy = f->down > 0 ? y + GM_HIP * tall * cl : fmaxf(y + (GM_KNEE + GM_SOLE - dip) * tall, fmaxf(fmaxf(toe[0], heel[0]) - off_[0], fmaxf(toe[1], heel[1]) - off_[1]) + f->lift + 0.27f * tall); /* (one foot well up a step: it stands on that one) */
+  float pivot = OLD_POSE ? 0 : GM_HIP * tall, bx = f->x - st * sl * pivot, by = OLD_POSE ? y : hy - cl * pivot, bz = f->z - ct * sl * pivot;
 #define AT(ox, oy, oz) (t3_vec3){ bx + (ox) * ct + ((oy) * sl + (oz) * cl) * st, by + (oy) * cl - (oz) * sl, bz - (ox) * st + ((oy) * sl + (oz) * cl) * ct }
   static const t3_color DYE[GS_FACTIONS] = { { 0.012f, 0.085f, 0.42f }, { 0.40f, 0.016f, 0.010f } }; /* woad and madder: the flags' colours, in wool */
   t3_color fc = DYE[f->faction];
@@ -963,7 +1008,7 @@ static void person(const figure *f0) {
   pole = pole && two;
   float reach = hoe ? -2.15f + 1.45f * dig : strike ? -1.05f : f->carry == CARRY_SHEAF ? -1.25f : -0.75f, pitch = hoe ? -0.35f + 2.45f * dig : strike ? 1.30f : 0.75f, thrust = strike ? 0.07f * s * sinf(t) : 0;
   for (int l = 0; l < 2; l++) {
-    float hip = (l ? GM_HIP_X : -GM_HIP_X) * wide;
+    float hip = l ? hipx : -hipx;
     float raise = l ? -swing : swing;
     if (f->gilt && !l && !fight) raise = -2.5f + 0.12f * sinf(V.time * 1.3f); /* (its sword held high) */
     else if (f->gilt && !l) raise = -1.6f + 1.1f * sinf(t * 0.5f);
@@ -987,16 +1032,45 @@ static void person(const figure *f0) {
     if (f->hammer && l) { float k_ = fabsf(sinf(V.time * 4.6f + (float)(id % 13))); hx = 0.02f * s, hy_ = (0.06f + 0.20f * k_) * s, hz = (0.24f - 0.10f * k_) * s; }
     if (f->hammer && !l) hx = 0.04f * s, hy_ = 0.06f * s, hz = 0.22f * s;
     if (f->join) hx = (l ? 0.91f : -0.91f) * ARM * s, hy_ = (f->s < 0.8f ? 0.45f : -0.34f) * ARM * s, hz = 0.30f * ARM * s;
+    if (f->down > 0) hx = (l ? 0.16f : -0.12f) * s * f->down, hy_ = -0.24f * s, hz = 0; /* (flung out) */
     if (f->hug) hx = (l ? -0.030f : 0.030f) * s, hy_ = (l ? -0.035f : -0.085f) * s, hz = 0.235f * s;
     float far = sqrtf(hx * hx + hy_ * hy_ + hz * hz) + 1e-5f, ux = hx / far, uy = hy_ / far, uz = hz / far, qn = sqrtf(uz * uz + ux * ux + (1 - uy) * (1 - uy));
     t3_quat down = qn > 1e-3f ? (t3_quat){ -uz / qn, 0, ux / qn, (1 - uy) / qn } : (t3_quat){ 1, 0, 0, 0 }; /* from hanging straight to that way */
     t3_quat aq = t3_quat_multiply(up, down);
     float k = far / (ARM * s);
+    if (f->down > 0) aq = t3_quat_multiply(q, down);
     put_q(V.arms, n * 2 + l, sh.x, sh.y, sh.z, aq, s, s * k, s, skin);
     put_q(V.sleeve, n * 2 + l, sh.x, sh.y, sh.z, aq, s, s * k, s, cloth);
     hand[l] = (t3_vec3){ sh.x + hx * ct + hz * st, sh.y + hy_, sh.z - hx * st + hz * ct };
-    t3_quat lq = t3_quat_multiply(up, t3_quat_from_euler((t3_euler){ l ? swing : -swing, 0, 0, 0 }));
-    put_q(V.legs, n * 2 + l, f->x + ct * hip, hy, f->z - st * hip, lq, s, OLD_POSE ? s : tall, s, TROUSERS[(id >> 5) % 4]);
+    /* the knee: wherever it must be for the sole to be where it was set down, the boot's lowest edge on the ground */
+    float L1 = GM_KNEE * tall, L2 = GM_SOLE * tall, th = 0, ph = 0, kz = 0, ky = 0;
+    for (int q = 0; q < (f->gilt ? 14 : fabsf(toe[l] - heel[l]) > 0.02f * s ? 6 : 3); q++) {
+      float tip = sinf(ph), dz = fz[l], dy = fmaxf(heel[l] - GM_HEEL * s * tip, toe[l] - GM_TOE * s * tip) - hy, d = sqrtf(dz * dz + dy * dy), most = (L1 + L2) * 0.999f;
+      if (d > most) dz *= most / d, dy *= most / d, d = most;
+      float b = (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d + 1e-6f);
+      th = atan2f(dz, -dy) + acosf(b > 1 ? 1 : b < -1 ? -1 : b);
+      kz = sinf(th) * L1, ky = -cosf(th) * L1, ph = atan2f(dz - kz, ky - dy);
+      if (q < (f->gilt ? 12 : 4) && fabsf(toe[l] - heel[l]) > 0.02f * s) { /* (on a bank: the ground where the boot truly comes to be) */
+        float cz = cosf(ph) * s, side = l ? hipx : -hipx, tz = dz + GM_TOE * cz, hz_2 = dz + GM_HEEL * cz;
+#define UNDER(z_) gv_ground(f->x + ct * side + st * (z_), f->z - st * side + ct * (z_))
+        toe[l] = fmaxf(q ? toe[l] : -99, UNDER(tz) + off_[l]), heel[l] = fmaxf(q ? heel[l] : -99, UNDER(hz_2) + off_[l]);
+#undef UNDER
+      }
+    }
+    if (f->down > 0) { /* (its legs go with it, one knee a little bent) */
+      t3_vec3 hp = AT(hip, GM_HIP * tall, 0);
+      t3_color hs = TROUSERS[(id >> 5) % 4];
+      float bend = (l ? 0.35f : 0.06f) * f->down, a1 = lean - bend, a2 = lean + bend * 0.6f;
+      t3_vec3 kn = { hp.x - st * sinf(a1) * GM_KNEE * tall, hp.y - cosf(a1) * GM_KNEE * tall, hp.z - ct * sinf(a1) * GM_KNEE * tall };
+      put_q(V.legs, n * 2 + l, hp.x, hp.y, hp.z, t3_quat_multiply(up, t3_quat_from_euler((t3_euler){ a1, 0, 0, 0 })), s, tall, s, hs);
+      put_q(V.shins, n * 2 + l, kn.x, kn.y, kn.z, t3_quat_multiply(up, t3_quat_from_euler((t3_euler){ a2, 0, 0, 0 })), s, tall, s, hs);
+      continue;
+    }
+    t3_color hose = TROUSERS[(id >> 5) % 4];
+    float px = f->x + ct * hip, pz = f->z - st * hip;
+    float lw = gown ? 0.70f * s : s; /* (under a skirt) */
+    put_q(V.legs, n * 2 + l, px, hy, pz, t3_quat_multiply(up, t3_quat_from_euler((t3_euler){ -th, 0, 0, 0 })), lw, tall, lw, hose);
+    put_q(V.shins, n * 2 + l, px + st * kz, hy + ky, pz + ct * kz, t3_quat_multiply(up, t3_quat_from_euler((t3_euler){ -ph, 0, 0, 0 })), s, tall, s, hose);
   }
   /* what is carried is in the hand that carries it: (grip: how far up the thing it is held) */
 #define HELD(im, k, hx, hy_, hz, grip, pitch) put_q(im, k, (hx) - st * sinf(pitch) * (grip) * s, (hy_) - cosf(pitch) * (grip) * s, (hz) - ct * sinf(pitch) * (grip) * s, t3_quat_multiply(up, t3_quat_from_euler((t3_euler){ (pitch), 0, 0, 0 })), s, s, s, rgb(1, 1, 1))
@@ -1058,8 +1132,64 @@ void gv_joints(int old, float *hips, float *shoulders, int *checked) {
 #define FLIGHTS 8
 static struct { float x, z, ux, uz, t; int faction; uint32_t id; } FLED[FLIGHTS];
 static int FLED_I;
+#define FOLK_R (Z < 0.5f ? 13.0f : VIEW_R - 4) /* bands are drawn within so many tiles of the view's middle (close, the picture is hardly wider) */
+/* those who fell in the last battle lie where they fell */
+#define BODIES 220
+static struct { float x, z, yaw, t; int faction; uint32_t id; } BODY[BODIES];
+static int BODY_I;
+static int fallen_near(float x, float z, float r, int faction, float fresh) {
+  int best = -1;
+  float bd = r * r;
+  for (int i = 0; i < BODIES; i++) {
+    float dx = BODY[i].x - x, dz = BODY[i].z - z, d = dx * dx + dz * dz;
+    if (BODY[i].t <= 0 || d > bd || (faction >= 0 && BODY[i].faction != faction) || V.time - BODY[i].t > fresh || V.time - BODY[i].t < 1.2f) continue;
+    bd = d, best = i;
+  }
+  return best;
+}
+static void frame_fallen(void) {
+  for (int i = 0; i < BODIES; i++) {
+    if (BODY[i].t <= 0 || !near_view(BODY[i].x, BODY[i].z, FOLK_R)) continue;
+    int gx = (int)BODY[i].x, gz = (int)BODY[i].z;
+    if (WG->w[gz][gx] > 0.3f) continue; /* (the water has them) */
+    float age = V.time - BODY[i].t;
+    person(&(figure){ BODY[i].x, BODY[i].z, BODY[i].yaw, -1, BODY[i].faction, CARRY_NONE, 0, 1, BODY[i].id, false, .down = fminf(1, age * 1.6f + 0.02f), .rank = true });
+  }
+}
 static int crowd_of(int str) { return str < 2 ? 1 : str < 4 ? 2 : str < 8 ? 3 : str < 14 ? 4 : str < 26 ? 5 : str < 60 ? 7 : 9; }
+/* a band on the march: the way it has come, which those behind its first two walk along (round a corner as round a
+ * corner), and where each of its people had got to, so that nobody is ever anywhere else all at once */
+#define TRAIL 20
+#define TRAIL_D 0.14f
+static struct { uint32_t id; float x[TRAIL], z[TRAIL]; int at; } WENT[GS_MAX_WALKERS];
+static struct { uint32_t id; float x, z, step; } STOOD[GS_MAX_WALKERS][9];
+static void went(int i, uint32_t id, float x, float z) {
+  if (WENT[i].id != id) {
+    WENT[i].id = id, WENT[i].at = 0;
+    for (int k = 0; k < TRAIL; k++) WENT[i].x[k] = x, WENT[i].z[k] = z;
+  }
+  float dx = x - WENT[i].x[WENT[i].at], dz = z - WENT[i].z[WENT[i].at];
+  if (dx * dx + dz * dz < TRAIL_D * TRAIL_D) return;
+  WENT[i].at = (WENT[i].at + 1) % TRAIL, WENT[i].x[WENT[i].at] = x, WENT[i].z[WENT[i].at] = z;
+}
+/* the place so far back along it, and the way they walk there */
+static void back_along(int i, float x, float z, float d, float *px, float *pz, float *yaw) {
+  for (int k = 0; k < TRAIL; k++) {
+    int q = (WENT[i].at + TRAIL - k) % TRAIL;
+    float dx = x - WENT[i].x[q], dz = z - WENT[i].z[q], l = sqrtf(dx * dx + dz * dz);
+    if (l > 1e-3f) {
+      float t = fminf(1, d / l);
+      *px = x - dx * t, *pz = z - dz * t, *yaw = atan2f(dx, dz);
+      if (d <= l) return;
+      d -= l;
+    }
+    x = WENT[i].x[q], z = WENT[i].z[q];
+  }
+}
 static void frame_walkers(const gs_world *g, float alpha) {
+  static float then;
+  float dt = fminf(0.1f, fmaxf(0, V.time - then));
+  then = V.time;
   /* a band's places: its first in front, the rest behind and beside */
   static const float PX[9] = { 0, -0.42f, 0.42f, 0, -0.80f, 0.80f, -0.38f, 0.40f, 0 }, PZ[9] = { 0, -0.36f, -0.42f, -0.80f, -0.78f, -0.72f, -1.20f, -1.24f, 0.5f };
   P_HERO = P_N = P_SPEAR = P_HOE = P_SHEAF = P_PACK = P_BUCKET = P_FORK = P_SMOCK = P_SASH = P_LADDER = P_PATCH = P_BLUE = P_GOWN = P_BELL = P_DOORWAY = P_STICK = P_DOG = P_SHEEP = P_HEN = 0, memset(P_HAIR, 0, sizeof P_HAIR), memset(SPOT_AT, 0xff, sizeof SPOT_AT), SPOT_N = 0;
@@ -1068,20 +1198,40 @@ static void frame_walkers(const gs_world *g, float alpha) {
     const gs_walker *w = &g->wk[i];
     if (!w->alive) continue;
     float wx = w->px + (w->x - w->px) * alpha, wz = w->pz + (w->z - w->pz) * alpha;
-    if (!near_view(wx, wz, VIEW_R - 4)) continue;
+    if (!near_view(wx, wz, FOLK_R)) continue;
     shown++;
     bool moving = fabsf(w->x - w->px) + fabsf(w->z - w->pz) > 1e-5f;
-    bool fight = w->state == GS_W_BATTLE || w->state == GS_W_SIEGE, flee = w->state == GS_W_FLEE || w->sink, armed = fight || w->hero || w->state == GS_W_HUNT || w->state == GS_W_FLAG || w->state == GS_W_LEAD;
+    bool fight = w->state == GS_W_BATTLE || w->state == GS_W_SIEGE, flee = w->state == GS_W_FLEE || w->sink, clash = g->phase == GS_CLASH, over = g->phase == GS_OVER && g->clash_all, armed = fight || w->hero || clash || w->state == GS_W_HUNT || w->state == GS_W_FLAG || w->state == GS_W_LEAD;
     float yaw = w->face;
     if (w->state == GS_W_BATTLE && w->foe >= 0 && w->foe < g->nwk) yaw = atan2f(g->wk[w->foe].x - w->x, g->wk[w->foe].z - w->z);
     else if (fight && w->foe >= 0 && w->foe < g->nst) yaw = atan2f((float)g->st[w->foe].tx + 0.5f - w->x, (float)g->st[w->foe].tz + 0.5f - w->z);
     float cs = cosf(yaw), sn = sinf(yaw);
     int crowd = w->hero ? 1 : crowd_of(w->str);
+    bool file = armed && moving && !(clash && w->rank >= 0) && !fight && !flee && !w->hero && crowd > 1; /* (two abreast, on the march) */
+    went(i, w->id, wx, wz);
     for (int m = 0; m < crowd; m++) {
       uint32_t id = w->id * 7 + (uint32_t)m * 31;
+      bool moving_ = moving;
       float ox = PX[m] + (hash2((int)id, 5) - 0.5f) * 0.34f, oz = PZ[m] + (hash2(5, (int)id) - 0.5f) * 0.34f; /* (no drill square) */
+      if ((clash || over) && !w->hero) ox = ((float)(m % 3) - 1 + (crowd < 3 && crowd != m ? 0.5f * (float)(3 - crowd) : 0)) * 0.345f + (hash2((int)id, 5) - 0.5f) * 0.09f, oz = -0.40f * (float)(m / 3) + 0.2f + (hash2(5, (int)id) - 0.5f) * 0.10f; /* (three abreast: the host's ranks) */
       figure fg = { wx + cs * ox + sn * oz, wz - sn * ox + cs * oz, yaw, moving ? V.time * (flee ? 2.0f : 1.45f) * PACE(m == 0 && w->leader ? 1.4f : 1.0f) + (float)(id % 97) * 0.7f : -1, w->faction,
                     armed ? CARRY_SPEAR : flee ? CARRY_NONE : CARRY_PACK, fight ? 2 : 0, w->hero ? 3.3f : m == 0 && w->leader ? 1.25f : 1.0f, id, false, .scare = flee ? (w->sink ? 1.0f : 0.55f) : 0, .lift = w->sink ? -0.22f : 0, .gilt = w->hero };
+      fg.rank = clash || over;
+      if (file) {
+        float bx, bz, by = yaw;
+        back_along(i, wx, wz, 0.02f + 0.44f * (float)(m / 2) + 0.08f * hash2(5, (int)id), &bx, &bz, &by);
+        float sd = (crowd - 1 == m && !(m & 1) ? 0 : m & 1 ? 0.21f : -0.21f) + (hash2((int)id, 5) - 0.5f) * 0.10f;
+        fg.x = bx + cosf(by) * sd, fg.z = bz - sinf(by) * sd, fg.yaw = by;
+      }
+      if (clash && !fight && !moving && w->rank > 0) fg.yaw += (hash2((int)id, 61) - 0.5f) * 0.25f;
+      if ((clash && !fight && !moving) || over) { /* those not in the fight see to their own who have fallen near them; when it is over, they all do */
+        int b = fallen_near(fg.x, fg.z, over ? 2.2f : 1.1f, over ? -1 : w->faction, over ? 600 : 16);
+        float h = hash2((int)id, 83);
+        if (over) fg.carry = CARRY_NONE;
+        if (b >= 0 && h < (over ? 0.75f : 0.5f)) {
+          fg.yaw = atan2f(BODY[b].x - fg.x, BODY[b].z - fg.z), fg.carry = CARRY_NONE, fg.mourn = true, fg.kneel = h < (over ? 0.45f : 0.35f), fg.hold = h > 0.2f;
+        } else if (over) fg.mourn = h > 0.35f, fg.hug = h > 0.9f;
+      }
       if (w->state == GS_W_SIEGE && !w->hero && w->foe >= 0 && w->foe < g->nst) { /* all about the walls, each at a bit of it */
         const gs_settle *t = &g->st[w->foe];
         float tx = (float)t->tx + 0.5f, tz = (float)t->tz + 0.5f, r = gm_home_half(t->tier) * HOME_S + 0.22f + 0.22f * hash2((int)id, 8), a = atan2f(wz - tz, wx - tx) + ((float)m - (float)(crowd - 1) * 0.5f) * 0.36f + (hash2((int)w->id, 4) - 0.5f) * 0.9f;
@@ -1096,10 +1246,20 @@ static void frame_walkers(const gs_world *g, float alpha) {
           fg.carry = CARRY_SPEAR;
           if (!moving) fg.yaw += (hash2((int)id, 14) - 0.5f) * 2.4f;
         }
+      if (STOOD[i][m].id != id) STOOD[i][m].id = id, STOOD[i][m].x = fg.x, STOOD[i][m].z = fg.z, STOOD[i][m].step = (float)(id % 97) * 0.7f;
+      else {
+        float dx = fg.x - STOOD[i][m].x, dz = fg.z - STOOD[i][m].z, l = sqrtf(dx * dx + dz * dz), most = dt * (w->hero ? 4.5f : moving ? 3.0f : 1.5f);
+        if (l > 2.6f || l <= most) STOOD[i][m].x = fg.x, STOOD[i][m].z = fg.z;
+        else STOOD[i][m].x += dx / l * most, STOOD[i][m].z += dz / l * most, fg.x = STOOD[i][m].x, fg.z = STOOD[i][m].z;
+        if (l > most && l > 0.15f && l <= 2.6f && !fight) fg.yaw = atan2f(dx, dz), fg.kneel = fg.mourn = fg.hold = fg.hug = false, moving_ = true;
+        float went_ = fminf(l, most);
+        STOOD[i][m].step += went_ * PACE(fg.s);
+      }
+      fg.step = moving_ ? STOOD[i][m].step : -1;
       person(&fg);
     }
     /* a band of many carries its people's banner; the leader's is gold */
-    if ((w->leader || w->hero || w->str >= 14) && nb < 96) {
+    if ((w->leader || w->hero || (w->str >= 14 && (!(clash || over) || w->id % 4 == 0))) && nb < 96) {
       float y = gv_ground(wx, wz), hgt = w->hero ? 4.8f : w->leader ? 1.7f : 1.35f;
       if (w->hero) wx -= sinf(yaw) * 0.55f, wz -= cosf(yaw) * 0.55f; /* (at its back) */
       put(V.pole, GS_MAX_SETTLE + 8 + nb, wx, y, wz, 1, hgt, 1, 0, rgb(1, 1, 1));
@@ -1108,6 +1268,7 @@ static void frame_walkers(const gs_world *g, float alpha) {
       nb++;
     }
   }
+  if (g->phase >= GS_CLASH && g->clash_all) frame_fallen();
   V.c_walkers = shown;
   BANNERS = nb;
 }
@@ -1853,10 +2014,10 @@ static void frame_villagers(const gs_world *g) {
   upload(V.dog), upload(V.sheep), upload(V.hen), upload(V.stick), upload(V.fork);
   V.armour->count = V.cape->count = V.blade->count = P_HERO;
   upload(V.armour), upload(V.cape), upload(V.blade);
-  V.body->count = P_BLUE, V.smock->count = P_SMOCK, V.sash->count = P_SASH, V.gown->count = P_GOWN, V.head->count = P_N, V.arms->count = V.sleeve->count = V.legs->count = P_N * 2, V.spear->count = P_SPEAR, V.hoe->count = P_HOE, V.sheaf->count = P_SHEAF, V.pack->count = P_PACK, V.bucket->count = P_BUCKET;
-  for (int i = 0; i < 13; i++) FOLK[i].im->mesh.geometry = FOLK[i].geo[Z > 0.75f];
+  V.body->count = P_BLUE, V.smock->count = P_SMOCK, V.sash->count = P_SASH, V.gown->count = P_GOWN, V.head->count = P_N, V.arms->count = V.sleeve->count = V.legs->count = V.shins->count = P_N * 2, V.spear->count = P_SPEAR, V.hoe->count = P_HOE, V.sheaf->count = P_SHEAF, V.pack->count = P_PACK, V.bucket->count = P_BUCKET;
+  for (int i = 0; i < 14; i++) FOLK[i].im->mesh.geometry = FOLK[i].geo[Z > 0.75f || (P_N > 260 && i != 5)];
   V.blob->count = P_N, upload(V.blob);
-  upload(V.body), upload(V.smock), upload(V.gown), upload(V.sash), upload(V.head), upload(V.arms), upload(V.sleeve), upload(V.legs), upload(V.spear), upload(V.hoe), upload(V.sheaf), upload(V.pack), upload(V.bucket);
+  upload(V.body), upload(V.smock), upload(V.gown), upload(V.sash), upload(V.head), upload(V.arms), upload(V.sleeve), upload(V.legs), upload(V.shins), upload(V.spear), upload(V.hoe), upload(V.sheaf), upload(V.pack), upload(V.bucket);
   for (int k = 0; k < 5; k++) V.hair[k]->count = P_HAIR[k], upload(V.hair[k]);
 }
 
@@ -2461,6 +2622,15 @@ void gv_events(const gs_world *g) {
         }
       }
       break;
+    case GS_EV_DIE:
+      if (e->b >= 0 && e->b < GS_MAX_WALKERS) { /* one of its front rank, over backward from whoever struck it */
+        const gs_walker *w = &g->wk[e->b];
+        float a = w->face, side = (frand() - 0.5f) * 0.9f, fw = 0.1f + 0.3f * frand();
+        BODY[BODY_I].x = w->x + sinf(a) * fw + cosf(a) * side, BODY[BODY_I].z = w->z + cosf(a) * fw - sinf(a) * side, BODY[BODY_I].yaw = a + (frand() - 0.5f) * 1.6f, BODY[BODY_I].t = V.time + 0.001f, BODY[BODY_I].faction = e->a, BODY[BODY_I].id = w->id * 7 + (uint32_t)BODY_I * 13;
+        BODY_I = (BODY_I + 1) % BODIES;
+        for (int k = 0; k < 2; k++) add_puff(w->x + (frand() - 0.5f) * 0.4f, gv_ground(w->x, w->z) + 0.12f, w->z + (frand() - 0.5f) * 0.4f, 0, 0.2f, 0, 1.0f, 0.3f, rgb(0.62f, 0.55f, 0.42f), false);
+      }
+      break;
     case GS_EV_FALL:
       LEFT[LEFT_I].x = x, LEFT[LEFT_I].z = z, LEFT[LEFT_I].yaw = frand() * 6, LEFT[LEFT_I].t = V.time, LEFT_I = (LEFT_I + 1) % LEFTS;
       if (NLEFT < LEFTS) NLEFT++;
@@ -2710,6 +2880,7 @@ float gv_focus(const gv_ui *ui, float dt) {
 
 /* ── the frame ───────────────────────────────────────────────────────── */
 void gv_reset(void) {
+  memset(BODY, 0, sizeof BODY);
   V.first = true;
   V.npuff = V.nring = 0, NWRECK = 0;
   fx_reset();
@@ -2731,7 +2902,7 @@ void gv_part(const char *what, bool on) {
     if ((!strcmp(what, "trees") && tree) || (!strcmp(what, "bushes") && low) || (!strcmp(what, "grass") && k >= FIRST_GRASS && !low)) GROW[k]->mesh.base.visible = on;
     if (!strcmp(what, "leafshade") && (tree || low)) GROW[k]->mesh.base.cast_shadow = on;
   }
-  t3_instanced_mesh *const ALL[] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.head, V.arms, V.blob, V.hair[0], V.hair[1], V.hair[2], V.hair[3], V.hair[4], V.gown };
+  t3_instanced_mesh *const ALL[] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.shins, V.head, V.arms, V.blob, V.hair[0], V.hair[1], V.hair[2], V.hair[3], V.hair[4], V.gown };
   for (int i = 0; i < 14; i++) if (!strcmp(what, "people")) ALL[i]->mesh.base.visible = on;
   if (!strcmp(what, "shadow")) cw_node_set(V.sun, "shadow", cw_val_bool(on));
   if (!strcmp(what, "land")) V.land_mat->visible = on;
@@ -3065,6 +3236,7 @@ void gv_init(cw_node root) {
   V.arms = inst_lit("Arms", gm_arm(), 0.98f, MAX_PEOPLE * 2, true, true, NULL);
   V.sleeve = inst_lit("Sleeves", gm_sleeve(), 0.98f, MAX_PEOPLE * 2, true, true, NULL);
   V.legs = inst_lit("Legs", gm_leg(), 0.98f, MAX_PEOPLE * 2, true, true, NULL);
+  V.shins = inst_lit("Shins", gm_shin(), 0.98f, MAX_PEOPLE * 2, true, true, NULL);
   V.gown = inst_lit("Gowns", gm_gown(), 0.98f, MAX_PEOPLE, true, true, NULL);
   for (int k = 0; k < 5; k++) {
     static const char *const HN[5] = { "HairShort", "HairLong", "HairBun", "Hats", "Beards" };
@@ -3072,14 +3244,14 @@ void gv_init(cw_node root) {
   }
   V.bucket = inst_lit("Buckets", gm_bucket(), 0.8f, MAX_PEOPLE, true, true, NULL);
   {
-    t3_instanced_mesh *const WOVEN[] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.gown };
+    t3_instanced_mesh *const WOVEN[] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.shins, V.gown };
     for (int i = 0; i < 6; i++) cw_surface_apply(WOVEN[i]->mesh.materials[0], "gscloth"), cw_surface_set_texture(WOVEN[i]->mesh.materials[0], "gscloth", "noise", V.noise);
   }
   { /* people close to are drawn fine, from further off coarse; only what is big enough to tell casts */
-    static const struct { int hair; t3_geometry *(*make)(void); } F[13] = { { -1, gm_tunic }, { -1, gm_tunic }, { -1, gm_sash }, { -1, gm_sleeve }, { -1, gm_leg }, { -1, gm_head }, { -1, gm_arm }, { 0, NULL }, { 1, NULL }, { 2, NULL }, { 3, NULL }, { 4, NULL }, { -1, gm_gown } };
-    t3_instanced_mesh *const IM[13] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.head, V.arms, V.hair[0], V.hair[1], V.hair[2], V.hair[3], V.hair[4], V.gown };
+    static const struct { int hair; t3_geometry *(*make)(void); } F[14] = { { -1, gm_tunic }, { -1, gm_tunic }, { -1, gm_sash }, { -1, gm_sleeve }, { -1, gm_leg }, { -1, gm_head }, { -1, gm_arm }, { 0, NULL }, { 1, NULL }, { 2, NULL }, { 3, NULL }, { 4, NULL }, { -1, gm_gown }, { -1, gm_shin } };
+    t3_instanced_mesh *const IM[14] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.head, V.arms, V.hair[0], V.hair[1], V.hair[2], V.hair[3], V.hair[4], V.gown, V.shins };
     gm_coarse = true;
-    for (int i = 0; i < 13; i++) {
+    for (int i = 0; i < 14; i++) {
       FOLK[i].im = IM[i], FOLK[i].geo[0] = IM[i]->mesh.geometry, FOLK[i].geo[1] = F[i].make ? F[i].make() : gm_hair(F[i].hair);
       t3_retain(FOLK[i].geo[0]);
       IM[i]->mesh.base.cast_shadow = i == 0 || i == 1 || i == 4 || i >= 7;

@@ -46,6 +46,8 @@
 #define GS_MANA_MAX 1000.0f
 #define GS_COST_LEVEL 1.0f /* mana a point a level */
 #define GS_FACTIONS 2
+#define GS_SPEED (1.45f / GS_TPS) /* a walker's, tiles a tick */
+#define GS_MANA_CLASH 2.0f /* mana a second in the last battle, the same for both */
 #define GS_TIERS 5
 #define GS_CHUNK 16       /* tiles a side of a dirty chunk (the view rebuilds a chunk at a time) */
 #define GS_CHUNKS (GS_W / GS_CHUNK)
@@ -107,6 +109,8 @@ typedef struct gs_walker {
   int32_t timer, wet_t, born;
   int32_t out;             /* ticks since it last had a home (weariness) */
   uint32_t id;
+  int16_t rank;            /* the last battle: the rank it stands in (0: the front), -1 on its way there */
+  float sx, sz;            /* and its place */
 } gs_walker;
 
 typedef struct gs_settle {
@@ -142,9 +146,17 @@ typedef enum {
   GS_EV_SCORCH,   /* a band lost to lava (x, z, a: faction) */
   GS_EV_STEAM,    /* lava met water (x, z) */
   GS_EV_HERO,     /* a champion set out (x, z, a: walker, b: whose) */
+  GS_EV_DIE,      /* some of a band fell in the last battle (x, z, a: faction, b: walker, c: how many) */
 } gs_evkind;
 
 typedef struct gs_event { uint8_t kind; int16_t x, z; int32_t a, b, c; } gs_event;
+
+/* a people's host in the last battle (battle.c): the middle of its front rank, and which way it faces */
+typedef struct gs_host {
+  float x, z, dx, dz;
+  int n, str, contact;     /* its bands there, the people in them, and the bands that are fighting */
+  bool charge;             /* it goes to meet them */
+} gs_host;
 
 typedef struct gs_world {
   uint32_t seed, rng, tick;
@@ -188,12 +200,18 @@ typedef struct gs_world {
   int8_t site[GS_W][GS_W];        /* fields a home founded on the tile would have, -1 where none can be (a slice a tick) */
   uint16_t flow[GS_FACTIONS][GS_FLOWS][GS_W][GS_W]; /* steps to the flag, an enemy, room (GS_FAR: no way) */
   int foe_steps[GS_FACTIONS];     /* steps from the people's nearest home to an enemy over dry land (GS_FAR: none) */
-  struct { int f, k, qh, qt; bool on; uint16_t d[GS_W][GS_W], q[GS_W * GS_W]; } fb; /* the field being built */
+  struct { int f, k, qh, qt; bool on, wet; uint16_t d[GS_W][GS_W], q[GS_W * GS_W]; } fb; /* the field being built */
   int rooms;                      /* tiles a home could be founded on */
   int fb_next;                    /* and the one after (faction * GS_FLOWS + field) */
   /* the match */
   uint8_t phase;                  /* gs_phase */
   int32_t phase_t;                /* the tick it began */
+  gs_host host[GS_FACTIONS];      /* the last battle */
+  int clash_all;                  /* the people who came to it */
+  int32_t rising_t, met_t;        /* the ticks the hill began to rise, and the hosts met (0: not yet) */
+  int32_t flag_t[GS_FACTIONS];    /* the tick each flag was planted */
+  uint8_t order[GS_FACTIONS];     /* what each was last told in it (a gs_mode) */
+  float high;                     /* how far above the rival's the player's people in the fight stand (levels) */
   int32_t winner;                 /* GS_OVER: the people left */
   int8_t rise[GS_P][GS_P];        /* the Groundswell's land, once it rises */
   int16_t start_x[GS_FACTIONS], start_z[GS_FACTIONS];
@@ -244,6 +262,7 @@ uint32_t gs_hash(const gs_world *g);
 /* debug: shape the land directly (no mana, no cascade checks beyond the slope rule) */
 void gs_set_height(gs_world *g, int px, int pz, int h);
 int gs_spawn_walker(gs_world *g, int faction, float x, float z, int str);
+void gs_stage_clash(gs_world *g, int n0, int n1, int str); /* a test's scene: the last battle, the bands already at the hill */
 void gs_showcase(gs_world *g, int cx, int cz, bool few); /* a test's scene: a town by the shore (few: three homes of it) */
 void gs_enforce_slopes(gs_world *g); /* after the heights are written by hand: the slope rule, and the sea where it lies still */
 int gs_found(gs_world *g, int faction, int tx, int tz, int pop);

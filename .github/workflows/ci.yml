@@ -90,7 +90,7 @@ jobs:
       # the rules with no engine and no GPU: the newcomer bot grows homes a tier, the sea runs up a dug channel and the
       # people reach the rally flag, on several seeds; the controls (nobody shapes, no channel, no flag) must fail
       - name: Build the soak
-        run: cc -O2 -std=c11 -Wall -o soak games/groundswell/src/soak.c games/groundswell/src/sim.c games/groundswell/src/powers.c games/groundswell/src/god.c games/groundswell/src/worlds.c -lm
+        run: cc -O2 -std=c11 -Wall -o soak games/groundswell/src/soak.c games/groundswell/src/sim.c games/groundswell/src/powers.c games/groundswell/src/battle.c games/groundswell/src/god.c games/groundswell/src/worlds.c -lm
       - name: Rules check
         run: node tests/groundswell-rules.mjs --soak ./soak
       # whole matches: the newcomer bot (the hints on the screen and nothing else) against the rival at each level; every
@@ -99,6 +99,9 @@ jobs:
         run: node tests/groundswell-matches.mjs --soak ./soak --seeds 3
       # the campaign: the first three worlds, which a newcomer must win, over several tries and against a player who does
       # nothing; then every world ends in its time
+      # the last battle alone: every one ends in its time
+      - name: The last battle
+        run: node tests/groundswell-last.mjs --soak ./soak --ends --seeds 1
       - name: The campaign
         run: node tests/groundswell-campaign.mjs --soak ./soak --worlds 1,2,3 --seeds 4 && node tests/groundswell-campaign.mjs --soak ./soak --ends --seeds 1 --no-idle
 

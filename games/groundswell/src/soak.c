@@ -13,6 +13,9 @@
  *              crowded ground (the mana given it) and neither hand moves again. --answer: none (the control: no cast), poor
  *              (a mana short), drain (the rival's god drains the bog), bog (it lays one in the champion's road), wall (a ring of raised ground about the mountain), up (its
  *              low homes are stood a step up before a tide)
+ *   --share p --then who   the last battle alone: both play to --at seconds, the hill rises, and as it begins the peoples are
+ *              made p (0 to 1) the player's and the rest the rival's, and the player's hand is who's from then on (idle:
+ *              nobody's; --rthen: the rival's)
  * --rm, --pm: the rival's hand bent, and the player's (gs_manner: "war=420,odds=1.2")
  * --profile: the slowest tick and the mean, in milliseconds */
 #include <stdio.h>
@@ -115,6 +118,8 @@ int main(int argc, char **argv) {
   uint32_t seed = 1;
   int seconds = 1800, every = 30, profile = 0;
   const char *player = "newcomer", *rival = "none", *scen = "match", *answer = "", *rm = NULL, *pm = NULL;
+  float share = -1;
+  const char *then = "idle", *rthen = NULL;
   int at = 300, world = -1, mask = -1, keen = 0;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (!strcmp(argv[i], "--seed")) seed = (uint32_t)strtoul(argv[i + 1], NULL, 10);
@@ -124,6 +129,9 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--scenario")) scen = argv[i + 1];
     else if (!strcmp(argv[i], "--every")) every = atoi(argv[i + 1]);
     else if (!strcmp(argv[i], "--at")) at = atoi(argv[i + 1]);
+    else if (!strcmp(argv[i], "--share")) share = (float)atof(argv[i + 1]);
+    else if (!strcmp(argv[i], "--rthen")) rthen = argv[i + 1];
+    else if (!strcmp(argv[i], "--then")) then = argv[i + 1];
     else if (!strcmp(argv[i], "--answer")) answer = argv[i + 1];
     else if (!strcmp(argv[i], "--names")) {
       for (int k = 0; k < GW_WORLDS; k++) {
@@ -166,7 +174,9 @@ int main(int argc, char **argv) {
   for (int k = 0; k < GS_POWERS; k++)
     if (!strcmp(scen, PW[k])) power = k;
   if (power >= 0) P.pw_at = R.pw_at = 1 << 30, hints.taught = 0xff; /* (nobody casts but the test) */
-  int dug = 0, t;
+  int dug = 0, t, clash_at = 0;
+  bool shared = false, verbose = getenv("SOAK_CLASH") != NULL;
+  float clash_mana[2] = { 0 };
   double worst = 0, sum = 0;
   for (t = 0; t < seconds * GS_TPS && g->phase != GS_OVER; t++) {
     double t0 = profile ? ms() : 0;
@@ -196,6 +206,36 @@ int main(int argc, char **argv) {
       pl = rl = -1;
       gs_set_mode(g, 0, GS_MODE_SETTLE), gs_set_mode(g, 1, GS_MODE_SETTLE);
     }
+    if (share >= 0 && t == at * GS_TPS) g->rise_s = at;
+    if (share >= 0 && g->phase == GS_CLASH && !shared) {
+      shared = true;
+      /* the same people in all, shared out so (a band or a home at a time, what is over to the next) */
+      int all = g->pop[0] + g->pop[1];
+      for (int f = 0; f < 2; f++) {
+        float k = (float)all * (f ? 1 - share : share) / (float)(g->pop[f] ? g->pop[f] : 1), over = 0;
+        g->pop[f] = 0;
+        for (int i = 0; i < g->nwk + g->nst; i++) {
+          bool wk = i < g->nwk;
+          gs_walker *w = &g->wk[wk ? i : 0];
+          gs_settle *s = &g->st[wk ? 0 : i - g->nwk];
+          if (wk ? !w->alive || w->faction != f : !s->alive || s->faction != f) continue;
+          float want = (float)(wk ? w->str : s->pop) * k + over;
+          int n = (int)want < (wk ? 1 : 0) ? wk : (int)want;
+          over = want - (float)n;
+          if (wk) w->str = (int16_t)n;
+          else s->pop = (int16_t)n;
+          g->pop[f] += n;
+        }
+      }
+      g->clash_all = g->pop[0] + g->pop[1];
+      clash_mana[0] = g->mana[0], clash_mana[1] = g->mana[1];
+      pl = level_of(then);
+      if (pl >= 0) { uint32_t r = P.rng; gs_god_init(&P, g, 0, (gs_level)pl), P.rng = r; }
+      if (rthen) { uint32_t r = R.rng; rl = level_of(rthen); if (rl >= 0) gs_god_init(&R, g, 1, (gs_level)rl), R.rng = r; }
+    }
+    if (g->phase == GS_CLASH && !clash_at) clash_at = t;
+    if (verbose && g->phase == GS_CLASH && t % (5 * GS_TPS) == 0)
+      printf("{\"clash_t\":%d,\"pop\":[%d,%d],\"here\":[%d,%d],\"bands\":[%d,%d],\"fighting\":[%d,%d],\"high\":%.2f,\"mana\":[%.0f,%.0f],\"at\":[[%.1f,%.1f],[%.1f,%.1f]],\"shaped\":[%d,%d],\"top\":%d}\n", (t - clash_at) / GS_TPS, g->pop[0], g->pop[1], g->host[0].str, g->host[1].str, g->host[0].n, g->host[1].n, g->host[0].contact, g->host[1].contact, g->high, g->mana[0], g->mana[1], g->host[0].x, g->host[0].z, g->host[1].x, g->host[1].z, g->shaped_by[0], g->shaped_by[1], g->h[GS_MID][GS_MID]);
     if (power >= 0 && t > at * GS_TPS) answer_tick(g, answer, px, pz, t - at * GS_TPS);
     gs_tick(g);
     g->nev = 0;
@@ -211,7 +251,7 @@ int main(int argc, char **argv) {
     }
     live++;
     if (g->mana[0] >= GS_MANA_MAX * 0.97f) full_mana++;
-    if (g->phase == GS_CLASH && !clash_pop[0]) clash_pop[0] = g->pop[0], clash_pop[1] = g->pop[1];
+    if (g->phase == GS_CLASH && !clash_pop[0] && (share < 0 || shared)) clash_pop[0] = g->pop[0], clash_pop[1] = g->pop[1];
     if (met < 0 && g->foe_steps[0] < GS_FAR) met = t / GS_TPS;
     for (int i = GS_TIERS; i > max_tier; i--)
       if (g->tiers[0][i]) max_tier = i, first_tier[i] = t / GS_TPS;
@@ -241,9 +281,9 @@ int main(int argc, char **argv) {
 #define C(f, p) g->casts[f][p]
 #define S(f, p) g->struck[f][p]
   printf("{\"end\":1,\"seed\":%u,\"player\":\"%s\",\"rival\":\"%s\",\"winner\":%d,\"seconds\":%d,\"over\":%d,\"taken\":[%d,%d],\"peak\":[%d,%d],\"clash_pop\":[%d,%d],\"max_tier\":%d,\"first_tier\":[%d,%d,%d,%d,%d],"
-         "\"hash\":%u,\"mana_full\":%.2f,\"met\":%d,\"clash\":%d,\"hints\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d],\"casts\":[[%d,%d,%d,%d,%d,%d],[%d,%d,%d,%d,%d,%d]],\"struck\":[[%d,%d,%d,%d,%d],[%d,%d,%d,%d,%d]],\"worst_ms\":%.2f,\"mean_ms\":%.3f}\n",
+         "\"hash\":%u,\"mana_full\":%.2f,\"met\":%d,\"clash\":%d,\"fought\":%.1f,\"met_after\":%.1f,\"left\":[%d,%d],\"clash_mana\":[%.0f,%.0f],\"hints\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d],\"casts\":[[%d,%d,%d,%d,%d,%d],[%d,%d,%d,%d,%d,%d]],\"struck\":[[%d,%d,%d,%d,%d],[%d,%d,%d,%d,%d]],\"worst_ms\":%.2f,\"mean_ms\":%.3f}\n",
          seed, player, rival, (int)g->winner, t / GS_TPS, g->phase == GS_OVER, g->taken_by[0], g->taken_by[1], (int)g->peak[0], (int)g->peak[1], clash_pop[0], clash_pop[1], max_tier, first_tier[1], first_tier[2], first_tier[3],
-         first_tier[4], first_tier[5], gs_hash(g), live ? (double)full_mana / live : 0, met, clash_pop[0] > 0, hint_s[0], hint_s[1], hint_s[2], hint_s[3], hint_s[4],
+         first_tier[4], first_tier[5], gs_hash(g), live ? (double)full_mana / live : 0, met, clash_pop[0] > 0, clash_at ? (double)(t - clash_at) / GS_TPS : 0, g->met_t ? (double)(g->met_t - clash_at) / GS_TPS : 0, g->pop[0], g->pop[1], clash_mana[0], clash_mana[1], hint_s[0], hint_s[1], hint_s[2], hint_s[3], hint_s[4],
          hint_s[5], hint_s[6], hint_s[7], hint_s[8], hint_s[9], hint_s[10],
          C(0, 0), C(0, 1), C(0, 2), C(0, 3), C(0, 4), C(0, 5), C(1, 0), C(1, 1), C(1, 2), C(1, 3), C(1, 4), C(1, 5), S(0, 0), S(0, 1), S(0, 2), S(0, 3), S(0, 4), S(1, 0), S(1, 1), S(1, 2), S(1, 3), S(1, 4), worst, live ? sum / live : 0);
   return 0;

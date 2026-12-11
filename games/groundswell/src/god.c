@@ -1,5 +1,6 @@
 /* The rival god and the bots (god.h). */
 #include "god.h"
+#include "battle.h"
 #include "powers.h"
 
 #include <math.h>
@@ -15,10 +16,19 @@ const char *const GS_INTENT_SAYS[GS_INTENTS] = { "resting", "making fields", "ma
  * and how long it fights and keeps the peace (seconds) */
 static const struct { float speed; int press, rest, look, bridge, war; float odds; int fight, peace; bool rallies; } GOD[GS_HANDS] = {
   [GS_GENTLE] = { 8, 25, 300, 2, 460, 560, 1.25f, 58, 140, false },
-  [GS_FAIR] = { 8, 19, 138, 5, 365, 510, 1.2f, 65, 120, true },
+  [GS_FAIR] = { 8, 19, 120, 5, 365, 510, 1.2f, 65, 120, true },
   [GS_FIERCE] = { 26, 5, 4, 20, 395, 530, 1.3f, 85, 55, true },
   [GS_NEWCOMER] = { 8, 12, 60, 3, 0, 0, 1, 60, 60, false },
   [GS_SKILLED] = { 12, 10, 60, 6, 340, 460, 1.2f, 75, 80, true },
+};
+
+/* a level's last battle */
+static const gs_fight FIGHT[GS_HANDS] = {
+  [GS_GENTLE] = { 480, 0.4f, 1, false, false },
+  [GS_FAIR] = { 600, 0.5f, 1, false, true },
+  [GS_FIERCE] = { 50, 1.4f, 3, true, true },
+  [GS_NEWCOMER] = { 240, 1.0f, 2, true, false },
+  [GS_SKILLED] = { 62, 1.3f, 3, true, true },
 };
 
 /* a level's powers: which, from when (seconds), how long between, how long its hand gathers one over the place (ticks:
@@ -251,8 +261,69 @@ static void think(gs_god *d, const gs_world *g) {
   }
 }
 
+/* the last battle: its people on the higher ground, its flag on the hill, and its powers on theirs */
+static bool fight_plan(gs_god *d, const gs_world *g, gs_order *o) {
+  const gs_fight *F = &FIGHT[d->level];
+  const gs_host *me = &g->host[d->f], *it = &g->host[1 - d->f];
+  int32_t t = (int32_t)g->tick;
+  d->intent = GS_INTENT_WAR;
+  if (!F->rest) return false;
+  if (F->flag && !d->bflag && g->tools & GS_TOOL_FLAG && t - g->phase_t > 5 * GS_TPS) {
+    d->bflag = true;
+    o->kind = GS_DO_FLAG, o->fx = GS_MID, o->fz = GS_MID;
+    return true;
+  }
+  if (d->pw >= 0) {
+    if (gs_power_test(g, d->f, d->pw, d->pw_x, d->pw_z) <= 0) d->pw = -1;
+    else { d->intent = GS_INTENT_POWER, o->kind = GS_DO_POWER, o->power = d->pw, o->px = (int)d->pw_x, o->pz = (int)d->pw_z; return true; }
+  }
+  if (F->casts && t >= d->think_t && it->n > 3) {
+    d->think_t = t + 2 * GS_TPS;
+    float best = 0;
+    for (int k = 0; k < GS_P_TIDE; k++) {
+      if (!(d->m.has >> k & 1) || (int)(t / GS_TPS) < d->pw_at) continue;
+      float x = it->x - it->dx * 5.0f, z = it->z - it->dz * 5.0f, v;
+      int h, p, own;
+      if (gs_power_test(g, d->f, k, x, z) <= 0) continue;
+      gs_power_hits(g, d->f, k, x, z, &h, &p, &own);
+      v = k == GS_P_HERO ? 14 : own * 3 > me->n ? 0 : (float)p * 100.0f / (float)(g->clash_all + 1) * (k == GS_P_QUAKE ? 0.15f : k == GS_P_MIRE ? 0.4f : 0.5f);
+      v /= GS_POWER_PRICE[k] + 100;
+      if (v > best) best = v, d->pw = k, d->pw_t = 0, d->pw_x = x, d->pw_z = z;
+    }
+    if (d->pw >= 0) return false;
+  }
+  if (d->bdir) { /* the point it is at, till it has moved */
+    float cost;
+    if (g->h[d->bz][d->bx] != d->bh && t < d->bt + 8 * GS_TPS && gs_shape_test(g, d->f, d->bx, d->bz, d->bdir, &cost) > 0) { o->kind = GS_DO_SHAPE, o->px = d->bx, o->pz = d->bz, o->dir = d->bdir; return true; }
+    d->bdir = 0, d->bt = t + F->rest;
+  }
+  if (t < d->bt || me->n < 3) return false;
+  /* the land: under one of its own in the fight, behind where it stands */
+  int px = -1, pz = -1, n = 0;
+  for (int i = 0; i < g->nwk; i++) {
+    const gs_walker *w = &g->wk[i];
+    if (!w->alive || w->faction != d->f || w->state != GS_W_BATTLE || w->foe < 0) continue;
+    if (rnd(d) % (uint32_t)++n) continue;
+    const gs_walker *v = &g->wk[w->foe];
+    float dx = v->x - w->x, dz = v->z - w->z, l = sqrtf(dx * dx + dz * dz) + 1e-3f;
+    px = (int)lroundf(w->x - dx / l * 0.8f), pz = (int)lroundf(w->z - dz / l * 0.8f);
+  }
+  if (!n) { /* (they have not met: where they will, its own side of it) */
+    float s = (float)(rnd(d) % 9) - 4;
+    px = (int)lroundf((me->x + it->x) * 0.5f - me->dx * 1.3f - me->dz * s), pz = (int)lroundf((me->z + it->z) * 0.5f - me->dz * 1.3f + me->dx * s);
+    if (g->h[pz][px] > 6) return false;
+  }
+  float up = g->high * (d->f ? -1.0f : 1.0f), cost;
+  d->bt = t;
+  if ((n && up > F->high) || gs_shape_test(g, d->f, px, pz, 1, &cost) <= 0 || cost > (d->level == GS_FAIR ? 60 : 36)) { d->bt = t + GS_TPS / 2; return false; }
+  d->bx = px, d->bz = pz, d->bdir = 1, d->bh = g->h[pz][px] + F->levels;
+  o->kind = GS_DO_SHAPE, o->px = px, o->pz = pz, o->dir = 1;
+  return true;
+}
+
 bool gs_god_plan(gs_god *d, const gs_world *g, float hx, float hz, gs_order *o) {
   memset(o, 0, sizeof *o);
+  if (g->phase == GS_CLASH && g->pop[d->f]) return fight_plan(d, g, o);
   if (g->phase >= GS_CLASH || !g->pop[d->f]) { d->intent = GS_INTENT_WATCH, d->proj = 0; return false; }
   int32_t t = (int32_t)g->tick;
   if (t >= d->think_t) d->think_t = t + GS_TPS, think(d, g), arts(d, g);

@@ -277,7 +277,11 @@ static void balance(const hud_state *h) {
   if (g->phase == GS_PLAYING || g->phase == GS_OMEN) {
     snprintf(b, sizeof b, "The Groundswell in %d:%02d", s / 60, s % 60);
     text(h->sans, b, 960, y + (g->phase == GS_OMEN ? 26 : 28), g->phase == GS_OMEN ? 34 : 24, g->phase == GS_OMEN ? GOLD : QUIET, CW_ALIGN_CENTER);
-  } else text(h->sans, g->phase == GS_RISING ? "The hill is rising" : g->phase == GS_CLASH ? "The last battle" : "", 960, y + 26, 34, GOLD, CW_ALIGN_CENTER);
+  } else if (g->phase == GS_CLASH) {
+    int m = gs_muster_left(g);
+    if (m) snprintf(b, sizeof b, "They meet in 0:%02d", m);
+    text(h->sans, m ? b : g->high > 0.35f ? "You have the higher ground" : g->high < -0.35f ? "They have the higher ground" : "The last battle", 960, y + 26, 34, m ? GOLD : g->high > 0.35f ? TEAM[0] : g->high < -0.35f ? TEAM[1] : GOLD, CW_ALIGN_CENTER);
+  } else text(h->sans, g->phase == GS_RISING ? "The hill is rising" : "It is over", 960, y + 26, 34, GOLD, CW_ALIGN_CENTER);
 }
 
 static float HINT_LEFT = 1920; /* the hint's left edge on the line over the bar, 1920 when there is none there */

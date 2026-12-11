@@ -42,15 +42,15 @@ const gw_world GW[GW_WORLDS] = {
   { .name = "The Kettle", .story = "Warm ground, and good soil. It smells of eggs.", .brings = "The Firemount: lava runs downhill, and they live at the bottom.", .foe = "Wrack, who saves everything for the storm",
     .shape = GW_BOWL, .look = GW_DUSK, .level = GS_FAIR, .manner = GW_FARMER, .seed = 6, .tools = ALL, .powers = Q | MI | CH | FM, .theirs = Q | MI, .rise = 780, .homes = { 2, 4 }, .mana = 640, .pace = 0.6f, .wood = 0.8f },
   { .name = "Low Country", .story = "They keep their boats tied to their doors. We should have asked why.", .brings = "The Great Tide: the sea takes all the lowest land there is.", .foe = "Wrack, who saves everything for the storm",
-    .shape = GW_FLATS, .look = GW_MARSH, .level = GS_FAIR, .manner = GW_FARMER, .seed = 19, .tools = ALL, .powers = Q | MI | CH | FM | TD, .theirs = Q | MI, .rise = 780, .homes = { 5, 3 }, .mana = 820, .pace = 1.4f, .wood = 0.7f },
+    .shape = GW_FLATS, .look = GW_MARSH, .level = GS_FAIR, .manner = GW_FARMER, .seed = 19, .tools = ALL, .powers = Q | MI | CH | FM | TD, .theirs = Q | MI, .rise = 810, .homes = { 5, 3 }, .mana = 960, .pace = 1.7f, .wood = 0.7f },
   { .name = "Far Lights", .story = "Their windows are the only other light in the world.", .brings = "The Call: the Groundswell comes when you say.", .foe = "Wrack, who saves everything for the storm",
     .shape = GW_FAR, .look = GW_NIGHT, .level = GS_FAIR, .manner = GW_FARMER, .seed = 27, .tools = ALL, .powers = Q | MI | CH | FM | TD | CL, .theirs = Q | MI, .rise = 900, .homes = { 5, 0 }, .mana = 330, .pace = 2.2f, .wood = 0.8f },
   { .name = "Lantern Lakes", .story = "The Wrens set a lamp on the water for everyone we have lost.", .brings = NULL, .foe = "Vane, who forgets nothing",
     .shape = GW_LAKES, .look = GW_NIGHT, .level = GS_FAIR, .manner = GW_GRUDGE, .seed = 4, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH, .rise = 780, .homes = { 5, 0 }, .mana = 160, .pace = 1.21f, .wood = 0.9f },
   { .name = "Winter Wall", .story = "Two passes over the mountain, and smoke on the other side.", .brings = NULL, .foe = "Hask, hungrier in the snow",
-    .shape = GW_SPINE, .look = GW_SNOW, .level = GS_FAIR, .manner = GW_RAIDER, .seed = 16, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH, .rise = 780, .homes = { 2, 3 }, .mana = 160, .pace = 0.67f, .wood = 0.8f },
+    .shape = GW_SPINE, .look = GW_SNOW, .level = GS_FAIR, .manner = GW_RAIDER, .seed = 16, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH, .rise = 780, .homes = { 2, 3 }, .mana = 160, .pace = 0.68f, .wood = 0.8f },
   { .name = "The Dry Steps", .story = "It has not rained. The old ones tell the children what rain was.", .brings = NULL, .foe = "Wrack, who saves everything for the storm",
-    .shape = GW_CLIFFS, .look = GW_DRY, .level = GS_FAIR, .manner = GW_STORM, .seed = 41, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH, .rise = 780, .homes = { 5, 1 }, .mana = 160, .pace = 3.8f, .wood = 0.3f },
+    .shape = GW_CLIFFS, .look = GW_DRY, .level = GS_FAIR, .manner = GW_STORM, .seed = 41, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH, .rise = 780, .homes = { 5, 1 }, .mana = 160, .pace = 4.1f, .wood = 0.3f },
   { .name = "Two Roads", .story = "We stopped counting leaves the year we started counting stones.", .brings = NULL, .foe = "Vane, who forgets nothing",
     .shape = GW_ROADS, .look = GW_AUTUMN, .level = GS_FAIR, .manner = GW_PLAIN, .seed = 33, .tools = ALL, .powers = 0x3f, .theirs = 0x3f, .rise = 780, .homes = { 3, 2 }, .mana = 160, .pace = 0.72f, .wood = 1 },
   { .name = "The Last Wood", .story = "From the top of the tallest tree you can see the old country.", .brings = NULL, .foe = "Vane, who forgets nothing",
@@ -297,6 +297,7 @@ void gw_rival(gs_god *d, const gs_world *g, int i) {
   const gw_world *w = &GW[i];
   gs_god_init(d, g, 1, (gs_level)w->level);
   gs_manner *m = &d->m;
+  if (w->level == GS_FAIR) m->rest = 138; /* (a world's own pace is set against this) */
   switch (w->manner) {
   case GW_SLEEPER: m->speed = 6, m->press = 34, m->rest = 620, m->look = 1, m->bridge = m->war = 1 << 24, m->odds = 9; break;
   case GW_FARMER: m->bridge += 120, m->war += 180, m->odds += 0.3f, m->peace += 60; break;

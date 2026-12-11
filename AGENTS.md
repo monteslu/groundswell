@@ -7,6 +7,7 @@ pinned in `scripts/deps.lock`, shipped as one dual GL + WebGPU cart (`build/cart
 |---|---|
 | `games/groundswell/src/sim.c` | the rules (no engine calls): the land lattice and its slope rule, the water's flow, walkers, settlements and their fields, mana, the rally flag and the modes |
 | `games/groundswell/src/powers.c` | the six powers' rules: what each does, what it costs, its warning, what the land does about it |
+| `games/groundswell/src/battle.c` | the last battle's rules: the two hosts and their ranks, how hard a band strikes and from what ground, when it ends |
 | `games/groundswell/src/fx.c` | what they look like: clouds and flame (one sorted draw), falling rock, the lava's sheet, the tear in the shown ground, the ground's paint |
 | `games/groundswell/src/god.c` | a god that is not the player: the newcomer bot (the hints on the screen and nothing else), the hints, and the rival god, whose levels are the table `GOD`: a hand's speed, its rests, what it looks at, when it crosses the sea and when it fights; never anything the player does not have |
 | `games/groundswell/src/worlds.c` | the campaign's twenty worlds: the table (`GW`), each shape of land, who the rival is (a level of god.c, bent: `gs_manner`), and the map's islands; rules only |
@@ -15,6 +16,7 @@ pinned in `scripts/deps.lock`, shipped as one dual GL + WebGPU cart (`build/cart
 | `tests/groundswell-campaign.mjs` | every world played by the newcomer bot: each ends in 5 to 18 minutes, can be won, and is lost by doing nothing |
 | `tests/groundswell-save.mjs` | the save, through a power off, on romdev (unseeded: a seeded run starts with no save) |
 | `tests/groundswell-matches.mjs` | whole matches, the newcomer bot against each rival: win rates and lengths |
+| `tests/groundswell-last.mjs` | the last battle alone, at set odds: what doing nothing wins, and what acting well does |
 | `tests/groundswell-sea.mjs` | no grid or repeat in the sea, at every zoom (its picture against itself) |
 | `games/groundswell/src/models.c` | the people, beasts, trees, crops and flags, built in code |
 | `assets-src/` | what makes the assets: `homes.py` the homes (Blender, headless), `textures.sh` and `foliage.py` the photographed materials, `sounds.py` the sounds, `smoke.mjs` the smoke's sheet (Node), `CREDITS.md` their sources (CC0 only) |

@@ -1,5 +1,6 @@
 /* Groundswell's rules (sim.h). */
 #include "sim.h"
+#include "battle.h"
 #include "powers.h"
 #include "sim_in.h"
 
@@ -13,7 +14,7 @@ const char *const GS_MODE_NAME[GS_MODE_COUNT] = { "Settle", "Gather", "Fight", "
 /* people a tier holds, and how fast it grows (people a second) */
 static const int CAP[GS_TIERS + 1] = { 0, 3, 6, 12, 24, 40 };
 static const float RATE[GS_TIERS + 1] = { 0, 0.02f, 0.03f, 0.07f, 0.17f, 0.34f };
-#define SPEED (1.45f / GS_TPS) /* tiles a tick */
+#define SPEED GS_SPEED
 #define SITE_R 11              /* how far a walker looks for the best place to settle (tiles); further, any place */
 #define DECIDE_BUDGET 32       /* the walkers' planning in a tick: a way along a field is 1, a search 4 */
 #define FLOW_BUDGET 3000       /* tiles of a distance field a tick */
@@ -756,11 +757,11 @@ static void flow_tick(gs_world *g) {
       budget -= 300; /* (its clearing and its seeds) */
       if (k == GS_FLOW_FLAG && !g->flag_set[f] && g->phase != GS_CLASH) continue;
       if (k == GS_FLOW_SITE && g->phase >= GS_CLASH) continue;
-      g->fb.on = true, g->fb.f = f, g->fb.k = k, g->fb.qh = g->fb.qt = 0;
+      g->fb.on = true, g->fb.f = f, g->fb.k = k, g->fb.qh = g->fb.qt = 0, g->fb.wet = g->phase != GS_CLASH;
       memset(g->fb.d, 0xff, sizeof g->fb.d);
 #define SEED(x, z) do { int x_ = (x), z_ = (z); if (inside(x_, z_) && g->fb.d[z_][x_] == GS_FAR) g->fb.d[z_][x_] = 0, g->fb.q[g->fb.qt++] = (uint16_t)(z_ * GS_W + x_); } while (0)
       if (k == GS_FLOW_FLAG) {
-        if (g->phase == GS_CLASH) SEED(GS_MID, GS_MID);
+        if (g->phase == GS_CLASH) SEED((int)g->host[f].x, (int)g->host[f].z); /* (the host) */
         else SEED(g->flag_x[f], g->flag_z[f]);
       } else if (k == GS_FLOW_FOE) {
         for (int i = 0; i < g->nst; i++)
@@ -780,8 +781,15 @@ static void flow_tick(gs_world *g) {
       for (int k = 0; k < 8; k++) {
         int nx = x + DX8[k], nz = z + DZ8[k];
         if (g->fb.d[nz][nx] != GS_FAR || !step_ok(g, x, z, k)) continue;
-        g->fb.d[nz][nx] = (uint16_t)(d + 1), g->fb.q[g->fb.qt++] = (uint16_t)(nz * GS_W + nx);
+        bool deep = g->phase == GS_CLASH && g->w[nz][nx] >= GS_WET;
+        if (deep && !g->fb.wet) continue;
+        g->fb.d[nz][nx] = (uint16_t)(d + (deep ? 8 : 1)), g->fb.q[g->fb.qt++] = (uint16_t)(nz * GS_W + nx);
       }
+    }
+    if (g->fb.qh >= g->fb.qt && !g->fb.wet) { /* (the last battle: wherever there is a dry way they take it; then those with none, through the water) */
+      g->fb.wet = true, budget -= 1500;
+      g->fb.qh = 0;
+      continue;
     }
     if (g->fb.qh >= g->fb.qt) {
       int f = g->fb.f, k = g->fb.k;
@@ -910,16 +918,6 @@ static int decide(gs_world *g, int i) {
   w->path_n = w->path_i = 0;
   if (w->leader && mode != GS_MODE_FLAG) w->leader = 0, g->leader[w->faction] = -1;
   int x = (int)w->x, z = (int)w->z, f = w->faction, r;
-  if (g->phase == GS_CLASH) {
-    /* to the hill, all of them; those there wait for the rest; then whoever is left is hunted down */
-    if ((r = nearest_walker(g, i, 7, is_enemy)) >= 0 && (r = plan_hunt(g, i)) > 0) return r;
-    if ((int32_t)g->tick - g->phase_t < 50 * GS_TPS) {
-      if (abs(x - GS_MID) <= 3 && abs(z - GS_MID) <= 3) { w->state = GS_W_IDLE, w->timer = 30; return 1; }
-      if (flow_path(g, w, GS_FLOW_FLAG, 16)) { w->state = GS_W_FLAG; return 1; }
-    } else if ((r = plan_hunt(g, i)) > 0) return r;
-    w->state = GS_W_IDLE, w->timer = 30;
-    return 2;
-  }
   if (w->hero && g->settles[1 - f] <= GS_MERCY) w->hero = 0; /* (there is nothing left to burn that it would) */
   const gs_act *threat = w->hero ? NULL : gs_threat(g, w->x, w->z);
   if (threat) return plan_flee(g, i, threat);
@@ -970,8 +968,7 @@ static void battle_tick(gs_world *g, int i) {
   }
   if (i > j) return; /* the pair is resolved once, from its lower index */
   gs_walker *v = &g->wk[j];
-  bool late = g->phase == GS_CLASH && (int32_t)g->tick - g->phase_t > 150 * GS_TPS;
-  if (++w->timer % (late ? 6 : 14)) return;
+  if (++w->timer % 14) return;
   /* the stronger side wins more blows */
   float p = might(w) / (might(w) + might(v));
   gs_walker *loser = frnd(g) < p ? v : w, *winner = loser == w ? v : w;
@@ -1049,7 +1046,7 @@ static void move_along(gs_world *g, int i) {
   float tx = (float)cx + 0.5f, tz = (float)cz + 0.5f, dx = tx - w->x, dz = tz - w->z, d = sqrtf(dx * dx + dz * dz);
   /* uphill is slower */
   float up = gs_ground(g, cx, cz) - gs_ground(g, imin(GS_W - 1, (int)w->x), imin(GS_W - 1, (int)w->z));
-  float sp = SPEED * (up > 0.2f ? 0.7f : 1.0f) * (w->leader ? 0.9f : 1.0f) * (w->hero ? 1.45f : 1.0f) * (w->state == GS_W_FLEE ? 1.35f : 1.0f) * (w->sink ? 0.3f : 1.0f);
+  float sp = SPEED * (g->phase == GS_CLASH ? g->w[imin(GS_W - 1, (int)w->z)][imin(GS_W - 1, (int)w->x)] > 0.2f ? 0.8f : 1.35f : 1.0f) * (up > 0.2f ? 0.7f : 1.0f) * (w->leader ? 0.9f : 1.0f) * (w->hero ? 1.45f : 1.0f) * (w->state == GS_W_FLEE ? 1.35f : 1.0f) * (w->sink ? 0.3f : 1.0f);
   if (d <= sp) {
     w->x = tx, w->z = tz, w->path_i++;
   } else {
@@ -1064,6 +1061,8 @@ static void move_along(gs_world *g, int i) {
 static void walker_tick(gs_world *g, int i, int *budget) {
   gs_walker *w = &g->wk[i];
   w->px = w->x, w->pz = w->z;
+  if (g->phase == GS_CLASH) { gsi_battle_walker(g, i); return; }
+  if (g->phase == GS_OVER && g->clash_all) { w->state = GS_W_IDLE; return; } /* (it is over: they stand where they are) */
   int tx = imin(GS_W - 1, imax(0, (int)w->x)), tz = imin(GS_W - 1, imax(0, (int)w->z));
   /* in the water: out to dry land, or drown */
   if (g->w[tz][tx] > 0.25f && g->phase != GS_CLASH) {
@@ -1162,6 +1161,10 @@ static void walker_tick(gs_world *g, int i, int *budget) {
 }
 
 void gs_set_mode(gs_world *g, int faction, gs_mode m) {
+  if (g->phase == GS_CLASH) { /* in the last battle they hear two things: stand at the flag, and go for them */
+    if (m == GS_MODE_FIGHT || m == GS_MODE_FLAG) g->mode[faction] = m, g->order[faction] = (uint8_t)m;
+    return;
+  }
   if (g->mode[faction] == m || g->phase >= GS_CLASH) return;
   g->mode[faction] = m;
   for (int i = 0; i < g->nwk; i++) {
@@ -1174,9 +1177,11 @@ void gs_set_mode(gs_world *g, int faction, gs_mode m) {
 
 void gs_set_flag(gs_world *g, int faction, int tx, int tz) {
   tx = imin(GS_W - 2, imax(1, tx)), tz = imin(GS_W - 2, imax(1, tz));
+  g->flag_t[faction] = (int32_t)g->tick;
   g->flag_set[faction] = true, g->flag_x[faction] = (int16_t)tx, g->flag_z[faction] = (int16_t)tz;
   if (g->fb.on && g->fb.f == faction && g->fb.k == GS_FLOW_FLAG) g->fb.on = false;
   g->fb_next = faction * GS_FLOWS + GS_FLOW_FLAG; /* its ways come next */
+  if (g->phase >= GS_CLASH) return;
   int L = g->leader[faction];
   if (L >= 0) g->wk[L].state = GS_W_IDLE;
   for (int i = 0; i < g->nwk; i++) {
@@ -1346,6 +1351,7 @@ static void rise_tick(gs_world *g) {
       if (t > g->h[z][x]) {
         g->h[z][x] = (int8_t)t, mark_land(g, x, z);
         shed(g, x, z);
+        for (int q = 0; q < 4; q++) g->wood[z - (q & 1)][x - (q >> 1)] = 0;
       }
     }
 }
@@ -1353,15 +1359,16 @@ static void match_tick(gs_world *g) {
   if (!GS_MATCH) return;
   int sec = (int)(g->tick / GS_TPS);
   if (g->phase == GS_PLAYING && sec >= g->rise_s - (GS_T_RISE - GS_T_OMEN)) phase(g, GS_OMEN);
-  if (g->phase == GS_OMEN && sec >= g->rise_s) rise_plan(g), phase(g, GS_RISING);
+  if (g->phase == GS_OMEN && sec >= g->rise_s) rise_plan(g), phase(g, GS_RISING), g->rising_t = (int32_t)g->tick;
   if (g->phase == GS_RISING) {
     if (g->tick % 6 == 0) rise_tick(g);
     if (sec >= g->rise_s + GS_T_CLASH - GS_T_RISE) {
       phase(g, GS_CLASH);
       for (int i = 0; i < g->nwk; i++)
-        if (g->wk[i].alive && g->wk[i].state != GS_W_BATTLE) g->wk[i].state = GS_W_IDLE, g->wk[i].leader = 0, g->wk[i].path_n = 0, g->wk[i].timer = (int)(rnd(g) % 30);
+        if (g->wk[i].alive) g->wk[i].state = GS_W_IDLE, g->wk[i].leader = 0, g->wk[i].path_n = 0, g->wk[i].timer = (int)(rnd(g) % 30);
       for (int f = 0; f < GS_FACTIONS; f++) g->leader[f] = -1;
       g->fb.on = false, g->fb_next = 0;
+      gsi_battle_begin(g);
     }
   }
   if (g->phase == GS_CLASH)
@@ -1371,6 +1378,32 @@ static void match_tick(gs_world *g) {
       if (!s->alive || s->pop <= 0 || s->siege > 0 || (g->tick + (uint32_t)i * 37) % 200) continue;
       if (gs_spawn_walker(g, s->faction, (float)s->tx + 0.5f, (float)s->tz + 0.5f, s->pop) >= 0) s->pop = 0;
     }
+}
+
+/* a test's scene: the last battle, n bands of str people a side about to come to the hill */
+void gs_stage_clash(gs_world *g, int n0, int n1, int str) {
+  rise_plan(g);
+  for (int z = 2; z < GS_P - 2; z++)
+    for (int x = 2; x < GS_P - 2; x++)
+      if (g->rise[z][x] > g->h[z][x]) {
+        g->h[z][x] = g->rise[z][x], mark_land(g, x, z), shed(g, x, z);
+        for (int q = 0; q < 4; q++) g->wood[z - (q & 1)][x - (q >> 1)] = 0;
+      }
+  for (int i = 0; i < g->nwk; i++)
+    if (g->wk[i].alive) kill_walker(g, i);
+  for (int i = 0; i < g->nst; i++) g->st[i].pop = 0;
+  g->pop[0] = n0 * str, g->pop[1] = n1 * str;
+  g->rising_t = (int32_t)g->tick, g->met_t = 0;
+  phase(g, GS_CLASH);
+  gsi_battle_begin(g);
+  for (int f = 0; f < GS_FACTIONS; f++)
+    for (int i = 0; i < (f ? n1 : n0); i++) {
+      float u = 5.0f + (float)(i / 9) * 1.2f, v = ((float)(i % 9) - 4) * 1.2f;
+      const gs_host *h = &g->host[f];
+      int w = gs_spawn_walker(g, f, (float)GS_MID - h->dx * u - h->dz * v, (float)GS_MID - h->dz * u + h->dx * v, str);
+      if (w >= 0) g->wk[w].face = atan2f(h->dx, h->dz), g->wk[w].rank = -1;
+    }
+  g->phase_t -= 60 * GS_TPS; /* (they have waited long enough) */
 }
 
 /* ── the tick ─────────────────────────────────────────────────────────── */
@@ -1437,6 +1470,7 @@ void gs_tick(gs_world *g) {
     }
   }
   buckets(g);
+  if (g->phase == GS_CLASH) gsi_battle_tick(g);
   int budget = DECIDE_BUDGET;
   /* walkers in turn from a rotating start, so the decision budget is shared fairly */
   int n = g->nwk, start = n ? (int)(g->tick % (uint32_t)n) : 0;
@@ -1455,14 +1489,7 @@ void gs_tick(gs_world *g) {
     if (g->st[i].alive) g->pop[g->st[i].faction] += g->st[i].pop, g->settles[g->st[i].faction]++, g->tiers[g->st[i].faction][g->st[i].tier]++;
   for (int f = 0; f < GS_FACTIONS; f++) {
     if (g->pop[f] > g->peak[f]) g->peak[f] = g->pop[f];
-    if (g->phase < GS_CLASH) g->mana[f] = fminf(GS_MANA_MAX, g->mana[f] + gs_mana_rate(g->pop[f]) / GS_TPS);
-  }
-  /* the last battle cannot go on for ever: a band cut off where none can reach it is lost, with the smaller people */
-  if (g->phase == GS_CLASH && (int32_t)g->tick - g->phase_t > 240 * GS_TPS && g->pop[0] && g->pop[1]) {
-    int f = g->pop[0] > g->pop[1] ? 1 : 0;
-    for (int i = 0; i < g->nwk; i++)
-      if (g->wk[i].alive && g->wk[i].faction == f) kill_walker(g, i);
-    g->pop[f] = 0;
+    if (g->phase <= GS_CLASH) g->mana[f] = fminf(GS_MANA_MAX, g->mana[f] + (g->phase == GS_CLASH ? GS_MANA_CLASH : gs_mana_rate(g->pop[f])) / GS_TPS);
   }
   if (GS_MATCH && g->phase != GS_OVER && (!g->pop[0] || !g->pop[1])) {
     g->winner = g->pop[0] ? 0 : 1;
@@ -1484,7 +1511,8 @@ uint32_t gs_hash(const gs_world *g) {
   return h;
 }
 
-/* ── for powers.c ────────────────────────────────────────────────────── */
+static bool enemy_of(const gs_walker *a, const gs_walker *b) { return a->faction != b->faction; }
+/* ── for powers.c and battle.c ────────────────────────────────────────────────────── */
 uint32_t gsi_rnd(gs_world *g) { return rnd(g); }
 float gsi_frnd(gs_world *g) { return frnd(g); }
 void gsi_event(gs_world *g, gs_evkind k, int x, int z, int a, int b, int c) { push_ev(g, k, x, z, a, b, c); }
@@ -1493,6 +1521,9 @@ bool gsi_rim(int px, int pz) { return rim(px, pz); }
 void gsi_kill_walker(gs_world *g, int i) { kill_walker(g, i); }
 void gsi_ruin(gs_world *g, int i, int why, float share) { ruin(g, i, why, share); }
 void gsi_phase(gs_world *g, gs_phase p) { phase(g, p); }
+int gsi_nearest_enemy(const gs_world *g, int i, float r) { return nearest_walker(g, i, r, enemy_of); }
+bool gsi_flow_path(gs_world *g, int i, int k, int most) { return flow_path(g, &g->wk[i], k, most); }
+void gsi_move_along(gs_world *g, int i) { move_along(g, i); }
 void gsi_wake(gs_world *g, int cx, int cz) { wake(g, cx, cz); }
 void gsi_begin(gs_world *g) {
   claims(g);

@@ -17,6 +17,8 @@ typedef enum { GS_GENTLE, GS_FAIR, GS_FIERCE, GS_LEVELS, GS_NEWCOMER = GS_LEVELS
 extern const char *const GS_LEVEL_NAME[GS_LEVELS];
 extern const char *const GS_LEVEL_SAYS[GS_LEVELS];
 
+/* how a hand fights the last battle */
+typedef struct gs_fight { int rest; /* ticks between two thoughts of the land (0: it does nothing) */ float high; /* how far above them it wants its people (levels) */ int levels; /* how far it raises the ground at a time */ bool flag; /* it plants the flag on the hill */ bool casts; } gs_fight;
 typedef enum { GS_INTENT_REST, GS_INTENT_LEVEL, GS_INTENT_ROOM, GS_INTENT_BRIDGE, GS_INTENT_SAVE, GS_INTENT_RALLY, GS_INTENT_WAR, GS_INTENT_DEFEND, GS_INTENT_WATCH, GS_INTENT_POWER, GS_INTENTS } gs_intent;
 extern const char *const GS_INTENT_SAYS[GS_INTENTS];
 
@@ -60,6 +62,8 @@ typedef struct gs_god {
   float want_m;        /* and what it began with */
   float pw_x, pw_z;    /* where */
   int32_t pw_t, pw_at; /* ticks its hand has gathered over the place; the second it thinks of one next */
+  int32_t bt; int bx, bz, bdir, bh; /* the last battle: when it thinks of the land next; the point it is at */
+  bool bflag;
   int32_t tried[GS_MAX_SETTLE]; /* the tick a home's ground was last worked */
 } gs_god;
 

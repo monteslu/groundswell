@@ -204,25 +204,71 @@ t3_geometry *gm_sash(void) { /* a broad belt with its end hanging, and a kerchie
   quad((v3){ -0.010f, 0.595f, 0.080f }, (v3){ 0.010f, 0.595f, 0.080f }, (v3){ 0.048f, 0.668f, 0.078f }, (v3){ -0.048f, 0.668f, 0.078f }, dim(w, 0.85f), w);
   return done();
 }
+/* a face, modelled rather than stuck on: how far its surface stands out of a plain skull's at a place across and up it
+ * (x, y), and the skin's colour there */
+static float bump(float u, float w) { return expf(-(u / w) * (u / w)); }
+static float face_out(float x, float y) {
+  float ax = fabsf(x), d = 0;
+  float t = (0.900f - y) / 0.046f, nose = t < 0 ? 0 : t < 1 ? 0.004f + 0.021f * powf(t, 1.25f) : 0.025f * bump(t - 1, 0.17f);
+  d += nose * bump(x, 0.0085f + 0.0065f * (t < 0 ? 0 : t > 1 ? 1 : t));
+  d -= 0.0095f * bump(ax - 0.031f, 0.0150f) * bump(y - 0.883f, 0.0095f); /* the eyes' hollows, the brow over them */
+  d += 0.0050f * bump(y - 0.9045f, 0.0075f) * bump(ax - 0.026f, 0.026f);
+  d += 0.0055f * bump(ax - 0.047f, 0.017f) * bump(y - 0.862f, 0.013f); /* cheekbones, and the cheek falling in under them */
+  d -= 0.0035f * bump(ax - 0.044f, 0.014f) * bump(y - 0.830f, 0.014f);
+  d += (0.0042f * bump(y - 0.8275f, 0.0036f) + 0.0052f * bump(y - 0.8160f, 0.0042f) - 0.0030f * bump(y - 0.8222f, 0.0024f)) * bump(x, 0.0195f); /* lips */
+  d += 0.0050f * bump(y - 0.7930f, 0.0085f) * bump(x, 0.020f); /* the chin */
+  return d;
+}
+static col face_tint(float x, float y, float front) {
+  float ax = fabsf(x), lip = (bump(y - 0.8275f, 0.0042f) + bump(y - 0.8160f, 0.0050f)) * (ax < 0.020f ? 1 : bump(ax - 0.020f, 0.004f)), flush = 0.55f * bump(ax - 0.044f, 0.020f) * bump(y - 0.856f, 0.016f) + 0.55f * bump(x, 0.011f) * bump(y - 0.856f, 0.010f);
+  col c = { 1, 1, 1 };
+#define TO(r_, g_, b_, k_) do { float k__ = (k_) * front; k__ = k__ > 1 ? 1 : k__; c.r += ((r_) - c.r) * k__, c.g += ((g_) - c.g) * k__, c.b += ((b_) - c.b) * k__; } while (0)
+  TO(1.06f, 0.86f, 0.79f, flush);
+  TO(0.80f, 0.49f, 0.44f, lip * 0.85f);
+  TO(0.34f, 0.16f, 0.13f, 0.9f * bump(y - 0.8222f, 0.0022f) * (ax < 0.018f ? 1 : bump(ax - 0.018f, 0.004f))); /* the mouth's line */
+  TO(0.72f, 0.66f, 0.64f, 0.75f * bump(ax - 0.030f, 0.0165f) * bump(y - 0.885f, 0.0125f));
+  TO(0.26f, 0.22f, 0.20f, 0.92f * bump(y - 0.9075f - 0.10f * (0.030f - ax) * (ax > 0.03f), 0.0042f) * bump(ax - 0.030f, 0.0185f)); /* the brows */
+  TO(0.60f, 0.46f, 0.42f, 0.8f * bump(ax - 0.0075f, 0.0035f) * bump(y - 0.8475f, 0.0030f)); /* nostrils */
+#undef TO
+  float under = y < 0.80f ? 0.80f + 0.20f * fmaxf(0, (y - 0.776f) / 0.024f) : 1;
+  return (col){ c.r * under, c.g * under, c.b * under };
+}
 t3_geometry *gm_head(void) {
-  col s = rgb(1, 1, 1), eye = rgb(0.045f, 0.030f, 0.025f), red = rgb(1.04f, 0.66f, 0.58f);
+  col s = rgb(1, 1, 1);
   LOFT(9, 0, s, { 0.700f, 0.040f, 0.036f, -0.006f, 0, 0.55f }, { 0.740f, 0.030f, 0.030f, -0.004f, 0, 0.66f }, { 0.800f, 0.029f, 0.031f, 0, 0, 0.62f }); /* the neck */
   int at = M.nv;
   /* from the chin up: the jaw narrow, the cheeks, the brow, the crown of the skull */
-  LOFT(16, 0, s, { 0.776f, 0.004f, 0.004f, 0.040f, 0, 0.72f }, { 0.780f, 0.026f, 0.026f, 0.032f, 0, 0.76f }, { 0.797f, 0.046f, 0.052f, 0.018f, 0, 0.88f }, { 0.828f, 0.064f, 0.072f, 0.006f, 0, 0.98f }, { 0.862f, 0.075f, 0.083f, 0, 0, 1.02f },
-       { 0.895f, 0.079f, 0.087f, -0.003f, 0, 1.0f }, { 0.925f, 0.075f, 0.084f, -0.006f, 0, 1.0f }, { 0.955f, 0.058f, 0.066f, -0.008f, 0, 1.0f }, { 0.974f, 0.030f, 0.034f, -0.010f, 0, 1.0f }, { 0.980f, 0.003f, 0.003f, -0.010f, 0, 1.0f });
-  if (gm_coarse) { tip_from(at, 0.80f, LOOK_UP), drawn_in(at); return done(); }
-  ball(0, 0.862f, 0.084f, 0.0125f, 0.026f, 0.017f, 7, 0, 0, 0, dim(s, 0.72f), dim(s, 1.08f)); /* a nose */
-  ball(0, 0.853f, 0.092f, 0.0155f, 0.011f, 0.015f, 7, 0, 0, 0, dim(red, 0.75f), dim(red, 1.05f));
-  ball(0, 0.820f, 0.068f, 0.024f, 0.0055f, 0.010f, 7, 0, 0, 0, dim(red, 0.42f), dim(red, 0.5f)); /* the mouth, and the lip under it */
-  ball(0, 0.811f, 0.066f, 0.017f, 0.006f, 0.010f, 7, 0, 0, 0, dim(red, 0.75f), dim(red, 0.95f));
-  for (int i = -1; i <= 1; i += 2) {
+  static const ring_ SKULL[10] = { { 0.776f, 0.004f, 0.004f, 0.040f, 0, 0.72f }, { 0.780f, 0.026f, 0.026f, 0.032f, 0, 0.76f }, { 0.797f, 0.046f, 0.052f, 0.018f, 0, 0.88f }, { 0.828f, 0.063f, 0.070f, 0.006f, 0, 0.98f }, { 0.862f, 0.074f, 0.081f, 0, 0, 1.02f },
+    { 0.895f, 0.078f, 0.086f, -0.003f, 0, 1.0f }, { 0.925f, 0.075f, 0.084f, -0.006f, 0, 1.0f }, { 0.955f, 0.058f, 0.066f, -0.008f, 0, 1.0f }, { 0.974f, 0.030f, 0.034f, -0.010f, 0, 1.0f }, { 0.980f, 0.003f, 0.003f, -0.010f, 0, 1.0f } };
+  if (gm_coarse) { loft(SKULL, 10, 16, 0, s); tip_from(at, 0.80f, LOOK_UP), drawn_in(at); return done(); }
+  enum { SEG = 24, ROWS = 28 };
+  static const float Y[ROWS] = { 0.776f, 0.780f, 0.787f, 0.795f, 0.803f, 0.810f, 0.816f, 0.8195f, 0.8222f, 0.825f, 0.829f, 0.835f, 0.842f, 0.847f, 0.851f, 0.856f, 0.862f, 0.870f, 0.877f, 0.883f, 0.889f, 0.896f, 0.903f, 0.909f, 0.917f, 0.936f, 0.962f, 0.980f };
+  int base = M.nv;
+  for (int j = 0; j < ROWS; j++)
+    for (int i = 0; i <= SEG; i++) {
+      float t = (float)(i % SEG) / (float)SEG * 2 - 1, an = PI * (0.42f * t + 0.58f * t * t * t), f = cosf(an) > 0 ? cosf(an) : 0; /* (closer together before than behind) */
+      int q = 0;
+      while (q < 8 && Y[j] > SKULL[q + 1].y) q++;
+      float k = (Y[j] - SKULL[q].y) / (SKULL[q + 1].y - SKULL[q].y), rx = SKULL[q].rx + (SKULL[q + 1].rx - SKULL[q].rx) * k, rz = SKULL[q].rz + (SKULL[q + 1].rz - SKULL[q].rz) * k, cz = SKULL[q].cz + (SKULL[q + 1].cz - SKULL[q].cz) * k;
+      float x = sinf(an) * rx, w = f * f * (3 - 2 * f), out = face_out(x, Y[j]) * w;
+      vert((v3){ x * (1 + out * 2), Y[j], cz + cosf(an) * rz + out }, (v3){ 0, 1, 0 }, face_tint(x, Y[j], w));
+    }
+  for (int j = 0; j < ROWS; j++)
+    for (int i = 0; i <= SEG; i++) {
+#define P_(j_, i_) (v3){ M.p[(base + (j_) * (SEG + 1) + (i_)) * 3], M.p[(base + (j_) * (SEG + 1) + (i_)) * 3 + 1], M.p[(base + (j_) * (SEG + 1) + (i_)) * 3 + 2] }
+      v3 nn = cross(sub(P_(j, (i + 1) % SEG), P_(j, (i + SEG - 1) % SEG)), sub(P_(j + 1 < ROWS ? j + 1 : j, i), P_(j > 0 ? j - 1 : j, i)));
+#undef P_
+      float len = sqrtf(nn.x * nn.x + nn.y * nn.y + nn.z * nn.z) + 1e-9f, *n = M.n + (base + j * (SEG + 1) + i) * 3;
+      float sg = nn.x * M.p[(base + j * (SEG + 1) + i) * 3] + nn.z * M.p[(base + j * (SEG + 1) + i) * 3 + 2] + nn.y * (Y[j] - 0.88f) < 0 ? -1.0f : 1.0f;
+      n[0] = sg * nn.x / len, n[1] = sg * nn.y / len, n[2] = sg * nn.z / len;
+      if (j + 1 < ROWS && i < SEG) { int p = base + j * (SEG + 1) + i, u = p + SEG + 1; tri(p, p + 1, u + 1), tri(p, u + 1, u); }
+    }
+  for (int i = -1; i <= 1; i += 2) { /* the eyes, under their lids; the ears */
     float x = (float)i;
-    ball(x * 0.030f, 0.883f, 0.070f, 0.0165f, 0.0120f, 0.0120f, 8, 0, 0, 0, rgb(1.25f, 1.45f, 1.6f), rgb(1.35f, 1.6f, 1.8f)); /* the white, the eye */
-    ball(x * 0.029f, 0.884f, 0.0795f, 0.0088f, 0.0100f, 0.0050f, 7, 0, 0, 0, eye, eye);
-    ball(x * 0.034f, 0.9085f, 0.072f, 0.0185f, 0.0045f, 0.0100f, 7, 0, 0, 0, dim(s, 0.42f), dim(s, 0.48f)); /* the brow */
-    ball(x * 0.045f, 0.848f, 0.056f, 0.022f, 0.018f, 0.020f, 7, 0, 0, 0, dim(red, 0.95f), dim(red, 1.02f)); /* cheeks the wind has been at */
-    ball(x * 0.080f, 0.872f, -0.004f, 0.011f, 0.026f, 0.017f, 6, 0, 0, 0, dim(red, 0.8f), dim(s, 0.95f)); /* ears */
+    ball(x * 0.0295f, 0.8835f, 0.0700f, 0.0135f, 0.0082f, 0.0085f, 8, 0, 0, 0, rgb(1.5f, 1.9f, 2.4f), rgb(1.3f, 1.6f, 2.0f));
+    ball(x * 0.0290f, 0.8838f, 0.0768f, 0.0066f, 0.0072f, 0.0032f, 7, 0, 0, 0, rgb(0.05f, 0.04f, 0.04f), rgb(0.05f, 0.04f, 0.04f));
+    ball(x * 0.0300f, 0.8900f, 0.0715f, 0.0160f, 0.0032f, 0.0090f, 7, 0, 0, 0, dim(s, 0.45f), dim(s, 0.85f));
+    ball(x * 0.079f, 0.870f, -0.004f, 0.009f, 0.023f, 0.015f, 6, 0, 0, 0, dim(s, 0.78f), dim(s, 0.95f));
   }
   tip_from(at, 0.80f, LOOK_UP), drawn_in(at);
   return done();
@@ -245,12 +291,20 @@ t3_geometry *gm_sleeve(void) { /* to the forearm, rucked a little at the elbow, 
        { -0.150f, 0.0265f, 0.0275f, -0.015f, 0.08f, 0.80f }, { -0.125f, 0.0290f, 0.0300f, -0.013f, 0.05f, 0.95f }, { -0.060f, 0.0320f, 0.0340f, -0.005f, 0.02f, 1.0f }, { -0.015f, 0.0325f, 0.0360f, 0, 0, 1.04f }, { 0.010f, 0.0270f, 0.0320f, 0, 0, 1.08f }, { 0.026f, 0.0140f, 0.0180f, 0, 0, 1.08f }, { 0.033f, 0.001f, 0.001f, 0, 0, 1.08f });
   return done();
 }
-t3_geometry *gm_leg(void) { /* hose in folds at the knee, the calf, a boot with its top turned down */
+/* a leg in two, so that a knee can bend: the hose's thigh, from the hip */
+t3_geometry *gm_leg(void) {
+  col t = rgb(0.33f, 0.22f, 0.12f);
+  ball(0, -GM_KNEE, 0.001f, 0.0395f, 0.038f, 0.0415f, 8, 0, 0, 0, dim(t, 0.80f), dim(t, 0.95f)); /* the knee */
+  LOFT(9, 0.5f, t, { -0.222f, 0.039f, 0.041f, -0.002f, 0.04f, 0.84f }, { -0.195f, 0.041f, 0.043f, -0.001f, 0.07f, 0.84f }, { -0.165f, 0.044f, 0.046f, 0.003f, 0.05f, 1.05f }, { -0.080f, 0.045f, 0.052f, 0.002f, 0.03f, 1.0f }, { -0.020f, 0.036f, 0.047f, 0, 0.02f, 0.9f }, { 0.020f, 0.022f, 0.036f, 0, 0, 0.8f });
+  return done();
+}
+/* and from the knee: the calf, a boot with its top turned down */
+t3_geometry *gm_shin(void) {
   col t = rgb(0.33f, 0.22f, 0.12f), b = rgb(0.085f, 0.048f, 0.026f);
-  LOFT(9, 0.5f, t, { -0.300f, 0.036f, 0.037f, -0.004f, 0, 0.75f }, { -0.235f, 0.041f, 0.044f, -0.008f, 0.03f, 0.95f }, { -0.195f, 0.041f, 0.042f, -0.002f, 0.07f, 0.80f }, { -0.165f, 0.044f, 0.046f, 0.004f, 0.05f, 1.05f }, { -0.080f, 0.044f, 0.051f, 0.002f, 0.03f, 1.0f }, { -0.020f, 0.036f, 0.047f, 0, 0.02f, 0.9f }, { 0.020f, 0.022f, 0.036f, 0, 0, 0.8f });
-  LOFT(9, 0, b, { -0.425f, 0.030f, 0.036f, 0, 0, 0.8f }, { -0.395f, 0.033f, 0.036f, 0, 0, 1.0f }, { -0.330f, 0.040f, 0.042f, -0.004f, 0.04f, 1.2f }, { -0.292f, 0.043f, 0.045f, -0.005f, 0.02f, 1.4f }, { -0.290f, 0.050f, 0.052f, -0.005f, 0, 2.4f }, { -0.268f, 0.050f, 0.052f, -0.005f, 0, 2.7f }, { -0.264f, 0.040f, 0.042f, -0.005f, 0, 1.2f });
-  ball(0, -0.418f, 0.026f, 0.034f, 0.030f, 0.066f, 8, 0, 0, 0, dim(b, 0.6f), dim(b, 1.5f)); /* the foot */
-  box(0, -0.44f, 0.024f, 0.060f, 0.014f, 0.124f, 0, dim(b, 0.6f));
+  LOFT(9, 0.5f, t, { -0.300f + GM_KNEE, 0.036f, 0.037f, -0.004f, 0, 0.75f }, { -0.240f + GM_KNEE, 0.041f, 0.044f, -0.008f, 0.03f, 0.95f }, { -0.205f + GM_KNEE, 0.0395f, 0.040f, -0.002f, 0.05f, 0.84f }, { -0.190f + GM_KNEE, 0.030f, 0.030f, 0, 0, 0.8f });
+  LOFT(9, 0, b, { -0.425f + GM_KNEE, 0.030f, 0.036f, 0, 0, 0.8f }, { -0.395f + GM_KNEE, 0.033f, 0.036f, 0, 0, 1.0f }, { -0.330f + GM_KNEE, 0.040f, 0.042f, -0.004f, 0.04f, 1.2f }, { -0.292f + GM_KNEE, 0.043f, 0.045f, -0.005f, 0.02f, 1.4f }, { -0.290f + GM_KNEE, 0.050f, 0.052f, -0.005f, 0, 2.4f }, { -0.268f + GM_KNEE, 0.050f, 0.052f, -0.005f, 0, 2.7f }, { -0.264f + GM_KNEE, 0.040f, 0.042f, -0.005f, 0, 1.2f });
+  ball(0, -0.418f + GM_KNEE, 0.026f, 0.034f, 0.030f, 0.066f, 8, 0, 0, 0, dim(b, 0.6f), dim(b, 1.5f)); /* the foot */
+  box(0, -0.44f + GM_KNEE, 0.024f, 0.060f, 0.014f, 0.124f, 0, dim(b, 0.6f));
   return done();
 }
 t3_geometry *gm_hoe(void) {
@@ -663,14 +717,14 @@ t3_geometry *gm_boat(void) {
 /* a cap of hair over the skull, combed: from its hem (a share of the way down the head: a fringe before, the nape
  * behind) to the crown */
 static void scalp(float fringe, float nape, float thick, float seed, col w) {
-  int seg = gm_coarse ? 9 : 18, rows = gm_coarse ? 4 : 7, base = M.nv;
+  int seg = gm_coarse ? 9 : 34, rows = gm_coarse ? 4 : 7, base = M.nv;
   for (int j = 0; j <= rows; j++)
     for (int i = 0; i <= seg; i++) {
       float ph = (float)(i % seg) / (float)seg * 2 * PI, front = sinf(ph) * 0.5f + 0.5f; /* +z is the face */
       float low = nape + (fringe - nape) * front * front * (3 - 2 * front), v = low * (float)j / (float)rows; /* 0 the crown, 1 the chin */
-      float th = v * PI, comb = 0.55f * cosf(9 * ph + seed + v * 3) + 0.45f * cosf(14 * ph - seed * 2 + v * 4), r = 1 + thick * (0.9f + 0.35f * comb * (0.4f + 0.6f * (float)j / (float)rows));
+      float th = v * PI, comb = gm_coarse ? 0.55f * cosf(9 * ph + seed + v * 3) + 0.45f * cosf(14 * ph - seed * 2 + v * 4) : 0.42f * cosf(9 * ph + seed + v * 5) + 0.33f * cosf(17 * ph - seed * 2 + v * 7) + 0.30f * (hashf(i % seg, (int)(seed * 7)) * 2 - 1), r = 1 + thick * (0.9f + 0.35f * comb * (0.4f + 0.6f * (float)j / (float)rows));
       v3 d = { sinf(th) * cosf(ph), cosf(th), sinf(th) * sinf(ph) };
-      col c = dim(w, (0.80f + 0.22f * comb) * (0.72f + 0.34f * (d.y * 0.5f + 0.5f)));
+      col c = dim(w, (0.80f + (gm_coarse ? 0.22f : 0.34f) * comb) * (0.72f + 0.34f * (d.y * 0.5f + 0.5f)));
       vert((v3){ d.x * 0.079f * r, 0.886f + d.y * 0.096f * r, -0.006f + d.z * 0.087f * r }, (v3){ d.x + 0.25f * comb * -sinf(ph), d.y, d.z + 0.25f * comb * cosf(ph) }, c);
     }
   for (int j = 0; j < rows; j++)

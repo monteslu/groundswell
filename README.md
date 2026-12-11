@@ -5,18 +5,18 @@ anyone an order. You raise and lower the land, and your people find the flat gro
 fields, and spread. Plant the rally flag and they come to it. Across the sea another god is doing the same for its own
 people, and the world is not big enough for both.
 
-![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/vale-1.jpg)
+![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/hill-1.jpg)
 
 | | |
 |---|---|
-| ![Close: the people of a homestead dance on their green](games/groundswell/art/vale-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/vale-3.jpg) |
-| ![The Groundswell: everyone left fights for the hill in the middle of the world](games/groundswell/art/vale-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/vale-5.jpg) |
+| ![Close: the people of a homestead dance on their green](games/groundswell/art/hill-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/hill-3.jpg) |
+| ![The last battle: two peoples meet in ranks on the hill in the middle of the world](games/groundswell/art/hill-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/hill-5.jpg) |
 
 | | |
 |---|---|
-| ![The Firemount: lava runs down a new mountain to the sea, and the woods burn](games/groundswell/art/vale-power-3.jpg) | ![The Great Tide: the sea comes in over the low land and its homes](games/groundswell/art/vale-power-4.jpg) |
-| ![The Landbreak: the ground torn open under a town](games/groundswell/art/vale-power-1.jpg) | ![The Mire: homes going under in a bog](games/groundswell/art/vale-power-2.jpg) |
-| ![The Champion: one of the enemy made a hero, sword alight, at a castle gate](games/groundswell/art/vale-power-5.jpg) | ![The Call: the hill at the heart of the sea heaves up early](games/groundswell/art/vale-power-6.jpg) |
+| ![The Firemount: lava runs down a new mountain to the sea, and the woods burn](games/groundswell/art/hill-power-3.jpg) | ![The Great Tide: the sea comes in over the low land and its homes](games/groundswell/art/hill-power-4.jpg) |
+| ![The Landbreak: the ground torn open under a town](games/groundswell/art/hill-power-1.jpg) | ![The Mire: homes going under in a bog](games/groundswell/art/hill-power-2.jpg) |
+| ![The Champion: one of the enemy made a hero, sword alight, at a castle gate](games/groundswell/art/hill-power-5.jpg) | ![The Call: the hill at the heart of the sea heaves up early](games/groundswell/art/hill-power-6.jpg) |
 
 It ships as one cart, `groundswell.wasc`: the same file runs on WebGPU where a host has it and on GL where it does
 not. It is played on a pad (a touch host draws one on screen).
@@ -97,7 +97,11 @@ how clever the hand is, never in what it is given.
 Raise a bridge of land to reach it, or wait for its own. Set your people to Fight and they storm its homes; every band at
 a home's walls counts, so strike together. A home taken is yours, and some of its people with it. Leave the rival no people and you have won; lose all of yours and it has. A match cannot go on for
 ever: after sixteen minutes the Groundswell comes. A hill heaves up out of the sea in the middle of the world, every
-home empties, and both peoples march to one last battle.
+home empties, and both peoples march to one last battle. They draw up in ranks on either side of the hill, and meet. You
+can still shape the land under them: whoever stands higher strikes harder, whoever stands in water hardly strikes at
+all, and where dry ground is narrow the bigger host cannot bring all its people to bear. Plant the flag and your people
+stand there; choose Fight and they go for the rival. The first four powers can still be cast. When one people has ten
+times the other's, or after four minutes, it is over.
 
 ## Building
 
@@ -106,6 +110,7 @@ scripts/fetch-deps.sh               # the pinned engine SDKs (scripts/deps.lock)
 scripts/build.sh                    # this machine's build and the cart (build/cart-wgpu/carts/groundswell.wasc)
 node tests/groundswell-rules.mjs    # the rules, with no GPU
 node tests/groundswell-campaign.mjs # every world of the voyage, played by a bot
+node tests/groundswell-last.mjs     # the last battle alone, at set odds
 ```
 
 ## Credits

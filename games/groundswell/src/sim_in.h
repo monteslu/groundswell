@@ -14,5 +14,9 @@ void gsi_ruin(gs_world *g, int i, int why, float share);
 void gsi_phase(gs_world *g, gs_phase p);
 /* a world laid down by hand (worlds.c) is ready to play: the fields, the room and the reaches worked out */
 void gsi_begin(gs_world *g);
+/* the nearest of the other people's bands within r tiles, or -1; the way along a field (gs_flow), and a step of it */
+int gsi_nearest_enemy(const gs_world *g, int i, float r);
+bool gsi_flow_path(gs_world *g, int i, int k, int most);
+void gsi_move_along(gs_world *g, int i);
 void gsi_wake(gs_world *g, int cx, int cz);
 #endif

@@ -1,5 +1,6 @@
 /* The powers' rules (powers.h): no engine calls, deterministic. */
 #include "powers.h"
+#include "battle.h"
 #include "sim_in.h"
 
 #include <math.h>
@@ -77,18 +78,18 @@ static bool at_work(const gs_world *g, int power, int f) {
 }
 int gs_power_test(const gs_world *g, int f, int power, float x, float z) {
   if (power < 0 || power >= GS_POWERS || !(g->allow[f] >> power & 1)) return GS_NO_POWER;
-  if (power < 0 || power >= GS_POWERS || g->phase >= GS_CLASH) return GS_NO_TIME;
+  if (power < 0 || power >= GS_POWERS || g->phase >= GS_OVER || (g->phase == GS_CLASH && power >= GS_P_TIDE)) return GS_NO_TIME;
   if (power == GS_P_CALL && (g->phase != GS_PLAYING || gs_seconds_left(g) < 180 || g->tick < 240 * GS_TPS)) return GS_NO_TIME;
   if (at_work(g, power, power == GS_P_HERO ? f : -1)) return GS_NO_TIME;
   if (power == GS_P_HERO) {
     for (int i = 0; i < g->nwk; i++)
       if (g->wk[i].alive && g->wk[i].hero && g->wk[i].faction == f) return GS_NO_TIME;
-    if (g->foe_steps[f] >= GS_FAR) return GS_NO_WAY;
+    if (g->foe_steps[f] >= GS_FAR && g->phase != GS_CLASH) return GS_NO_WAY;
   }
   bool room = false;
   for (int i = 0; i < GS_ACTS; i++) room = room || !g->act[i].on;
   if (!room) return GS_NO_TIME;
-  if (power != GS_P_CALL && g->settles[1 - f] <= GS_MERCY) return GS_NO_MERCY;
+  if (power != GS_P_CALL && g->phase != GS_CLASH && g->settles[1 - f] <= GS_MERCY) return GS_NO_MERCY;
   if (GS_POWER_R[power] > 0 && (x < 18 || z < 18 || x > GS_W - 18 || z > GS_W - 18)) return GS_NO_PLACE;
   if (g->mana[f] < GS_POWER_PRICE[power]) return GS_NO_MANA;
   return 1;
@@ -127,6 +128,16 @@ void gs_power_hits(const gs_world *g, int f, int power, float x, float z, int *h
     }
     if (s->faction == f) o++;
     else n++, p += s->pop;
+  }
+  if (g->phase == GS_CLASH) { /* (in the last battle: the people there. own: bands of the caster's) */
+    n = p = o = 0;
+    for (int i = 0; i < g->nwk; i++) {
+      const gs_walker *w = &g->wk[i];
+      float dx = w->x - x, dz = w->z - z;
+      if (!w->alive || dx * dx + dz * dz > R * R) continue;
+      if (w->faction == f) o++;
+      else p += w->str;
+    }
   }
   *homes = n, *people = p, *own = o;
 }
@@ -443,7 +454,8 @@ void gs_powers_tick(gs_world *g) {
     if (!a->on) continue;
     int32_t age = gs_act_age(g, a);
     if (age == 0) gsi_event(g, GS_EV_STRIKE, a->x, a->z, a->power, a->f, i);
-    if (g->phase >= GS_CLASH && a->power != GS_P_TIDE) { a->on = a->power == GS_P_MOUNT && age < LASTS[a->power]; if (!a->on) continue; }
+    if (g->phase == GS_CLASH && a->power == GS_P_QUAKE && age == GS_QUAKE_T / 2) gsi_battle_torn(g, a);
+    if (g->phase >= GS_OVER && a->power != GS_P_TIDE) { a->on = a->power == GS_P_MOUNT && age < LASTS[a->power]; if (!a->on) continue; }
     switch (a->power) {
     case GS_P_QUAKE: quake_tick(g, a); break;
     case GS_P_MIRE: mire_tick(g, a); break;

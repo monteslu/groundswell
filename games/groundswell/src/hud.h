@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include "cartwheel/render2d.h"
 #include "cartwheel/input.h"
+#include "battle.h"
 #include "god.h"
 #include "sim.h"
 #include "view.h"

@@ -21,7 +21,7 @@
 #define MARK_V 4096
 #define CRACK_V 4096
 
-typedef struct { float x, y, z, vx, vy, vz, t, life, s0, s1, r, g, b, cover, flame, glow, seed, drag, fall, from, wind; } cloud;
+typedef struct { float x, y, z, vx, vy, vz, t, life, s0, s1, r, g, b, cover, flame, glow, seed, drag, fall, from, wind; bool spray; /* drops of water, not smoke */ } cloud;
 typedef struct { float x, y, z, vx, vy, vz, rx, ry, sp, s, t, hot; bool on, plank; } stone;
 static struct {
   cw_node root;
@@ -414,6 +414,11 @@ static void mire_fx(const gs_world *g, const gs_act *a, float dt) {
   }
 }
 
+/* a burst of spray: drops thrown up that fall back, in a thin mist */
+static void spray_at(float x, float y, float z, float vx, float vz, float k) {
+  cloud *c = add(x, y, z, vx + (frand() - 0.5f) * 0.9f, 1.5f + 1.5f * frand() * k, vz + (frand() - 0.5f) * 0.9f, 0.75f + 0.45f * frand(), 0.45f + 0.25f * frand(), 1.25f + 0.7f * frand(), 0.92f, 0.97f, 1.0f, 0.75f);
+  if (c) c->fall = 4.2f, c->drag = 0.3f, c->spray = true;
+}
 static void tears_frame(gs_world *g);
 static int NTR;
 static const gs_world *LASTW;
@@ -428,8 +433,7 @@ static void tide_fx(const gs_world *g, float dt) {
     if (tx < 2 || tz < 2 || tx > GS_W - 3 || tz > GS_W - 3 || g->w[tz][tx] < 0.02f || g->gr[tz][tx] < 0.7f) continue;
     float crest = fx_bore(g, tx, tz);
     if (crest > 0.35f) {
-      cloud *c = add(x, F.sea * UNIT + 0.45f, z, (frand() - 0.5f) * 0.8f, 1.1f + 0.9f * frand(), (frand() - 0.5f) * 0.8f, 1.2f + 0.5f * frand(), 0.5f, 1.5f, 1.0f, 1.03f, 1.05f, 0.6f);
-      if (c) c->fall = 2.2f, c->from = 0.45f;
+      if (frand() < 0.6f) spray_at(x, F.sea * UNIT + 0.25f, z, 0, 0, 0.6f);
       continue;
     }
   }
@@ -513,7 +517,7 @@ static void wave_frame(const gs_world *g) {
           for (int q = 0; q < 9; q++) on += g->gr[clampi(z0 + (int)(ez[e] + gz[e] * 1.0f + 0.5f) - 1 + q / 3, 0, GS_W - 1)][clampi(x0 + (int)(ex[e] + gx[e] * 1.0f + 0.5f) - 1 + q % 3, 0, GS_W - 1)] < GS_TIDE_H;
           hh[e] = (b && b < 40 ? (float)b / 40 : b ? 1 : 0.4f) * (float)on / 9;
         }
-        if (hh[0] + hh[1] < 0.5f) continue;
+        if (hh[0] + hh[1] < 0.5f || hh[0] < 0.34f || hh[1] < 0.34f) continue; /* (nor up against one) */
         for (int q = 0; q < 3 && WN + 2 < WAVE_S; q++) {
           for (int e = 0; e < 2; e++) {
             float t = ((float)q + (float)e) / 3, dx = gx[0] + (gx[1] - gx[0]) * t, dz = gz[0] + (gz[1] - gz[0]) * t, l = sqrtf(dx * dx + dz * dz) + 1e-4f;
@@ -527,8 +531,7 @@ static void wave_frame(const gs_world *g) {
           for (int i = 0; i + 1 < WAVE_P; i++) idx[k++] = (uint16_t)(A + i), idx[k++] = (uint16_t)(A + i + 1), idx[k++] = (uint16_t)(B + i), idx[k++] = (uint16_t)(B + i), idx[k++] = (uint16_t)(A + i + 1), idx[k++] = (uint16_t)(B + i + 1);
           if (frand() < 0.16f) {
             float px = (float)x0 + 0.5f + ex[0] + gx[0] * 0.4f, pz = (float)z0 + 0.5f + ez[0] + gz[0] * 0.4f;
-            cloud *c = add(px, F.sea * UNIT + 0.75f * hh[0], pz, gx[0] * 2.2f + (frand() - 0.5f), 0.9f + 0.9f * frand(), gz[0] * 2.2f + (frand() - 0.5f), 0.9f + 0.4f * frand(), 0.5f, 1.5f, 1.0f, 1.02f, 1.04f, 0.5f);
-            if (c) c->fall = 2.4f, c->from = 0.5f;
+            spray_at(px, F.sea * UNIT + 0.7f * hh[0], pz, gx[0] * 1.8f, gz[0] * 1.8f, 1);
           }
         }
       }
@@ -811,7 +814,7 @@ static void clouds_frame(float yaw, float pitch, float dt) {
     tn[i * 3] = c->r, tn[i * 3 + 1] = c->g, tn[i * 3 + 2] = c->b;
     /* in softly, out slowly: nothing flashes */
     float in = fminf(1, c->t / (c->flame > 0 ? 0.16f : 0.22f)), out = fminf(1, (1 - u) * (c->flame > 0 ? 2.2f : 2.0f));
-    fx[i * 4] = (c->from + (1 - c->from) * u) * 15, fx[i * 4 + 1] = c->cover * in * out, fx[i * 4 + 2] = c->flame, fx[i * 4 + 3] = c->flame > 0 ? (c->fall > 0 ? 3 : c->seed) : c->glow * fmaxf(0, 1 - u * 1.7f);
+    fx[i * 4] = (c->from + (1 - c->from) * u) * 15, fx[i * 4 + 1] = c->cover * in * out, fx[i * 4 + 2] = c->spray ? 2 : c->flame, fx[i * 4 + 3] = c->spray ? c->seed : c->flame > 0 ? (c->fall > 0 ? 3 : c->seed) : c->glow * fmaxf(0, 1 - u * 1.7f);
   }
   F.clouds->count = F.n;
   upload(F.clouds);

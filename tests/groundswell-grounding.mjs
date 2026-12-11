@@ -1,9 +1,9 @@
 // Nothing floats: the bot's game on romdev, swept over both peoples' islands (the view jumped across them) at three
 // moments, and in worlds of the campaign, every drawn home, tree and walker measured against the land as shown, and every person's legs and arms
-// against its body (a row where no person was measured fails). CONTROLS: everything lifted half a metre, and people bent at the feet instead of the hip, must fail.   node tests/groundswell-grounding.mjs [--gpu gl|webgpu]
+// against its body (a row where no person was measured fails). CONTROLS: everything lifted half a metre, people six centimetres into the ground, and people bent at the feet instead of the hip, must fail.   node tests/groundswell-grounding.mjs [--gpu gl|webgpu]
 import { openCart } from './lib/romdev.mjs';
 const gpu = process.argv.includes('--gpu') ? process.argv[process.argv.indexOf('--gpu') + 1] : 'webgpu';
-const KINDS = { homes: 0.03, trees: 0.03, legs: 0.08, hips: 0.03, shoulders: 0.03 }; /* metres: a step's bob; a joint's give */
+const KINDS = { homes: 0.03, trees: 0.03, legs: 0.08, deep: 0.04, hips: 0.03, shoulders: 0.03 }; /* metres: a step's bob; a joint's give */
 const bad = (g) => Object.keys(KINDS).filter((k) => g[k] > KINDS[k]);
 /* a row whose people were never there to measure cannot pass on them */
 const unseen = (g) => !(g.people > 0) || !(g.hips >= 0) || !(g.shoulders >= 0) || !(g.legs > -1);
@@ -52,6 +52,9 @@ try {
   const c = await h.command('grounding 0.6');
   console.log(`${bad(c).length ? 'ok   control fails as it must' : 'FAIL control passed'}: ${JSON.stringify(c)}`);
   if (!bad(c).length) failed++;
+  const under = await h.command('grounding -0.06');
+  console.log(`${bad(under).includes('deep') ? 'ok   control fails as it must' : 'FAIL control passed'} (everybody six centimetres into the ground): ${JSON.stringify(under)}`);
+  if (!bad(under).includes('deep')) failed++;
   await h.command('joints old');
   await h.step(4);
   const j = await h.command('joints old');

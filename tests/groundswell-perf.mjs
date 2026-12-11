@@ -9,6 +9,7 @@
 //   landbreak, mire, firemount, tide   each power struck on the showcase's town, timed through the whole of it (--powers: these alone)
 //   gather, fight   the mode changed as the timing starts: every walker plans a new way
 //   --worlds    only the campaign's: its map, and one world of each look late in its match, wide
+//   --clash     only the last battle, two hosts of 65 bands meeting on the hill
 //   --woods     only a wood on every tile, at the three zooms
 //   node tests/groundswell-perf.mjs [--gpu gl|webgpu|both] [--frames n]
 import { openCart, call } from './lib/romdev.mjs';
@@ -75,6 +76,14 @@ for (const gpu of gpus) {
       await h.command('goto 64 150');
       await h.command('woods 1');
       for (const [z, n] of [[0, 'woods close'], [1, 'woods'], [2, 'woods wide']]) { await h.command(`step ${z}`); await h.step(150); console.log(`  ${(await h.state())['view.trees']} things grow`); await measure(h, gpu, n); }
+      continue;
+    }
+    if (argv.includes('--clash')) { // the last battle at its thickest, at the three zooms, and the town close up
+      await h.command('step 0'), await h.step(120), await measure(h, gpu, 'close');
+      await h.command('seed 2'), await h.command('clash 65 65 20');
+      await h.step(420);
+      for (const [z, n] of [[1, 'clash'], [0, 'clash close'], [2, 'clash wide']]) { await h.command(`step ${z}`); await h.step(100); await measure(h, gpu, n); }
+      console.log(`  missing programs: ${(await h.state())['cw.three.missing'] ?? '?'}`);
       continue;
     }
     if (argv.includes('--powers')) {

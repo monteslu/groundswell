@@ -1,7 +1,7 @@
 // Groundswell: smoke, steam, ash, dust and flame: one sheet of billboards, its colours laid on premultiplied so that
 // flame adds its light and smoke hides what is behind it, all in one draw.
 //   fx (per instance)  x how far through its life a billow is (0..15: frames of the sheet), y how much it hides,
-//                      z 0 smoke, 1 flame, w how much fire lights it from beneath (a flame: another of its kind; over 2 an ember)
+//                      z 0 smoke, 1 flame, 2 spray, w how much fire lights it from beneath (a flame: another of its kind; over 2 an ember)
 //   tint (per instance)  its own colour
 //   smoke   the sheet (assets-src/smoke.mjs): red the sun on it, green the sky, blue its thickness, alpha its cover
 //   noise   a tiling noise; time seconds
@@ -40,5 +40,13 @@ export function surface({ TSL, p, base, caster }) {
   const bead = smoothstep(0.5, 0.0, q.sub(0.5).length()).toVar();
   const isBead = fx.w.greaterThan(2);
   const lit = isBead.select(vec4(mix(vec3(1.6, 0.30, 0.03), vec3(3.4, 1.7, 0.5), bead).mul(bead.mul(bead)).mul(fx.y), bead.mul(0.3)), vec4(flame, smoothstep(0.02, 0.4, heat).mul(fx.y.min(1)).mul(0.82)));
-  return { output: mix(vec4(smoke, a), lit, fx.z) };
+  // spray: drops, more at its heart and fewer as they come down, in a thin mist: no edge to it and no body
+  const c2 = q.sub(0.5), rad = c2.length().mul(2).toVar();
+  const fade = smoothstep(1.0, 0.15, rad).toVar();
+  const d1 = texture(p.noise, q.mul(3.1).add(vec2(fx.w.mul(17.3), fx.w.mul(5.7)))).x, d2 = texture(p.noise, q.mul(6.1).add(vec2(fx.w.mul(3.1), fx.w.mul(11.9)))).x;
+  const soft = texture(p.noise, q.mul(0.45).add(vec2(fx.w.mul(9.1), fx.w.mul(2.3)))).x;
+  const drops = smoothstep(0.60, 0.72, d1.mul(0.55).add(d2.mul(0.45)).add(fade.mul(0.10)).sub(k.mul(0.006))).mul(smoothstep(0.0, 0.5, fade)).toVar();
+  const wet = clamp(drops.mul(0.85).add(fade.mul(fade).mul(soft).mul(0.34)), 0, 1).mul(fx.y).toVar();
+  const spray = vec4(tint.mul(vec3(1.0, 0.98, 0.95)).mul(wet), wet);
+  return { output: fx.z.greaterThan(1.5).select(spray, mix(vec4(smoke, a), lit, fx.z.min(1))) };
 }
