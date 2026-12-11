@@ -76,6 +76,7 @@ static struct {
   int level;                        /* the rival's */
   int mini;                         /* the miniature blur (Settings): 0 or 1 */
   gs_hints hints;
+  int stones; /* how many stones the families brought here (the view's first) */
   gs_hint hint;
   int32_t over_t;                   /* ticks since the match ended */
   const char *banner, *banner2;
@@ -140,7 +141,7 @@ static void enter(void) {
   if (!hud_has(&G.g, G.item)) G.item = HUD_LEVEL;
   G.said_t = 0;
   bot_reset();
-  gv_reset();
+  gv_reset(), G.stones = 0;
   pause_menu();
 }
 static void begin_world(int w) {
@@ -149,6 +150,7 @@ static void begin_world(int w) {
   float xz[12][2];
   int fresh, n = gc_stones(&G.g, xz, 12, &fresh);
   for (int i = 0; i < n; i++) gv_stone(xz[i][0], xz[i][1], i < fresh && i < 2);
+  G.stones = n;
 }
 static float CHART_Z = 3.2f; /* how far off the eye is over the campaign's map */
 static void chart_at(float *x, float *z) { /* where it looks: the island a little above the middle */
@@ -821,6 +823,8 @@ static void tooltip(void) {
       if (tx + dx >= 0 && tz + dz >= 0 && tx + dx < GS_W && tz + dz < GS_W && g->occ[tz + dz][tx + dx]) o = g->occ[tz + dz][tx + dx];
   gv_project(G.cur_x, gv_ground(G.cur_x, G.cur_z), G.cur_z, &G.tip_x, &G.tip_y);
   {
+    float sx, sz;
+    for (int i = 0; i < G.stones && gv_stone_pos(i, &sx, &sz); i++) gc_stone_move(i, sx, sz); /* (where the view keeps them now) */
     const char *two, *one = gc_stone_at(G.cur_x, G.cur_z, &two);
     if (one) { snprintf(G.tip1, sizeof G.tip1, "%s", one), snprintf(G.tip2, sizeof G.tip2, "%s", two); return; }
   }
@@ -1010,6 +1014,14 @@ static void cmd_level(int argc, const char **argv, cw_reply *r) {
   for (int b = z - rr; b <= z + rr; b++)
     for (int a = x - rr; a <= x + rr; a++) gs_set_height(&G.g, a, b, h);
   cw_reply_printf(r, "{\"level\":%d}", h);
+}
+static void cmd_stones(int argc, const char **argv, cw_reply *r) {
+  (void)argc, (void)argv;
+  int near, bad, was;
+  gv_stones_check(&G.g, G.stones, &near, &bad, &was);
+  float x = -1, z = -1;
+  if (G.stones) gv_stone_pos(0, &x, &z);
+  cw_reply_printf(r, "{\"stones\":%d,\"near\":%d,\"bad\":%d,\"bad_where_first_put\":%d,\"first\":[%.2f,%.2f]}", G.stones, near, bad, was, x, z);
 }
 static void cmd_mode(int argc, const char **argv, cw_reply *r) {
   if (argc > 1) gs_set_mode(&G.g, 0, (gs_mode)(atoi(argv[1]) & 3));
@@ -1332,6 +1344,7 @@ static void init(void *u) {
   cw_debug_command("bridge", "bridge: land joins the two first homes", cmd_bridge);
   cw_debug_command("showcase", "showcase: a town by the shore, as it plays", cmd_showcase);
   cw_debug_command("world", "world <1..20> [panel]: a world of the campaign", cmd_world);
+  cw_debug_command("stones", "stones: the families' stones near the view, and how many stand on a field, a yard, a path, a home, water or a slope", cmd_stones);
   cw_debug_command("chart", "chart [n] [lost]: the campaign's map (the first n worlds won, so many of the families lost)", cmd_chart);
   cw_debug_command("ending", "ending: the campaign's", cmd_ending);
   cw_debug_command("joints", "joints [old]: how far the worst person's legs and arms stand from its body", cmd_joints);

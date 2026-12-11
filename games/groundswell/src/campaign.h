@@ -35,6 +35,7 @@ const char *gc_said(void);         /* something to say of a family, or NULL (eac
 /* a home's people ("The Wrens"), or NULL; the stone at a place (tiles), in two lines, or NULL */
 const char *gc_home(const gs_world *g, int settle);
 const char *gc_stone_at(float x, float z, const char **second);
+void gc_stone_move(int i, float x, float z); /* where the view set the i-th stone again (off fields and paths) */
 int gc_stones(const gs_world *g, float (*xz)[2], int most, int *fresh); /* where the stones stand that they brought with them; the first so many are the last world's */
 void gc_over(const gs_world *g);   /* the match has ended (once): what it cost; the save is ready to be written */
 /* the families' names, over those of their homes that are near the cursor (tiles) */

@@ -39,6 +39,10 @@ void gv_init(cw_node root);
 void gv_reset(void);
 /* (after gv_reset) a stone for somebody lost in another world; fresh: some of theirs stand by it a while */
 void gv_stone(float x, float z, bool fresh);
+/* where the i-th stone stands now (the first ones are gv_stone's, in order): set again off fields and paths as they grow */
+bool gv_stone_pos(int i, float *x, float *z);
+/* (debug) of the first n stones, how many stand near the view, how many of those on ground that will not do, and how many would where they were first put */
+void gv_stones_check(const gs_world *g, int n, int *near, int *bad, int *bad_was);
 /* the season what grows is in (a gw_look), and how lit the windows are (0..1) */
 void gv_season(int look, float lamps);
 /* every rendered frame: alpha is the fraction of a tick since the last, dt seconds */

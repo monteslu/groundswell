@@ -90,12 +90,18 @@ export function surface({ TSL, p, base, caster }) {
   const crest = smoothstep(0.55, 1.0, roll).mul(near).mul(lace);
   const run_ = depth.add(sin(t.mul(0.9).add(fm.mul(12.0))).mul(0.045)).add(fn.sub(0.5).mul(0.16)).toVar();
   const wash = float(1).sub(smoothstep(0.0, 0.09, run_)).add(float(1).sub(smoothstep(0.05, 0.26, run_)).mul(lace).mul(0.75)).min(1);
-  const foam = clamp(crest.mul(0.38).add(wash.mul(fn.mul(0.5).add(0.45))).add(fast.mul(smoothstep(0.38, 0.62, fn)).mul(0.8)), 0, 1).mul(smoothstep(0.0, 0.01, depth)).toVar();
+  // (a tide over the land is a sheet of brown water running in, not a field of foam: over its shallows the crests, the
+  // wash and the white of its running fall nearly away, leaving a thin ragged hem where it runs out over the ground. The
+  // wave at its front (fx.c, deeper than any of that) keeps its white. Nothing to read as snow, nothing that tiles)
+  const flood = p.unit.w.mul(smoothstep(0.75, 0.45, depth)).toVar();
+  const running = p.unit.w.mul(float(1).sub(smoothstep(40.0, 45.0, wd.x))).toVar(); // (the sea running in under a tide, not its wave: fx.c marks the wave)
+  const hemFoam = float(1).sub(smoothstep(0.0, 0.05, run_)).mul(lace).mul(flood).mul(0.55);
+  const foam = clamp(crest.mul(0.38).add(wash.mul(fn.mul(0.5).add(0.45))).mul(flood.mul(-0.9).add(1)).add(fast.mul(smoothstep(0.38, 0.62, fn)).mul(0.8).mul(running.mul(-0.8).add(1))).add(hemFoam), 0, 1).mul(smoothstep(0.0, 0.01, depth)).toVar();
   // the sun's sparkle: specks that come and go
   const spark = texture(p.ripples, vec2(xz.x.add(xz.y).mul(0.28), xz.x.sub(xz.y).mul(0.95)).add(vec2(t.mul(0.031), t.mul(0.017)))).x.add(fine.y).add(texture(p.ripples, turned(1.31, 1.9).add(vec2(t.mul(-0.05), t.mul(0.04)))).x.sub(0.5).mul(1.1));
   // (in a broad swathe down the water where the sun lies on it, and in patches; nowhere else)
   const glitter = smoothstep(1.16, 1.62, spark.add(heave.mul(0.10))).mul(smoothstep(0.15, 0.8, depth)).mul(ridge);
-  let col = mix(tint.add(sky.mul(fres)), vec3(0.88, 0.94, 0.97).mul(p.air.rgb.min(1).mul(0.6).add(0.4)), foam);
+  let col = mix(tint.add(sky.mul(fres)), mix(vec3(0.88, 0.94, 0.97), vec3(0.72, 0.68, 0.58), flood).mul(p.air.rgb.min(1).mul(0.6).add(0.4)), foam);
   col = mix(col, vec3(0.33, 0.37, 0.34), smoothstep(0.35, 0.65, nA.x.mul(0.5).add(nB.y.mul(0.5))).mul(p.air.w).mul(0.22));
   const rt = texture(p.reach, xz.mul(0.00390625).add(0.5)).toVar();
   const far = smoothstep(0.52, 0.44, rt.x).mul(p.unit.z).mul(p.unit.y);

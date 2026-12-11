@@ -5,6 +5,10 @@
 // switched every frame), for half a minute: the flash rules, and the hint's own band of the screen may not change more than 4 times in
 // any second. CONTROL, every time: the same frames with the band dimmed and lit again 7.5 times a second must fail; and 0.6.1's cart
 // (GROUNDSWELL_CART_DIR) fails it.
+// A strait bridged as fast as the pad raises land, where the water pushed aside foamed white across it from one frame to
+// the next in 0.6.1: the flash rules, and the strait's mean light (relative luminance, 0 to 1) may rise by at most 0.04
+// within a quarter of a second. CONTROL, every time: the same frames with white swelling over the strait in 8 frames must
+// fail; and 0.6.1's cart fails it (0.095).
 //   node tests/groundswell-flash.mjs [--gpu gl|webgpu] [--only 0,3]
 import { readFileSync, rmSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,13 +19,37 @@ const POWERS = [['landbreak', 560], ['mire', 500], ['champion', 900], ['firemoun
   // the last battle as it is joined, and with a power cast into the thick of it
   ['battle', 1500], ['battle, landbreak', 900], ['battle, firemount', 1500],
   // the hint, in the six worlds that bring a power (9 to 14)
-  ['hint, Table Rock', 1800], ['hint, Sallow Fen', 1800], ['hint, Hearthmoor', 1800], ['hint, The Kettle', 1800], ['hint, Low Country', 1800], ['hint, Far Lights', 1800]];
-const HINTS = 9;
+  ['hint, Table Rock', 1800], ['hint, Sallow Fen', 1800], ['hint, Hearthmoor', 1800], ['hint, The Kettle', 1800], ['hint, Low Country', 1800], ['hint, Far Lights', 1800],
+  // a bridge raised out of the sea across a strait as fast as the pad will do it (a point every 11 frames)
+  ['strait raised fast', 317]];
+const HINTS = 9, STRAIT = 15;
 const only = opt('--only', POWERS.map((_, i) => i).join(',')).split(',').map(Number);
 
 // how often the hint's band of the screen (the line over the bar, 868 to 930 of 1080, the middle three fifths) changes:
 // the most changes in any second, a change being a frame whose band differs from the last one's by more than 6 of 255 on
 // average. With `strobe`, the control: every other four frames' band dimmed to 40%.
+// the strait's (the middle of the picture) mean relative luminance, frame by frame, and its steepest rise within 15 frames;
+// with `wash`, the control: white mixed in over it from frame 100, to half in 8 frames
+function straitRise(file, wash = false) {
+  const b = readFileSync(file);
+  const W = b.readUInt32LE(4), H = b.readUInt32LE(8), F = (b.length - 16) / (W * H * 3);
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const L = [];
+  for (let f = 0; f < F; f++) {
+    const o = 16 + f * W * H * 3, k = wash ? Math.min(0.5, Math.max(0, (f - 100) / 16)) : 0;
+    let sum = 0, n = 0;
+    for (let y = Math.round(H * 0.12); y < Math.round(H * 0.6); y++)
+      for (let x = Math.round(W * 0.35); x < Math.round(W * 0.65); x++) {
+        const i = o + (y * W + x) * 3;
+        sum += (1 - k) * (0.2126 * lin(b[i]) + 0.7152 * lin(b[i + 1]) + 0.0722 * lin(b[i + 2])) + k;
+        n++;
+      }
+    L.push(sum / n);
+  }
+  let worst = 0, at = -1;
+  for (let f = 1; f < F; f++) for (let e = Math.max(0, f - 15); e < f; e++) if (L[f] - L[e] > worst) worst = L[f] - L[e], at = f;
+  return { worst, at };
+}
 function bandChanges(file, strobe = false) {
   const b = readFileSync(file);
   const W = b.readUInt32LE(4), H = b.readUInt32LE(8), F = (b.length - 16) / (W * H * 3);
@@ -54,6 +82,26 @@ for (const p of only) {
   try {
     await h.step(200);
     await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, { frame: h.frame + 40, buttons: ['west'], until: h.frame + 44 }, { frame: h.frame + 100, buttons: ['south'], until: h.frame + 104 }], h.frame + 140);
+    if (p === STRAIT) {
+      // The Skerries a few minutes in, the cursor where the home island looks across to the next; then a point raised
+      // every 11 frames along the way over (A held 8 frames of each), the frames captured from the first press
+      for (const c of ['world 2', 'warp 150', 'warp 140', 'mana 900', 'goto 70.5 118.8', 'step 1']) await h.command(c);
+      await h.step(300);
+      await h.command('goto 70.8 116.2');
+      await h.step(40);
+      const A = { input: { ports: [{ south: true }] } }, none = { input: { ports: [{}] } }, steps = [], commandsAt = [];
+      for (let i = 2, f = 0; i <= 8; i++, f += 11) commandsAt.push({ frame: f, command: `goto ${(69 + i * 0.75).toFixed(2)} ${(117.5 - i * 0.6).toFixed(2)}` }), steps.push({ ...A, frames: 8 }, { ...none, frames: 3 });
+      steps.push({ ...none, frames: 1 });
+      const before = await h.command('mana');
+      const r = await call('frame', { op: 'flash', frames, downscale: 8, steps, commandsAt, path: dump }, h.session, { timeoutMs: 1500000 });
+      const spent = before.mana - (await h.command('mana')).mana;
+      const ok = (r.pass === true || r.result?.pass === true) && r.control?.failsAsItMust === true;
+      const rise = straitRise(dump), control = straitRise(dump, true);
+      const gentle = rise.worst <= 0.04, controlFails = control.worst > 0.04, raised = spent > 20;
+      console.log(`${ok && gentle && controlFails && raised ? 'ok  ' : 'FAIL'} ${name} on ${gpu}: flash ${r.verdict} (${r.summary}); the strait's light rises ${rise.worst.toFixed(3)} at most in a quarter second (at frame ${rise.at}; at most 0.04); control ${control.worst.toFixed(3)} (must be over 0.04); mana spent raising ${spent} (must be over 20)`);
+      if (!(ok && gentle && controlFails && raised)) failed++;
+      continue;
+    }
     if (p >= HINTS) {
       // a minute of the newcomer bot (the hints move on), the world's power cast, then mana
       // for more than one power

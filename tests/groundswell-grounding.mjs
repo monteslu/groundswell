@@ -1,6 +1,6 @@
 // Nothing floats: the bot's game on romdev, swept over both peoples' islands (the view jumped across them) at three
 // moments, and in worlds of the campaign, every drawn home, tree and walker measured against the land as shown, and every person's legs and arms
-// against its body (a row where no person was measured fails). CONTROLS: everything lifted half a metre, people six centimetres into the ground, and people bent at the feet instead of the hip, must fail.   node tests/groundswell-grounding.mjs [--gpu gl|webgpu]
+// against its body (a row where no person was measured fails). CONTROLS: everything lifted half a metre, people six centimetres into the ground, and people bent at the feet instead of the hip, must fail. The families' stones stand off fields, yards and paths, on level ground (CONTROL: where they were first put, some would not).   node tests/groundswell-grounding.mjs [--gpu gl|webgpu]
 import { openCart } from './lib/romdev.mjs';
 const gpu = process.argv.includes('--gpu') ? process.argv[process.argv.indexOf('--gpu') + 1] : 'webgpu';
 const KINDS = { homes: 0.03, trees: 0.03, legs: 0.08, deep: 0.04, hips: 0.03, shoulders: 0.03 }; /* metres: a step's bob; a joint's give */
@@ -60,5 +60,18 @@ try {
   const j = await h.command('joints old');
   console.log(`${bad(j).length ? 'ok   control fails as it must' : 'FAIL control passed'} (people bent at the feet): ${JSON.stringify(j)}`);
   if (!bad(j).length) failed++;
+  // the families' stones, in two worlds of the voyage once their homes have grown: none on a field, a yard, a path, a home,
+  // water or a slope (and so grounded on level ground). CONTROL: where they were first put, by then, some are
+  for (const [w, won] of [[3, 2], [7, 6]]) {
+    await h.command(`chart ${won} 3`), await h.command(`world ${w}`);
+    await h.command('warp 150'), await h.command('warp 150');
+    const at = await h.command('stones');
+    await h.command(`goto ${at.first[0]} ${at.first[1]}`), await h.command('step 0');
+    await h.step(90);
+    const s = await h.command('stones');
+    const ok = s.stones > 0 && s.near > 0 && s.bad === 0, control = s.bad_where_first_put > 0;
+    console.log(`${ok && control ? 'ok  ' : 'FAIL'} the stones in world ${w}: ${s.near} of ${s.stones} in view, ${s.bad} on a field, a yard, a path, a home, water or a slope; control: ${s.bad_where_first_put} would be where they were first put (must be some)`);
+    if (!(ok && control)) failed++;
+  }
 } finally { await h.close(); }
 process.exit(failed ? 1 : 0);

@@ -444,7 +444,7 @@ static void tide_fx(const gs_world *g, float dt) {
 #define WAVE_P 13
 #define WAVE_S 640 /* sections, at most */
 /* the section: up the back, over the lip, down inside the curl, and out along the foot (forward, up, how white) */
-static const float WP[WAVE_P][3] = { { -1.9f, -0.06f, 0.95f }, { -1.1f, 0.20f, 0.75f }, { -0.50f, 0.55f, 0.35f }, { -0.12f, 0.86f, 0.5f }, { 0.22f, 0.98f, 1 }, { 0.48f, 0.88f, 1 }, { 0.58f, 0.66f, 0.95f }, { 0.40f, 0.70f, 0.30f }, { 0.20f, 0.64f, 0.04f }, { 0.08f, 0.42f, 0 }, { 0.14f, 0.20f, 0.25f }, { 0.50f, 0.12f, 1 }, { 0.85f, -0.10f, 1 } };
+static const float WP[WAVE_P][3] = { { -1.9f, -0.06f, 0.30f }, { -1.1f, 0.20f, 0.22f }, { -0.50f, 0.55f, 0.18f }, { -0.12f, 0.86f, 0.5f }, { 0.22f, 0.98f, 1 }, { 0.48f, 0.88f, 1 }, { 0.58f, 0.66f, 0.95f }, { 0.40f, 0.70f, 0.30f }, { 0.20f, 0.64f, 0.04f }, { 0.08f, 0.42f, 0 }, { 0.14f, 0.20f, 0.25f }, { 0.50f, 0.12f, 1 }, { 0.85f, -0.10f, 1 } };
 static float soft_noise(float x, float z) {
   int ix = (int)floorf(x), iz = (int)floorf(z);
   float fx = x - (float)ix, fz = z - (float)iz;
@@ -463,12 +463,12 @@ static void wave_section(float x, float z, float dx, float dz, float h) {
     float tf = WP[b][0] - WP[a][0], tu = (WP[b][1] - WP[a][1]) * 1.15f, l = sqrtf(tf * tf + tu * tu) + 1e-5f;
     p[0] = x + dx * f - OFF, p[1] = y0 + u, p[2] = z + dz * f - OFF;
     n[0] = -tu / l * dx, n[1] = tf / l, n[2] = -tu / l * dz;
-    float lace = soft_noise(x * 3.1f + (float)i * 3.7f, z * 3.1f + F.time * 3) * 0.5f + soft_noise(x * 7.3f - z * 4.0f, z * 7.3f + (float)i * 1.9f - F.time * 4) * 0.5f, w = clampf(WP[i][2] * (lace * 2.6f - 0.35f), 0, 1);
+    float lace = soft_noise(x * 3.1f + (float)i * 3.7f, z * 3.1f + F.time * 3) * 0.5f + soft_noise(x * 7.3f - z * 4.0f, z * 7.3f + (float)i * 1.9f - F.time * 4) * 0.5f, w = clampf(WP[i][2] * (lace * 1.5f + 0.05f), 0, 1); /* (its back is water, its lip white, softly broken: never streaked like snow on a ridge) */
     /* the sea's own water (gswater.mjs): how fast it runs is how white it is, how deep how dark */
     static const float DEEP[WAVE_P] = { 1.2f, 1.0f, 0.75f, 0.45f, 0.3f, 0.3f, 0.5f, 0.9f, 1.3f, 1.3f, 1.0f, 0.4f, 0.2f };
     float sp = 0.24f * fminf(1, 0.12f + w * 1.3f);
     /* (thin at its foot, in a ragged lace, and where its back runs out into the sea: no edge of it is cut with a knife) */
-    c[0] = i == WAVE_P - 1 ? 0.45f * lace - 0.30f : i == WAVE_P - 2 ? 0.40f : i == 0 ? -0.10f : i == 1 ? 0.50f : fmaxf(0.9f, DEEP[i]);
+    c[0] = i == WAVE_P - 1 ? 0.45f * lace - 0.30f : i == WAVE_P - 2 ? 0.40f : i == 0 ? -0.10f : i == 1 ? 0.50f : 50 + DEEP[i]; /* (50 and more: the wave's own water, which gswater.mjs keeps white under a tide) */
     c[1] = dx * sp, c[2] = dz * sp, c[3] = DEEP[i];
   }
   WN++;

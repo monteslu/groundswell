@@ -6,6 +6,14 @@
   minutes), the hint that another power could be cast came and went every frame while there was mana for it. A hint
   now changes at most once a second.
 - Built on cartwheel-engine 0.127.1.
+- Land raised fast out of the sea no longer turns a strait white from one frame to the next: the foam of water pushed
+  aside swells and fades.
+- The Great Tide over flat land is a sheet of brown water with a ragged hem, not a white pattern that read as snow; the
+  back of its wave is water, its lip white.
+- The sea where the hill will rise churns in thin streaks instead of white blots.
+- The countdown before the last battle reads 1:09, not 0:69.
+- The families' stones stand off the fields, yards and paths, on level ground: nobody hoes round a grave, and a stone
+  a home grows over is set again nearby.
 
 ## 0.6.1
 

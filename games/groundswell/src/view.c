@@ -361,6 +361,28 @@ static void land_verts(int cx, int cz, int i0, int i1, int j0, int j1) {
 }
 /* ── the water's meshes ──────────────────────────────────────────────── */
 static void bound(t3_geometry *geo, int cx, int cz);
+/* the flow as it is shown: the rules' own, eased in and out over a second or so. Water pushed aside by land raised
+ * fast runs fast for a moment, and its foam would whiten a whole strait from one frame to the next (a flash): shown
+ * eased, it swells and fades. A chunk still easing is drawn again. */
+static float FLOW[GS_W][GS_W][2];
+static bool near_view(float x, float z, float r);
+static void ease_flow(const gs_world *g, float dt) {
+  gs_world *gw = (gs_world *)g;
+  float k = 1.0f - expf(-dt / 0.9f);
+  for (int cz = 0; cz < GS_CHUNKS; cz++)
+    for (int cx = 0; cx < GS_CHUNKS; cx++) {
+      if (!V.first && !near_view(((float)cx + 0.5f) * GS_CHUNK, ((float)cz + 0.5f) * GS_CHUNK, VIEW_R + 24)) continue; /* (out of sight it waits, as the water does) */
+      float most = 0;
+      for (int z = cz * GS_CHUNK; z < (cz + 1) * GS_CHUNK; z++)
+        for (int x = cx * GS_CHUNK; x < (cx + 1) * GS_CHUNK; x++) {
+          float *f = FLOW[z][x], dx = g->vx[z][x] - f[0], dz = g->vz[z][x] - f[1];
+          if (V.first) { f[0] = g->vx[z][x], f[1] = g->vz[z][x]; continue; }
+          f[0] += dx * k, f[1] += dz * k;
+          most = fmaxf(most, fmaxf(fabsf(dx), fabsf(dz)));
+        }
+      if (most > 0.006f) gw->water_dirty[cz][cx] = 1;
+    }
+}
 static void build_water(const gs_world *g, int cx, int cz) {
   /* a chunk with a shore in it is drawn twice as fine: the water's edge, and the foam that follows it */
   static t3_geometry *FINE[GS_CHUNKS][GS_CHUNKS];
@@ -422,7 +444,7 @@ static void build_water(const gs_world *g, int cx, int cz) {
           if (tx < 0 || tz < 0 || tx >= GS_W || tz >= GS_W) { s += GS_SEA, n += 1, wet += 2; continue; }
           float gr = g->gr[tz][tx];
           if (gr < lo) lo = gr;
-          if (g->w[tz][tx] > 0.012f) s += gr + g->w[tz][tx], vx += g->vx[tz][tx], vz += g->vz[tz][tx], wet += g->w[tz][tx], n += 1;
+          if (g->w[tz][tx] > 0.012f) s += gr + g->w[tz][tx], vx += FLOW[tz][tx][0], vz += FLOW[tz][tx][1], wet += g->w[tz][tx], n += 1;
         }
       float ground = field(X_, Z_, NULL, NULL); /* (the land's own smooth lie: it runs out from the shore in no steps and no squares) */
       bool under = false;
@@ -444,8 +466,8 @@ static void build_water(const gs_world *g, int cx, int cz) {
         if (bl > 0.01f) {
           /* long streaks that wheel about where it will rise, few and far between */
           float qx = X_ - GS_MID, qz = Z_ - GS_MID, r = sqrtf(qx * qx + qz * qz) + 0.01f, an = atan2f(qz, qx), k1 = fabsf(an) / PI * 9, st = vnoise(k1 + r * 0.30f + (an < 0 ? 40 : 0), r * 0.42f - V.time * 0.22f);
-          st = fmaxf(0, st - 0.60f) * 4.5f * fminf(1, (PI - fabsf(an)) * 4) * fminf(1, fabsf(an) * 4);
-          y += bl * (vnoise(X_ * 0.55f + V.time * 1.3f, Z_ * 0.55f - V.time) - 0.4f) * 0.55f, vx += -qz / r * bl * st * 0.30f, vz += qx / r * bl * st * 0.30f;
+          st = fmaxf(0, st - 0.64f) * 5.5f * fminf(1, (PI - fabsf(an)) * 4) * fminf(1, fabsf(an) * 4); /* (thin: a streak of churned water, never a white blot) */
+          y += bl * (vnoise(X_ * 0.55f + V.time * 1.3f, Z_ * 0.55f - V.time) - 0.4f) * 0.55f, vx += -qz / r * bl * st * 0.055f, vz += qx / r * bl * st * 0.055f;
         }
       }
       if (run > 0 && n > 0 && !under) {
@@ -1425,8 +1447,64 @@ static void frame_paths(const gs_world *g) {
 /* the lost: where their homes stood, what they dropped */
 static int NWRECK;
 #define GRAVES 96
-static struct { float x, z, yaw, t; int faction; } GRAVE[GRAVES];
+static struct { float x, z, yaw, t; int faction; float ox, oz; } GRAVE[GRAVES]; /* (ox, oz: where it was first put) */
 static int NGRAVE;
+/* a stone stands where nobody tills or walks: off every home's fields, its yard and the paths between homes, on level dry
+ * ground, clear of woods where it can be, a little apart from the other stones. Fields and paths come and go as homes grow, so a stone
+ * found on one is set again on the nearest ground that will do (the family would have put it there) */
+static bool grave_spot_ok(const gs_world *g, float x, float z, int self, bool wild) {
+  if (x < 3 || z < 3 || x > GS_W - 3 || z > GS_W - 3) return false;
+  int tx = (int)x, tz = (int)z;
+  if (!gs_flat(g, tx, tz) || g->w[tz][tx] > 0.02f || g->rock[tz][tx]) return false;
+  for (int q = 0; q < 4; q++) { /* (the ground it covers, and the mourners' feet beside it) */
+    int ax = (int)(x + (q & 1 ? 0.42f : -0.42f)), az = (int)(z + (q & 2 ? 0.42f : -0.42f));
+    if (g->claim[az][ax] || g->occ[az][ax] || (g->wood[az][ax] && !wild)) return false;
+  }
+  for (int q = 0; q < 9; q++) { /* (no path or yard worn there) */
+    float px = (x + (float)(q % 3 - 1) * 0.35f) * (PT / PT_TILES), pz = (z + (float)(q / 3 - 1) * 0.35f) * (PT / PT_TILES);
+    if (PATHS[((((int)pz) & (PT - 1)) * PT + (((int)px) & (PT - 1))) * 4] > 40) return false;
+  }
+  for (int k = 0; k < NGRAVE; k++) {
+    float dx = GRAVE[k].x - x, dz = GRAVE[k].z - z;
+    if (k != self && dx * dx + dz * dz < 0.40f * 0.40f) return false;
+  }
+  return true;
+}
+static void grave_keep(const gs_world *g, int k) {
+  float x = GRAVE[k].x, z = GRAVE[k].z;
+  if (grave_spot_ok(g, x, z, k, true)) return;
+  int tx = (int)x, tz = (int)z;
+  float fx = x - (float)tx, fz = z - (float)tz, best = 1e9f, bx = x, bz = z;
+  for (int pass = 0; pass < 2 && best > 1e8f; pass++) /* (clear of the woods if it can be; among the trees if not) */
+  for (int r = 1; r <= 8 && best > 1e8f; r++) /* (ring by ring outward: the nearest that will do) */
+    for (int dz = -r; dz <= r; dz++)
+      for (int dx = -r; dx <= r; dx++) {
+        if (abs(dx) != r && abs(dz) != r) continue;
+        for (int o = 0; o < 3; o++) { /* (where it stood on its tile, then a tile's middle, then its other half) */
+          float cx = (float)(tx + dx) + (o == 0 ? fx : o == 1 ? 0.5f : 1 - fx), cz = (float)(tz + dz) + (o == 0 ? fz : o == 1 ? 0.5f : 1 - fz);
+          float d = (cx - x) * (cx - x) + (cz - z) * (cz - z);
+          if (d < best && grave_spot_ok(g, cx, cz, k, pass == 1)) best = d, bx = cx, bz = cz;
+        }
+      }
+  GRAVE[k].x = bx, GRAVE[k].z = bz;
+}
+/* the stones, for the debug command: how many of the first n stand near the view, and of those how many on ground that
+ * will not do (a field, a yard, a path, a home, water, a slope): where they stand now, and (was) where they were
+ * first put */
+void gv_stones_check(const gs_world *g, int n, int *near, int *bad, int *bad_was) {
+  *near = *bad = *bad_was = 0;
+  for (int k = 0; k < n && k < NGRAVE; k++) {
+    if (!near_view(GRAVE[k].x, GRAVE[k].z, VIEW_R - 4)) continue;
+    (*near)++;
+    *bad += !grave_spot_ok(g, GRAVE[k].x, GRAVE[k].z, k, true);
+    *bad_was += !grave_spot_ok(g, GRAVE[k].ox, GRAVE[k].oz, k, true);
+  }
+}
+bool gv_stone_pos(int i, float *x, float *z) {
+  if (i < 0 || i >= NGRAVE) return false;
+  *x = GRAVE[i].x, *z = GRAVE[i].z;
+  return true;
+}
 #define LEFTS 120
 static struct { float x, z, yaw, t; } LEFT[LEFTS];
 static int NLEFT, LEFT_I;
@@ -2019,6 +2097,7 @@ static void frame_villagers(const gs_world *g) {
   int ng = 0;
   for (int k = 0; k < NGRAVE; k++) {
     if (!near_view(GRAVE[k].x, GRAVE[k].z, VIEW_R - 4)) continue;
+    grave_keep(g, k);
     int gx = (int)GRAVE[k].x, gz = (int)GRAVE[k].z;
     if (g->w[gz][gx] > 0.02f || g->occ[gz][gx] || V.time < GRAVE[k].t || over(V.RC, GRAVE[k].x, GRAVE[k].z) > 0 || (g->rock[gz][gx] == 2 && g->lava[gz][gx] > 0)) continue;
     put(V.grave, ng++, GRAVE[k].x, gv_ground(GRAVE[k].x, GRAVE[k].z), GRAVE[k].z, 0.75f, 0.75f, 0.75f, GRAVE[k].yaw, rgb(1, 1, 1));
@@ -2942,6 +3021,7 @@ void gv_reset(void) {
 }
 void gv_stone(float x, float z, bool fresh) {
   if (NGRAVE >= GRAVES) return;
+  GRAVE[NGRAVE].ox = x, GRAVE[NGRAVE].oz = z;
   GRAVE[NGRAVE].x = x, GRAVE[NGRAVE].z = z, GRAVE[NGRAVE].yaw = PI * 0.25f + (frand() - 0.5f) * 0.4f, GRAVE[NGRAVE].t = V.time - (fresh ? 0 : 1000), GRAVE[NGRAVE].faction = 0;
   NGRAVE++;
 }
@@ -3067,6 +3147,7 @@ void gv_frame(const gs_world *g, const gv_ui *ui, float alpha, float dt) {
   }
   frame_land(g, dt);
   /* the water */
+  ease_flow(g, dt);
   for (int cz = 0; cz < GS_CHUNKS; cz++)
     for (int cx = 0; cx < GS_CHUNKS; cx++) {
       gs_world *gw = (gs_world *)g;

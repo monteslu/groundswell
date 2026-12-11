@@ -209,6 +209,9 @@ int gc_stones(const gs_world *g, float (*xz)[2], int most, int *fresh) {
   *fresh = C.fresh;
   return n;
 }
+void gc_stone_move(int i, float x, float z) {
+  if (i >= 0 && i < C.nstone) C.stone[i][0] = x, C.stone[i][1] = z;
+}
 const char *gc_stone_at(float x, float z, const char **second) {
   static char b[96], b2[96];
   if (C.world < 0) return NULL;
