@@ -1,22 +1,76 @@
 // Do the powers strobe? Each one's strike, start to end, checked against the photosensitive flash rules (WCAG 2.3.1 and
 // the Harding thresholds) by romdev's frame({op:'flash'}): one call a power, every frame of it. CONTROL, every time:
 // the same frames with a strobe over them must fail (romdev runs it with the check).
+// The hint over the bar, in each world that brings a power, once it is cast or ten minutes have gone (where 0.6.1's hint
+// switched every frame), for half a minute: the flash rules, and the hint's own band of the screen may not change more than 4 times in
+// any second. CONTROL, every time: the same frames with the band dimmed and lit again 7.5 times a second must fail; and 0.6.1's cart
+// (GROUNDSWELL_CART_DIR) fails it.
 //   node tests/groundswell-flash.mjs [--gpu gl|webgpu] [--only 0,3]
+import { readFileSync, rmSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { openCart, call, ROOT } from './lib/romdev.mjs';
 const opt = (k, d) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : d);
 const gpu = opt('--gpu', 'webgpu');
 const POWERS = [['landbreak', 560], ['mire', 500], ['champion', 900], ['firemount', 1500], ['great tide', 1500], ['call', 4200],
   // the last battle as it is joined, and with a power cast into the thick of it
-  ['battle', 1500], ['battle, landbreak', 900], ['battle, firemount', 1500]];
-const only = opt('--only', '0,1,2,3,4,5,6,7,8').split(',').map(Number);
+  ['battle', 1500], ['battle, landbreak', 900], ['battle, firemount', 1500],
+  // the hint, in the six worlds that bring a power (9 to 14)
+  ['hint, Table Rock', 1800], ['hint, Sallow Fen', 1800], ['hint, Hearthmoor', 1800], ['hint, The Kettle', 1800], ['hint, Low Country', 1800], ['hint, Far Lights', 1800]];
+const HINTS = 9;
+const only = opt('--only', POWERS.map((_, i) => i).join(',')).split(',').map(Number);
+
+// how often the hint's band of the screen (the line over the bar, 868 to 930 of 1080, the middle three fifths) changes:
+// the most changes in any second, a change being a frame whose band differs from the last one's by more than 6 of 255 on
+// average. With `strobe`, the control: every other four frames' band dimmed to 40%.
+function bandChanges(file, strobe = false) {
+  const b = readFileSync(file);
+  const W = b.readUInt32LE(4), H = b.readUInt32LE(8), F = (b.length - 16) / (W * H * 3);
+  const y0 = Math.round((H * 868) / 1080), y1 = Math.round((H * 930) / 1080), x0 = Math.round(W * 0.2), x1 = Math.round(W * 0.8);
+  const band = (f) => {
+    const o = 16 + f * W * H * 3, out = [];
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = o + (y * W + x) * 3; out.push(b[i] + b[i + 1] + b[i + 2]); }
+    return out;
+  };
+  const ch = [], ds = [];
+  let prev = null;
+  for (let f = 0; f < F; f++) {
+    const cur = band(f).map((v) => (strobe && f % 8 >= 4 ? v * 0.4 : v));
+    if (prev) { let d = 0; for (let i = 0; i < cur.length; i++) d += Math.abs(cur[i] - prev[i]); ds.push(d / cur.length / 3); ch.push(d / cur.length / 3 > 6 ? 1 : 0); }
+    prev = cur;
+  }
+  let most = 0, at = -1;
+  for (let f = 0; f + 60 <= ch.length; f++) { const n = ch.slice(f, f + 60).reduce((a, c) => a + c, 0); if (n > most) most = n, at = f; }
+  ds.sort((a, b) => a - b);
+  return { most, at, frames: F, p50: ds[ds.length >> 1]?.toFixed(1), p99: ds[Math.floor(ds.length * 0.99)]?.toFixed(1) };
+}
+
 let failed = 0;
+const dir = join(ROOT, 'out/flash');
+mkdirSync(dir, { recursive: true });
 for (const p of only) {
   const [name, frames] = POWERS[p];
   const h = await openCart('groundswell', { gpu, seed: 1, tag: `gs-flash-${p}` });
+  const dump = join(dir, `hint-${p}-${gpu}.cwfd`);
   try {
     await h.step(200);
     await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, { frame: h.frame + 40, buttons: ['west'], until: h.frame + 44 }, { frame: h.frame + 100, buttons: ['south'], until: h.frame + 104 }], h.frame + 140);
+    if (p >= HINTS) {
+      // a minute of the newcomer bot (the hints move on), the world's power cast, then mana
+      // for more than one power
+      for (const c of [`world ${p}`, 'warp 60']) await h.command(c);
+      const at = await h.state(), cast = await h.command(`power ${p - HINTS} ${Math.round(at['rival.x'])} ${Math.round(at['rival.z'])} 0`); /* (its power, on the rival: the champion cannot always go) */
+      if (p === 14) await h.command('clock 610'); /* (the Call cannot be cast so early: ten minutes on, the others are shown) */
+      await h.command('mana 420'), await h.command('step 0'); /* (close: its people in motion, or the flash check's frames would be too still to prove anything) */
+      await h.step(150); /* (the view settled) */
+      const r = await call('frame', { op: 'flash', frames, downscale: 8, path: dump }, h.session, { timeoutMs: 1500000 });
+      const ok = (r.pass === true || r.result?.pass === true) && r.control?.failsAsItMust === true;
+      const band = bandChanges(dump), control = bandChanges(dump, true);
+      const steady = band.most <= 4, controlFails = control.most > 4;
+      if (process.argv.includes('--shots')) await h.shot(join(ROOT, 'out', `flash-${p}-${gpu}.png`));
+      console.log(`${ok && steady && controlFails ? "ok  " : "FAIL"} ${name} on ${gpu}: flash ${r.verdict} (${r.summary}${r.problems?.length ? "; " + r.problems.join("; ") : ""}); the hint's band changes ${band.most} times in its busiest second (at frame ${band.at}; at most 4; a frame's change in it: median ${band.p50}, 99th ${band.p99} of 255); control ${control.most} (must be over 4); its power cast ${cast.cast}`);
+      if (!(ok && steady && controlFails)) failed++;
+      continue;
+    }
     // the Call needs a match well under way; the champion is set down by the cursor (there is no dry way to walk yet)
     if (p === 5) for (const c of ['seed 2', 'rival 1', 'warp 150', 'warp 150', 'warp 120', 'goto 128 128']) await h.command(c);
     else if (p > 5) { await h.command('seed 2'); await h.command('clash 65 65 20'); }
@@ -30,6 +84,6 @@ for (const p of only) {
     const control = !(r.control?.failsAsItMust === true);
     console.log(`${ok && control === false ? 'ok  ' : 'FAIL'} ${name} on ${gpu}: ${frames} frames, ${JSON.stringify({ pass: r.pass, problems: r.problems, worst: r.worst ?? r.summary, control }).slice(0, 600)}`);
     if (!ok || control !== false) failed++, console.log(JSON.stringify(r).slice(0, 1500));
-  } finally { await h.close(); }
+  } finally { await h.close(); rmSync(dump, { force: true }); }
 }
 process.exit(failed ? 1 : 0);

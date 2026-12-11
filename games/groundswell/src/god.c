@@ -419,20 +419,20 @@ gs_hint gs_hints_next(gs_hints *h, const gs_world *g) {
   if (b >= 0 && (g->allow[0] >> b & 1) && g->phase < GS_RISING && sec_of(g) > 20) {
     int ok = gs_power_test(g, 0, b, GS_MID, GS_MID), since = g->casts[0][b] ? (t - g->cast_t[0][b]) / GS_TPS : 1000;
     bool ahead = b != GS_P_CALL || g->pop[0] > g->pop[1] + g->pop[1] / 5;
-    h->power = b;
-    if (ok > 0 && ahead && since > 45 && sec_of(g) % 60 < 40) return GS_HINT_POWER;
-    if ((ok == GS_NO_MANA || (ok == GS_NO_TIME && b == GS_P_CALL && !since)) && ahead && since > 45 && sec_of(g) > 180 && sec_of(g) % 60 < 15) return GS_HINT_SAVE;
+    if (ok > 0 && ahead && since > 45 && sec_of(g) % 60 < 40) { h->power = b; return GS_HINT_POWER; }
+    if ((ok == GS_NO_MANA || (ok == GS_NO_TIME && b == GS_P_CALL && !since)) && ahead && since > 45 && sec_of(g) > 180 && sec_of(g) % 60 < 15) { h->power = b; return GS_HINT_SAVE; }
     h->taught |= (uint8_t)(1 << b);
   }
   /* a power the player can pay for at last: shown once each, for a while */
   for (int k = 0; k < GS_POWERS && g->phase < GS_RISING && (b < 0 || g->casts[0][b] || g->tick > 600 * GS_TPS); k++) { /* (the others once that has been cast) */
     if (g->casts[0][k]) h->taught |= (uint8_t)(1 << k);
-    if ((h->taught >> k & 1) || h->stage < 4 || (h->power_t && h->power != k)) continue;
+    if ((h->taught >> k & 1) || h->stage < 4 || (h->power_t && h->teach != k)) continue;
     if (!h->power_t) {
       if (gs_power_test(g, 0, k, GS_MID, GS_MID) <= 0) continue;
-      h->power = k, h->power_t = t ? t : 1;
+      h->teach = k, h->power_t = t ? t : 1;
     }
     if (t - h->power_t > 25 * GS_TPS) { h->taught |= (uint8_t)(1 << k); continue; }
+    h->power = k;
     return GS_HINT_POWER;
   }
   h->power_t = 0;

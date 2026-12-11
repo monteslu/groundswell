@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2
+
+- The hint over the bar no longer flickers. In a world that brings a power, once it had been cast (or after ten
+  minutes), the hint that another power could be cast came and went every frame while there was mana for it. A hint
+  now changes at most once a second.
+
 ## 0.6.1
 
 - On GL, people and trees seen from the normal view and further off are whole again: half of each person was missing.

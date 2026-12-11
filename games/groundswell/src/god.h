@@ -83,6 +83,7 @@ typedef struct gs_hints {
   int32_t fight_t;   /* the tick the player went to war */
   int power;         /* GS_HINT_POWER: the one the player can now pay for; GS_HINT_SAVE: the one to save for */
   uint8_t taught;    /* a bit a power: already shown */
+  int teach;         /* the one being shown once (power_t: since when); power is only what the hint says */
   int32_t power_t;   /* since when */
   int drain;         /* GS_HINT_DRAIN: the home */
 } gs_hints;

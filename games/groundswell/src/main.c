@@ -482,6 +482,34 @@ static const char *hint_text(void) {
   }
 }
 
+/* the hint as it is shown: one the player did not ask for (the hints, the last battle's advice) changes at most once a
+ * second, and only to one that has held for a quarter of one, so no rule on the edge of a threshold can make it flicker
+ * (no strobe). Its numbers (mana saved) still count as they come. What the player asked for (a power aimed, the flag, the
+ * Level tool, the bar) shows at once. Counted in frames drawn. */
+static void hint_key(const char *s, char *k, size_t n) {
+  size_t j = 0;
+  for (; s && *s && j + 1 < n; s++)
+    if (*s < '0' || *s > '9') k[j++] = *s;
+  k[j] = 0;
+}
+static const char *held_hint(void) {
+  static char shown[256], shown_key[256], cand_key[256], now_key[256];
+  static bool any, cand_any;
+  static uint32_t frame, shown_at, cand_at;
+  frame++;
+  const char *s = hint_text();
+  bool asked = G.focus < F_ROUND && ((G.power >= 0 && G.focus == F_MAP) || G.placing || G.levelling || G.focus == F_BAR);
+  hint_key(s, now_key, sizeof now_key);
+  if ((s != NULL) != cand_any || strcmp(now_key, cand_key)) memcpy(cand_key, now_key, sizeof cand_key), cand_any = s != NULL, cand_at = frame;
+  bool same = (s != NULL) == any && !strcmp(now_key, shown_key);
+  if (asked || G.focus >= F_ROUND || same || (frame - cand_at >= 15 && frame - shown_at >= 60)) {
+    if (!same) shown_at = asked ? frame - 60 : frame; /* (what was asked for may go at once) */
+    any = s != NULL, memcpy(shown_key, now_key, sizeof shown_key);
+    if (s) snprintf(shown, sizeof shown, "%s", s);
+  }
+  return any ? shown : NULL;
+}
+
 /* ── the tick ────────────────────────────────────────────────────────── */
 static void publish(void) {
   const gs_world *g = &G.g;
@@ -880,7 +908,7 @@ static void render(void *u, double alpha) {
     hud_state hs = { .g = &G.g, .ui = &G.ui, .serif = serif, .sans = sans, .bar_focus = G.focus == F_BAR, .overview = G.focus == F_OVERVIEW,
                      .power = G.power, .placing = G.placing, .levelling = G.levelling, .campaign = gc_world() >= 0, .round = G.focus >= F_ROUND, .over = G.over_t > 0, .level = G.level, .rival = G.has_rival ? &G.rival : NULL,
                      .banner = G.banner, .banner2 = G.banner2, .banner_a = G.banner_a, .guard = G.guard, .point = G.hint == GS_HINT_BRIDGE,
-                     .acts = { G.raise, G.lower, G.bar, G.poi }, .item = G.item, .map_x = G.map_x, .map_z = G.map_z, .hint = hint_text(), .warn = G.warn, .warn_a = G.warn_a,
+                     .acts = { G.raise, G.lower, G.bar, G.poi }, .item = G.item, .map_x = G.map_x, .map_z = G.map_z, .hint = held_hint(), .warn = G.warn, .warn_a = G.warn_a,
                      .tip1 = G.tip1[0] ? G.tip1 : NULL, .tip2 = G.tip2[0] ? G.tip2 : NULL, .tip_x = G.tip_x, .tip_y = G.tip_y, .map = G.map_tex, .dt = dt };
     if (G.focus >= F_CHART) hs.campaign = true; /* (none of the hud) */
     cw_r2d_begin(NULL);
