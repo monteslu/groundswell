@@ -52,6 +52,8 @@ float gv_yaw(void);
 /* the grounding check: how far the worst home, tree and walker's leg drawn now stands over the shown land (metres;
  * lift is added to each: the gate's control), and how many were checked */
 void gv_grounding(float lift, float *homes, float *trees, float *legs, int *checked);
+float gv_home(const gs_settle *s, bool half); /* a home's half width, or how tall it stands (metres) */
+void gv_ring(float x, float y, float z, float r, float life, float cr, float cg, float cb); /* a ring that spreads and fades (tile units, metres up) */
 float gv_focus(const gv_ui *ui, float dt);
 /* the joints check: how far a leg's top is from its waist, an arm from its shoulder, at the worst (metres) of those
  * drawn; old: bend them at the feet from now on (the gate's control) */

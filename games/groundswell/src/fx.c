@@ -38,7 +38,7 @@ static struct {
   uint8_t burnt[GS_W][GS_W];            /* what has burned, fading */
   bool lava_on;
   int mv, cv;
-  float sea, silt;
+  float sea, silt, shaft_x, shaft_z, shaft_t;
   struct { float x, z, amp, r; } hv[GS_ACTS];
   int nhv;
   float owed[16];
@@ -87,6 +87,22 @@ void fx_smoke(float x, float y, float z, float vy, float size, float life, float
 void fx_flame(float x, float y, float z, float size, float life) {
   cloud *c = add(x, y + size * 0.34f, z, (frand() - 0.5f) * 0.15f, 0.45f + 0.3f * frand(), (frand() - 0.5f) * 0.15f, life, size * 0.75f, size, 1, 1, 1, 1);
   if (c) c->flame = 1, c->drag = 0;
+}
+void fx_house_fire(float x, float z, float hw, float tall, float rate, float dt) {
+  float g = gv_ground(x, z);
+  for (float q = rate * dt; q > 0; q -= 1) {
+    if (q < 1 && frand() > q) break;
+    float a = (frand() - 0.5f) * 1.5f * hw, b = (frand() - 0.5f) * 1.5f * hw, pick = frand();
+    if (pick < 0.5f) fx_flame(x + a * 0.8f, g + tall * (0.46f + 0.26f * frand()), z + b * 0.8f, 0.55f + 0.5f * frand(), 0.75f); /* the roof */
+    else if (pick < 0.75f) fx_flame(x + hw + 0.04f, g + tall * (0.16f + 0.24f * frand()), z + b, 0.40f + 0.25f * frand(), 0.6f); /* the walls that face the eye, from their windows */
+    else fx_flame(x + a, g + tall * (0.16f + 0.24f * frand()), z + hw + 0.04f, 0.40f + 0.25f * frand(), 0.6f);
+  }
+}
+float fx_boil(const gs_world *g, float x, float z) {
+  float dx = x - GS_MID, dz = z - GS_MID, d = sqrtf(dx * dx + dz * dz);
+  if (g->phase == GS_OMEN && gs_seconds_left(g) < 28) { float k = 1 - (float)gs_seconds_left(g) / 28, R = 4 + 11 * k; return d < R ? (0.25f + 0.75f * k) * fminf(1, (R - d) * 0.5f) : 0; }
+  if (g->phase == GS_RISING) { float R = (float)((int32_t)g->tick - g->phase_t) / (float)((GS_T_CLASH - GS_T_RISE) * GS_TPS) * 110.0f; return d < fmaxf(R, 11) + 4 && d < 40 ? fminf(1, (fmaxf(R, 11) + 4 - d) * 0.3f) * fmaxf(0, 1 - (R - d) / 45) : 0; }
+  return 0;
 }
 static void ember(float x, float y, float z, float vx, float vy, float vz, float life, float size) {
   cloud *c = add(x, y, z, vx, vy, vz, life, size, size * 0.6f, 1.3f, 1.1f, 0.9f, 1.4f);
@@ -165,7 +181,7 @@ static void stones(float dt) {
     if (!seen(s->x, s->z, 2)) continue;
     t3_quat q = t3_quat_from_euler((t3_euler){ s->rx, s->ry, s->rx * 0.4f, 0 });
     if (s->hot > 0.05f) {
-      put(F.bombs, hot++, s->x, s->y - (1 - k) * s->s, s->z, q, s->s, s->s * 0.85f, s->s, rgb(4.5f * s->hot + 0.05f, 1.0f * s->hot * s->hot + 0.04f, 0.10f * s->hot + 0.035f));
+      put(F.bombs, hot++, s->x, s->y - (1 - k) * s->s, s->z, q, s->s, s->s * 0.85f, s->s, rgb(1.5f * s->hot + 0.05f, 0.42f * s->hot * s->hot + 0.04f, 0.03f * s->hot + 0.03f));
       if (s->vy != 0 && frand() < dt * 14) { cloud *c = add(s->x, s->y, s->z, 0, 0.3f, 0, 1.1f, s->s * 0.8f, s->s * 3.2f, 0.15f, 0.14f, 0.13f, 0.7f); if (c) c->glow = s->hot * 0.8f; }
     } else put(F.stones, n++, s->x, s->y - (1 - k) * s->s, s->z, q, s->s, s->s * 0.8f, s->s, rgb(1.15f, 1.0f, 0.85f));
   }
@@ -385,7 +401,11 @@ static void mire_fx(const gs_world *g, const gs_act *a, float dt) {
     if (s > 0 && !g->mire[clampi((int)z, 0, GS_W - 1)][clampi((int)x, 0, GS_W - 1)]) continue;
     /* a pale mist that lies on it, and the mud heaving up in gouts as it comes */
     cloud *c = add(x, gv_ground(x, z) + 0.22f, z, 0.10f, 0.05f, -0.06f, 4.2f, 1.2f, 2.8f, 0.52f, 0.57f, 0.42f, s < 3 ? 0.34f : 0.13f);
-    if (c) c->drag = 0;
+    if (c) c->drag = 0, c->from = 0.35f;
+    if (s > 1 && frand() < 0.7f) { /* a bubble, and its ring */
+      float bx = x + frand() - 0.5f, bz = z + frand() - 0.5f;
+      gv_ring(bx, gv_ground(bx, bz) + 0.03f, bz, 0.22f + 0.30f * frand(), 1.5f, 0.11f, 0.12f, 0.09f);
+    }
     if (s < 3 && frand() < 0.6f) {
       cloud *m = add(x, gv_ground(x, z) + 0.1f, z, (frand() - 0.5f) * 0.5f, 1.4f + frand(), (frand() - 0.5f) * 0.5f, 0.7f, 0.16f, 0.26f, 0.10f, 0.085f, 0.05f, 1);
       if (m) m->fall = 5;
@@ -523,6 +543,40 @@ static void wave_frame(const gs_world *g) {
     t3_attribute_add_update_range(at, 0, WN * WAVE_P), at->version++;
   }
 }
+/* the Groundswell: the sea boils over where it will come up; then the hill bursts out of it, shedding water and earth */
+static void swell_fx(const gs_world *g, float dt) {
+  if (!seen(GS_MID, GS_MID, 40)) return;
+  int left = gs_seconds_left(g);
+  if (g->phase == GS_OMEN && left < 30) {
+    float k = 1 - (float)left / 30;
+    for (int q = some(10, 50 + 160 * k, dt); q > 0; q--) {
+      float a = frand() * 2 * PI, r = (2 + 9 * k) * sqrtf(frand()), x = GS_MID + cosf(a) * r, z = GS_MID + sinf(a) * r, y = shown(x, z);
+      bool wet = gv_ground(x, z) < GS_SEA * UNIT;
+      if (wet) {
+        if (frand() < 0.75f) continue; /* (the water itself boils: view.c) */
+        if (frand() < 0.3f) gv_ring(x, y + 0.03f, z, 0.4f + 0.5f * frand(), 1.2f, 0.22f, 0.28f, 0.28f);
+      } else dust(x, z, 0.7f, 0.5f, 0.6f, 1.4f, 0.5f);
+    }
+  }
+  if (g->phase == GS_RISING) {
+    float R = (float)((int32_t)g->tick - g->phase_t) / (float)((GS_T_CLASH - GS_T_RISE) * GS_TPS) * 110.0f;
+    /* gold runs up the light */
+    for (int q = some(12, 40, dt); q > 0; q--) ember(GS_MID + (frand() - 0.5f) * 1.6f, gv_ground(GS_MID, GS_MID) + 0.3f, GS_MID + (frand() - 0.5f) * 1.6f, 0, 5 + 4 * frand(), 0, 1.6f, 0.16f);
+    for (int q = some(10, fminf(240, 30 + R * 9), dt); q > 0; q--) {
+      float a = frand() * 2 * PI, r = fmaxf(1.0f, R - frand() * 3.0f), x = GS_MID + cosf(a) * r, z = GS_MID + sinf(a) * r;
+      while (r > 2 && (x < 3 || z < 3 || x > GS_W - 3 || z > GS_W - 3 || g->rise[(int)z][(int)x] < 1)) r -= 0.7f, x = GS_MID + cosf(a) * r, z = GS_MID + sinf(a) * r; /* (all about its foot) */
+      if (r <= 2 && R > 8) continue;
+      if (R < 34) F.burnt[clampi((int)z, 0, GS_W - 1)][clampi((int)x, 0, GS_W - 1)] = 60; /* raw earth, till the turf takes */
+      float y = gv_ground(x, z);
+      if (y < (GS_SEA + 1.2f) * UNIT && frand() < 0.6f) { /* the sea pouring off it */
+        if (frand() < 0.3f) gv_ring(x, GS_SEA * UNIT + 0.04f, z, 0.6f + frand(), 1.3f, 0.35f, 0.40f, 0.40f);
+      } else {
+        dust(x, z, 0.8f, 1.1f, 0.8f + 0.7f * frand(), 2.0f, 0.55f);
+        if (frand() < 0.5f) fling(x, y + 0.3f, z, cosf(a) * (1 + frand()), 2.2f + 3.0f * frand(), sinf(a) * (1 + frand()), 0.14f + 0.62f * frand() * frand(), 0); /* (rock shouldered up) */
+      }
+    }
+  }
+}
 /* ── the ground's own movement ───────────────────────────────────────── */
 int fx_moving(const gs_world *g, fx_spot *out, int cap) {
   int n = 0;
@@ -558,9 +612,11 @@ float fx_rumble(const gs_world *g, float x, float z) {
     float s = (float)gs_act_age(g, a) / GS_TPS, dx = x - (float)a->x, dz = z - (float)a->z, near = clampf(1.6f - sqrtf(dx * dx + dz * dz) / 14.0f, 0, 1), k = 0;
     if (a->power == GS_P_QUAKE) k = s < 0 ? 0.25f : s < (float)GS_QUAKE_T / GS_TPS ? 1 : 0;
     if (a->power == GS_P_MOUNT) k = s < 0 ? 0.2f : s < (float)GS_MOUNT_T / GS_TPS ? 0.8f : s < (float)(GS_MOUNT_T + GS_POUR_T) / GS_TPS ? 0.3f : 0;
+    if (a->power == GS_P_CALL) near = 1, k = s > 0 && s < 4 ? 0.5f : 0;
     if (a->power == GS_P_TIDE) near = 1, k = s > 0 && s < (float)GS_TIDE_RISE / GS_TPS ? 0.35f : 0;
     most = fmaxf(most, k * near);
   }
+  if (g->phase == GS_RISING) most = fmaxf(most, 0.7f);
   return most;
 }
 float fx_sink(const gs_settle *s, float tall) {
@@ -610,6 +666,10 @@ float fx_bore(const gs_world *g, int x, int z) {
     }
   return 0;
 }
+float fx_shaft(float *x, float *z) {
+  *x = F.shaft_x, *z = F.shaft_z;
+  return F.shaft_t > 0 ? fminf(1, sinf(F.shaft_t / 3.2f * PI) * 1.4f) : 0;
+}
 float fx_rocky(const gs_world *g, float x, float z) {
   x -= 0.5f, z -= 0.5f;
   int ix = clampi((int)floorf(x), 0, GS_W - 2), iz = clampi((int)floorf(z), 0, GS_W - 2);
@@ -643,7 +703,7 @@ float fx_carve(const gs_world *g, float x, float z) {
     for (int k = 0; k < BRANCHES; k++) {
       const branch *b = &TR[i].b[k];
       float open = clampf((TR[i].k - b->at) * 3.0f, 0, 1);
-      if (open <= 0) continue;
+      if (open <= 0 || (x - b->x[2]) * (x - b->x[2]) + (z - b->z[2]) * (z - b->z[2]) > 16) continue;
       for (int q = 0; q < BSEG; q++) {
         float ax = b->x[q], az = b->z[q], ex = b->x[q + 1] - ax, ez = b->z[q + 1] - az, t = clampf(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez + 1e-6f), 0, 1);
         float far = ((float)q + t) / BSEG, w = 0.30f * (1 - 0.75f * far) * clampf((open - far) * 4, 0, 1), px = x - ax - ex * t, pz = z - az - ez * t, dd = px * px + pz * pz;
@@ -668,7 +728,11 @@ static void tears_frame(gs_world *g) {
       at = NMT++, MT[at].a = *a;
     }
     float t = clampf((float)gs_act_age(g, a) / (float)GS_MOUNT_T, 0, 1);
+    float was = MT[at].k;
     MT[at].k = t * t * (3 - 2 * t);
+    if (was < 1 && (g->tick % 6 == 0 || MT[at].k >= 1)) /* the shown cone goes up with it */
+      for (int z = clampi((a->z - 11) / GS_CHUNK, 0, GS_CHUNKS - 1); z <= clampi((a->z + 11) / GS_CHUNK, 0, GS_CHUNKS - 1); z++)
+        for (int x = clampi((a->x - 11) / GS_CHUNK, 0, GS_CHUNKS - 1); x <= clampi((a->x + 11) / GS_CHUNK, 0, GS_CHUNKS - 1); x++) g->land_dirty[z][x] = 1;
   }
   for (int i = 0; i < GS_ACTS; i++) {
     const gs_act *a = &g->act[i];
@@ -683,7 +747,7 @@ static void tears_frame(gs_world *g) {
     }
     float was = TR[at].k;
     TR[at].k = (float)gs_act_age(g, a) / (float)GS_QUAKE_T;
-    if (was >= 1.2f) continue;
+    if (was >= 1.2f || g->tick % 4) continue;
     for (int z = clampi((a->z - 9) / GS_CHUNK, 0, GS_CHUNKS - 1); z <= clampi((a->z + 9) / GS_CHUNK, 0, GS_CHUNKS - 1); z++)
       for (int x = clampi((a->x - 9) / GS_CHUNK, 0, GS_CHUNKS - 1); x <= clampi((a->x + 9) / GS_CHUNK, 0, GS_CHUNKS - 1); x++) g->land_dirty[z][x] = 1;
   }
@@ -740,7 +804,7 @@ static void clouds_frame(float yaw, float pitch, float dt) {
     float spin = c->flame > 0 ? 0 : (c->seed - 0.5f) * 6.2f + (c->seed - 0.4f) * c->t * 0.12f; /* (no two the same way up) */
     t3_quat tq = spin ? t3_quat_multiply(bq, t3_quat_from_euler((t3_euler){ 0, 0, spin, 0 })) : bq;
     float u = c->t / c->life, s = c->s0 + (c->s1 - c->s0) * (1 - (1 - u) * (1 - u));
-    float near_ = c->flame > 0 ? 0 : s * 0.42f; /* (a little toward the eye: the land behind does not cut it straight) */
+    float near_ = s * 0.9f; /* (a little toward the eye: the land behind does not cut it straight) */
     put(F.clouds, i, c->x - fwd[0] * near_, c->y - fwd[1] * near_, c->z - fwd[2] * near_, tq, s, c->flame > 0 && c->fall == 0 ? s * 1.5f : s, s, rgb(1, 1, 1));
     tn[i * 3] = c->r, tn[i * 3 + 1] = c->g, tn[i * 3 + 2] = c->b;
     /* in softly, out slowly: nothing flashes */
@@ -752,6 +816,11 @@ static void clouds_frame(float yaw, float pitch, float dt) {
   if (F.n) t3_attribute_add_update_range(F.fxa, 0, F.n), F.fxa->version++, t3_attribute_add_update_range(F.tint, 0, F.n), F.tint->version++;
 }
 int fx_count(void) { return F.n; }
+float fx_pall(void) {
+  float s = 0;
+  for (int i = 0; i < F.n; i++) s += F.c[i].flame > 0 ? 0 : F.c[i].cover * (F.c[i].s0 + F.c[i].s1) * 0.5f;
+  return clampf((s - 8) / 45, 0, 1);
+}
 
 void fx_events(const gs_world *g) {
   for (int i = 0; i < g->nev; i++) {
@@ -770,7 +839,9 @@ void fx_events(const gs_world *g) {
       for (int k = 0; k < 4; k++) fx_smoke(x, gv_ground(x, z) + 0.3f, z, 0.9f, 0.5f, 1.6f, 0.14f, 0.8f);
       break;
     case GS_EV_HERO:
-      for (int k = 0; k < 18; k++) { float a = (float)k / 18 * 2 * PI; ember(x + cosf(a) * 0.5f, gv_ground(x, z) + 0.2f, z + sinf(a) * 0.5f, cosf(a) * 0.5f, 1.8f + frand(), sinf(a) * 0.5f, 1.2f, 0.16f); }
+      /* chosen: a shaft of light comes down on it, and sparks run up */
+      for (int k = 0; k < 60; k++) { float a = (float)k / 10 * 2 * PI, r = 0.4f + 0.5f * frand(); ember(x + cosf(a) * r, gv_ground(x, z) + 0.2f, z + sinf(a) * r, -sinf(a) * 0.9f, 2.2f + 3.0f * frand(), cosf(a) * 0.9f, 1.4f + 0.8f * frand(), 0.14f + 0.10f * frand()); }
+      F.shaft_x = x, F.shaft_z = z, F.shaft_t = 3.2f;
       break;
     default: break;
     }
@@ -793,6 +864,10 @@ static void marks_frame(const gs_world *g, const gv_ui *ui) {
     c = rgb(c.r * pulse, c.g * pulse, c.b * pulse);
     ring_on((float)a->x, (float)a->z, R, 0.07f, c, 0, 0);
     ring_on((float)a->x, (float)a->z, R * fmaxf(0.06f, k), 0.05f, c, 0, 0);
+  }
+  if (F.shaft_t > 0) {
+    float k = sinf(F.shaft_t / 3.2f * PI);
+    for (int q = 0; q < 3; q++) ring_on(F.shaft_x, F.shaft_z, 0.5f + (1 - fmodf(F.shaft_t * 0.8f + (float)q / 3, 1)) * 2.4f, 0.05f, rgb(1.0f * k, 0.75f * k, 0.25f * k), 0, 0);
   }
   for (int i = 0; i < g->nwk; i++)
     if (g->wk[i].alive && g->wk[i].hero && seen(g->wk[i].x, g->wk[i].z, 0)) {
@@ -836,14 +911,6 @@ void fx_frame(const gs_world *g, const gv_ui *ui, const float at[3], float r, fl
     if (a->power == GS_P_MOUNT) mount_fx(g, a, dt);
     if (a->power == GS_P_MIRE) mire_fx(g, a, dt);
   }
-  /* homes alight */
-  for (int i = 0; i < g->nst; i++) {
-    const gs_settle *s = &g->st[i];
-    if (!s->alive || s->burn <= 0 || !seen((float)s->tx, (float)s->tz, 0)) continue;
-    float k = clampf((float)s->burn / 120, 0.2f, 1);
-    if (frand() < dt * 10 * k) fx_flame((float)s->tx + 0.5f + (frand() - 0.5f) * 1.1f, gv_ground((float)s->tx + 0.5f, (float)s->tz + 0.5f) + 0.3f + frand() * 0.9f, (float)s->tz + 0.5f + (frand() - 0.5f) * 1.1f, 1.3f, 0.8f);
-    if (frand() < dt * 4 * k) { cloud *c = add((float)s->tx + 0.5f, gv_ground((float)s->tx, (float)s->tz) + 1.4f, (float)s->tz + 0.5f, 0.4f, 1.2f, -0.3f, 3.0f, 0.8f, 2.4f, 0.12f, 0.115f, 0.11f, 0.8f); if (c) c->glow = 0.5f; }
-  }
   /* the champion goes in a drift of sparks */
   for (int i = 0; i < g->nwk; i++)
     if (g->wk[i].alive && g->wk[i].hero && seen(g->wk[i].x, g->wk[i].z, 0)) {
@@ -853,6 +920,11 @@ void fx_frame(const gs_world *g, const gv_ui *ui, const float at[3], float r, fl
       if (frand() < dt * 5) fx_flame(x + (frand() - 0.5f) * 0.5f, gv_ground(x, z) - 0.10f, z + (frand() - 0.5f) * 0.5f, 0.42f + 0.2f * frand(), 1.5f);
       F.burnt[clampi((int)z, 0, GS_W - 1)][clampi((int)x, 0, GS_W - 1)] = 110;
     }
+  swell_fx(g, dt);
+  if (F.shaft_t > 0) {
+    F.shaft_t -= dt;
+    for (int q = some(11, 60, dt); q > 0; q--) ember(F.shaft_x + (frand() - 0.5f) * 0.9f, gv_ground(F.shaft_x, F.shaft_z) + 4.5f + frand(), F.shaft_z + (frand() - 0.5f) * 0.9f, 0, -2.4f, 0, 1.2f, 0.16f);
+  }
   lava_frame(g, dt);
   wave_frame(g);
   stones(dt);
@@ -939,7 +1011,6 @@ void fx_init(cw_node root, t3_texture *noise, t3_geometry *rock, t3_material *ro
     free(none);
     F.wave_geo = w;
     F.wave = mesh_of("Wave", w, water, 1, false);
-    F.wave->base.cast_shadow = true;
     t3_release(w);
   }
   F.stones = inst("Stones", rock, rock_mat, ROCKS, true, 0);

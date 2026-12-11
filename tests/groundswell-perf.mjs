@@ -6,6 +6,7 @@
 //   late       twelve and a half minutes into a match: hundreds of homes and walkers on both sides
 //   late+land  the same with the land raised and lowered without pause under it
 //   rising, clash  the Groundswell heaving up the middle of the world; the last battle on it
+//   landbreak, mire, firemount, tide   each power struck on the showcase's town, timed through the whole of it (--powers: these alone)
 //   gather, fight   the mode changed as the timing starts: every walker plans a new way
 //   --woods     only a wood on every tile, at the three zooms
 //   node tests/groundswell-perf.mjs [--gpu gl|webgpu|both] [--frames n]
@@ -24,9 +25,9 @@ const mean = (a) => (a.length ? a.reduce((p, q) => p + q, 0) / a.length : NaN);
 const pct = (a, q) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * q))] : NaN; };
 const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '-');
 
-async function measure(h, gpu, what, commands = []) {
+async function measure(h, gpu, what, commands = [], frames = FRAMES) {
   const before = (await h.state())['game.shaped'];
-  const r = await call('frame', { op: 'timing', frames: what === 'rising' ? 1200 : FRAMES, warmup: 30, series: true, commands, maxSeconds: 600 }, h.session, { timeoutMs: 900000 });
+  const r = await call('frame', { op: 'timing', frames: what === 'rising' ? 1200 : frames, warmup: 30, series: true, commands, maxSeconds: 600 }, h.session, { timeoutMs: 900000 });
   const s = r.series || {};
   const sc = scaleOf(gpu);
   const toRef = (ms) => (sc && sc.b ? Math.max(0, (ms - (sc.a || 0)) / sc.b) : ms);
@@ -52,6 +53,17 @@ for (const gpu of gpus) {
       await h.command('goto 64 150');
       await h.command('woods 1');
       for (const [z, n] of [[0, 'woods close'], [1, 'woods'], [2, 'woods wide']]) { await h.command(`step ${z}`); await h.step(150); console.log(`  ${(await h.state())['view.trees']} things grow`); await measure(h, gpu, n); }
+      continue;
+    }
+    if (argv.includes('--powers')) {
+      for (const [p, name, wait, n] of [[0, 'landbreak', 150, 300], [1, 'mire', 200, 240], [3, 'firemount', 240, 480], [3, 'lava', 900, 480], [4, 'tide', 470, 420]]) {
+        await h.command('showcase');
+        await h.step(240);
+        await h.command(`power ${p} 66 130 1`);
+        await h.step(wait);
+        await measure(h, gpu, name, [], n);
+      }
+      console.log(`  missing programs: ${(await h.state())['cw.three.missing'] ?? '?'}`);
       continue;
     }
     if (!argv.includes('--parts')) {

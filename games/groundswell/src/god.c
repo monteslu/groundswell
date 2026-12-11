@@ -14,9 +14,9 @@ const char *const GS_INTENT_SAYS[GS_INTENTS] = { "resting", "making fields", "ma
  * at before it picks one; then the seconds at which it thinks of the sea and of war, how much stronger it wants to be,
  * and how long it fights and keeps the peace (seconds) */
 static const struct { float speed; int press, rest, look, bridge, war; float odds; int fight, peace; bool rallies; } GOD[GS_LEVELS + 1] = {
-  [GS_GENTLE] = { 8, 26, 320, 2, 480, 660, 1.4f, 45, 160, false },
+  [GS_GENTLE] = { 8, 25, 300, 2, 460, 560, 1.25f, 58, 140, false },
   [GS_FAIR] = { 8, 20, 170, 5, 365, 510, 1.2f, 65, 120, true },
-  [GS_FIERCE] = { 20, 6, 10, 14, 330, 420, 1.15f, 90, 60, true },
+  [GS_FIERCE] = { 20, 6, 8, 16, 295, 360, 1.0f, 110, 42, true },
   [GS_NEWCOMER] = { 8, 12, 60, 3, 0, 0, 1, 60, 60, false },
 };
 
@@ -24,8 +24,8 @@ static const struct { float speed; int press, rest, look, bridge, war; float odd
  * the player's warning) */
 static const struct { uint8_t has; int from, gap, gather, thrift; } ARTS[GS_LEVELS + 1] = {
   [GS_GENTLE] = { 1 << GS_P_QUAKE | 1 << GS_P_MIRE, 510, 110, 7 * GS_TPS, 0 },
-  [GS_FAIR] = { 1 << GS_P_QUAKE | 1 << GS_P_MIRE | 1 << GS_P_HERO | 1 << GS_P_MOUNT, 400, 50, 5 * GS_TPS, 26 },
-  [GS_FIERCE] = { 0x3f, 370, 25, 4 * GS_TPS, 14 },
+  [GS_FAIR] = { 1 << GS_P_QUAKE | 1 << GS_P_MIRE | 1 << GS_P_HERO | 1 << GS_P_MOUNT, 400, 105, 5 * GS_TPS, 18 },
+  [GS_FIERCE] = { 0x3f, 300, 15, 4 * GS_TPS, 50 },
   [GS_NEWCOMER] = { 0x1f, 0, 30, 1 * GS_TPS, 0 },
 };
 float gs_god_gathers(const gs_god *d) { return d->pw < 0 || d->pw_t <= 0 ? 0 : fminf(1, (float)d->pw_t / (float)ARTS[d->level].gather); }
@@ -342,7 +342,7 @@ gs_hint gs_hints_next(gs_hints *h, const gs_world *g) {
     else if (sec > 45) NEXT(4);
     return GS_HINT_FLAG;
   case 3:
-    if (g->mode[0] == GS_MODE_SETTLE) NEXT(4);
+    if (g->mode[0] != GS_MODE_FLAG) NEXT(4); /* (whatever they chose, it is what they chose) */
     if (sec < 14) return GS_HINT_NONE; /* (they walk to it) */
     return GS_HINT_SETTLE;
   default: break;
@@ -358,7 +358,8 @@ gs_hint gs_hints_next(gs_hints *h, const gs_world *g) {
   /* a home of the player's in a bog */
   for (int i = 0; i < g->nst; i++)
     if (g->st[i].alive && g->st[i].faction == 0 && g->st[i].sink > 20) { h->drain = i; return GS_HINT_DRAIN; }
-  if (g->mode[0] != GS_MODE_SETTLE && g->mode[0] != GS_MODE_GATHER && !met && t > 300 * GS_TPS) return GS_HINT_SETTLE;
+  if (g->mode[0] == GS_MODE_FIGHT && !met) return GS_MATCH && !room ? GS_HINT_BRIDGE : GS_HINT_ROOM; /* (they want war: the way to it) */
+  if (g->mode[0] == GS_MODE_FLAG && !met && t > 300 * GS_TPS) return GS_HINT_SETTLE;
   if (GS_MATCH && met && g->pop[0] > 60 && (float)g->pop[0] > (float)g->pop[1] * 1.25f) return GS_HINT_FIGHT;
   if (room) return GS_HINT_ROOM;
   if (!GS_MATCH) return GS_HINT_NONE;

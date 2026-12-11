@@ -34,8 +34,10 @@ int32_t gs_act_age(const gs_world *g, const gs_act *a) { return (int32_t)g->tick
 /* ── the land moved by a power: as shaping moves it, free, anybody's, the slope rule kept ── */
 static int32_t QP[1 << 14];
 static void set_pt(gs_world *g, int x, int z, int h, int rubble) {
+  bool up = h > g->h[z][x];
   g->h[z][x] = (int8_t)h;
   gsi_mark_land(g, x, z);
+  if (up) gsi_shed(g, x, z);
   for (int dz = -1; dz <= 0; dz++)
     for (int dx = -1; dx <= 0; dx++) {
       int tx = x + dx, tz = z + dz;
@@ -196,7 +198,7 @@ static void mire_tick(gs_world *g, gs_act *a) {
   for (int z = a->z - R; z <= a->z + R; z++)
     for (int x = a->x - R; x <= a->x + R; x++) {
       float dx = (float)x + 0.5f - (float)a->x, dz = (float)z + 0.5f - (float)a->z, d = sqrtf(dx * dx + dz * dz) + (hash3(a->seed, x, z) - 0.5f) * 1.1f;
-      if (d > grown || g->w[z][x] >= GS_WET || g->gr[z][x] < 1 || g->rock[z][x] == 2 || g->mire[z][x]) continue;
+      if (d > grown || g->w[z][x] >= GS_WET || g->gr[z][x] < 1 || g->rock[z][x] == 2 || g->mire[z][x] || !gs_flat(g, x, z)) continue; /* (it lies level) */
       g->mire[z][x] = (uint8_t)(GS_MIRE_T / GS_TPS);
       g->wood[z][x] = 0;
       g->claims_dirty = true, g->land_dirty[z / GS_CHUNK][x / GS_CHUNK] = 1;
@@ -438,7 +440,7 @@ void gs_powers_tick(gs_world *g) {
     case GS_P_MOUNT: mount_tick(g, a), lava_tick(g, a), mount = true; break;
     case GS_P_TIDE: tide_tick(g, a); break;
     case GS_P_CALL:
-      if (age == 0 && g->phase == GS_PLAYING) g->rise_s = (int32_t)(g->tick / GS_TPS) + 40;
+      if (age == 0 && g->phase == GS_PLAYING) g->rise_s = (int32_t)(g->tick / GS_TPS) + 30;
       break;
     default: break;
     }

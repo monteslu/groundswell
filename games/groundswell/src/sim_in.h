@@ -6,6 +6,7 @@ uint32_t gsi_rnd(gs_world *g);
 float gsi_frnd(gs_world *g);
 void gsi_event(gs_world *g, gs_evkind k, int x, int z, int a, int b, int c);
 void gsi_mark_land(gs_world *g, int px, int pz);
+void gsi_shed(gs_world *g, int px, int pz);
 bool gsi_rim(int px, int pz);
 void gsi_kill_walker(gs_world *g, int i);
 /* a home lost: 0 its ground broke, 1 drowned, 2 quake, 3 swallowed by a bog, 4 burned. share: how much of its people get out */

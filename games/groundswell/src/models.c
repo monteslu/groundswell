@@ -274,6 +274,47 @@ t3_geometry *gm_spear(void) {
   return done();
 }
 
+/* a champion: steel edged with gold, a closed helm with a tall crest, a cape (an instance's colour is its people's) */
+t3_geometry *gm_armour(void) {
+  col st = rgb(0.46f, 0.49f, 0.55f), au = rgb(0.95f, 0.60f, 0.12f), dk = rgb(0.02f, 0.02f, 0.03f);
+  LOFT(16, 0, st, { 0.500f, 0.086f, 0.072f, 0, 0, 0.7f }, { 0.540f, 0.092f, 0.078f, 0.004f, 0, 0.9f }, { 0.630f, 0.114f, 0.092f, 0.010f, 0, 1.1f }, { 0.690f, 0.122f, 0.078f, 0.004f, 0, 1.15f }, { 0.735f, 0.070f, 0.058f, 0, 0, 1 }, { 0.775f, 0.052f, 0.052f, 0, 0, 0.8f });
+  LOFT(16, 0, au, { 0.492f, 0.084f, 0.070f, 0, 0, 0.8f }, { 0.500f, 0.094f, 0.080f, 0, 0, 1 }, { 0.520f, 0.094f, 0.080f, 0, 0, 1 }, { 0.526f, 0.084f, 0.070f, 0, 0, 0.9f });
+  LOFT(16, 0.6f, st, { 0.330f, 0.128f, 0.108f, 0, 0.10f, 0.6f }, { 0.336f, 0.134f, 0.114f, 0, 0.10f, 0.9f }, { 0.420f, 0.110f, 0.092f, 0, 0.06f, 0.95f }, { 0.500f, 0.084f, 0.070f, 0, 0, 0.9f }); /* a skirt of plates */
+  for (int i = -1; i <= 1; i += 2) { /* great shoulders */
+    ball((float)i * 0.150f, 0.705f, 0, 0.074f, 0.060f, 0.078f, 12, 0, 0, 0, dim(st, 0.6f), dim(st, 1.25f));
+    ball((float)i * 0.155f, 0.690f, 0, 0.081f, 0.022f, 0.084f, 12, 0, 0, 0, dim(au, 0.8f), au);
+  }
+  ball(0, 0.868f, 0.000f, 0.094f, 0.112f, 0.104f, 16, 0, 0, 0, dim(st, 0.7f), dim(st, 1.25f)); /* the helm */
+  box(0, 0.858f, 0.096f, 0.104f, 0.016f, 0.020f, 0, dk);
+  box(0, 0.790f, 0.098f, 0.016f, 0.130f, 0.018f, 0, au);
+  LOFT(16, 0, au, { 0.915f, 0.090f, 0.098f, 0, 0, 0.8f }, { 0.917f, 0.100f, 0.108f, 0, 0, 1 }, { 0.934f, 0.094f, 0.102f, 0, 0, 1 }, { 0.936f, 0.080f, 0.088f, 0, 0, 0.9f });
+  for (int i = 0; i < 6; i++) { float a = ((float)i / 5 - 0.35f) * 1.9f; ball(0, 0.890f + cosf(a) * 0.142f, -sinf(a) * 0.150f, 0.022f, 0.066f, 0.052f, 8, 0.10f, 3 + i, 0, rgb(0.75f, 0.28f, 0.03f), rgb(1.0f, 0.66f, 0.10f)); } /* the crest */
+  return done();
+}
+t3_geometry *gm_cape(void) {
+  col w = rgb(1, 1, 1);
+  for (int i = 0; i < 6; i++)
+    for (int j = 0; j < 8; j++) {
+      v3 p[4];
+      for (int q = 0; q < 4; q++) {
+        float u = (float)(i + (q == 1 || q == 2)) / 6, v = (float)(j + (q >= 2)) / 8, a = (u - 0.5f) * 2;
+        p[q] = (v3){ a * (0.13f + 0.10f * v), 0.735f - 0.66f * v, -0.070f - 0.14f * v * v - 0.03f * (1 - a * a) + 0.022f * sinf(u * 17) * v };
+      }
+      float k = 0.75f + 0.3f * sinf((float)i * 2.4f);
+      quad(p[0], p[1], p[2], p[3], dim(w, k), dim(w, k)), quad(p[1], p[0], p[3], p[2], dim(w, k * 0.6f), dim(w, k * 0.6f));
+    }
+  return done();
+}
+t3_geometry *gm_blade(void) {
+  col hot = rgb(3.2f, 1.5f, 0.35f);
+  round_(0, -0.10f, 0, 0.014f, 0.014f, 0.16f, 6, 0, rgb(0.15f, 0.07f, 0.03f), rgb(0.2f, 0.1f, 0.04f));
+  ball(0, -0.115f, 0, 0.026f, 0.026f, 0.026f, 8, 0, 0, 0, rgb(0.8f, 0.5f, 0.1f), rgb(1, 0.7f, 0.2f));
+  box(0, 0.055f, 0, 0.20f, 0.026f, 0.034f, 0, rgb(0.95f, 0.60f, 0.12f));
+  box(0, 0.080f, 0, 0.090f, 0.66f, 0.024f, 0, hot);
+  round_(0, 0.74f, 0, 0.050f, 0.0f, 0.16f, 4, 0, hot, hot);
+  return done();
+}
+
 /* ── homes (their models are assets-src/homes.py's) ───────────────────── */
 float gm_home_top(int tier) {
   static const float T[6] = { 0, 0.82f, 1.80f, 2.12f, 3.88f, 5.30f };

@@ -34,11 +34,11 @@ export function surface({ TSL, p, base, caster }) {
   const n = texture(p.noise, vec2(q.x.mul(0.30).add(fx.w.mul(7.3)), y.mul(0.24).sub(t.mul(0.62)).add(fx.w.mul(3.1)))).x;
   const m = texture(p.noise, vec2(q.x.mul(0.75).sub(fx.w.mul(5.1)), y.mul(0.55).sub(t.mul(1.10)))).x;
   const body = float(1).sub(abs(x.add(n.sub(0.5).mul(y).mul(0.9))).mul(mix(float(1.35), float(2.6), y))).mul(smoothstep(0.0, 0.16, y)).mul(smoothstep(1.0, 0.45, y));
-  const heat = clamp(body.mul(1.25).add(n.mul(0.9).add(m.mul(0.55)).sub(0.95).mul(1.15)), 0, 1).toVar();
-  const flame = mix(mix(vec3(0.55, 0.045, 0.005), vec3(2.2, 0.52, 0.06), smoothstep(0.08, 0.5, heat)), vec3(3.6, 2.1, 0.72), smoothstep(0.5, 1.0, heat)).mul(smoothstep(0.02, 0.35, heat)).mul(fx.y).mul(tint);
+  const heat = clamp(body.mul(1.25).add(n.mul(0.9).add(m.mul(0.55)).sub(0.95).mul(1.15)), 0, 1).mul(smoothstep(0.02, 0.24, y)).mul(smoothstep(1.0, 0.62, y)).mul(smoothstep(1.0, 0.55, abs(x))).toVar(); // (nothing at its frame's edges)
+  const flame = mix(mix(vec3(0.50, 0.028, 0.002), vec3(1.35, 0.27, 0.012), smoothstep(0.08, 0.5, heat)), vec3(2.7, 1.35, 0.22), smoothstep(0.45, 1.0, heat)).mul(smoothstep(0.02, 0.35, heat)).mul(fx.y).mul(tint);
   // an ember: a bead of light
   const bead = smoothstep(0.5, 0.0, q.sub(0.5).length()).toVar();
   const isBead = fx.w.greaterThan(2);
-  const lit = isBead.select(vec4(mix(vec3(1.6, 0.30, 0.03), vec3(3.4, 1.7, 0.5), bead).mul(bead.mul(bead)).mul(fx.y), bead.mul(0.3)), vec4(flame, smoothstep(0.02, 0.4, heat).mul(fx.y.min(1)).mul(0.72)));
+  const lit = isBead.select(vec4(mix(vec3(1.6, 0.30, 0.03), vec3(3.4, 1.7, 0.5), bead).mul(bead.mul(bead)).mul(fx.y), bead.mul(0.3)), vec4(flame, smoothstep(0.02, 0.4, heat).mul(fx.y.min(1)).mul(0.82)));
   return { output: mix(vec4(smoke, a), lit, fx.z) };
 }

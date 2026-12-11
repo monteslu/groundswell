@@ -16,6 +16,7 @@ people, and the world is not big enough for both.
 |---|---|
 | ![The Firemount: lava runs down a new mountain to the sea, and the woods burn](games/groundswell/art/shore2-power-3.jpg) | ![The Great Tide: the sea comes in over the low land and its homes](games/groundswell/art/shore2-power-4.jpg) |
 | ![The Landbreak: the ground torn open under a town](games/groundswell/art/shore2-power-1.jpg) | ![The Mire: homes going under in a bog](games/groundswell/art/shore2-power-2.jpg) |
+| ![The Champion: one of the enemy made a hero, sword alight, at a castle gate](games/groundswell/art/shore2-power-5.jpg) | ![The Call: the hill at the heart of the sea heaves up early](games/groundswell/art/shore2-power-6.jpg) |
 
 It ships as one cart, `groundswell.wasc`: the same file runs on WebGPU where a host has it and on GL where it does
 not. It is played on a pad (a touch host draws one on screen).

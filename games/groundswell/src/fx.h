@@ -30,8 +30,12 @@ void fx_events(const gs_world *g);
 float fx_sink(const gs_settle *s, float tall);
 /* one cloud or flame (view.c's falling homes) */
 void fx_smoke(float x, float y, float z, float vy, float size, float life, float grey, float cover);
+float fx_shaft(float *x, float *z); /* the light a champion is chosen in: how bright, and where */
+void fx_house_fire(float x, float z, float hw, float tall, float rate, float dt); /* out of its roof and its windows */
+float fx_boil(const gs_world *g, float x, float z); /* how the sea boils there as the Groundswell comes, 0..1 */
 void fx_flame(float x, float y, float z, float size, float life);
 int fx_count(void);
+float fx_pall(void); /* how much of the picture smoke hides, 0..1 */
 /* how much of the pad's rumble the ground makes at a point, 0..1 */
 float fx_rumble(const gs_world *g, float x, float z);
 #endif

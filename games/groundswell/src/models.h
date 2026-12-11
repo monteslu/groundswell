@@ -15,6 +15,9 @@ t3_geometry *gm_sleeve(void); /* the tunic's, over an arm */
 t3_geometry *gm_arm(void); /* hangs from the shoulder, at the origin */
 t3_geometry *gm_leg(void); /* hangs from the hip, at the origin */
 t3_geometry *gm_spear(void);
+t3_geometry *gm_armour(void); /* a champion's, worn by a person one tall */
+t3_geometry *gm_cape(void);
+t3_geometry *gm_blade(void); /* its great sword, gripped at the origin */
 t3_geometry *gm_hoe(void);   /* gripped at the origin */
 t3_geometry *gm_sheaf(void); /* carried: stands on y 0 */
 t3_geometry *gm_pack(void);  /* on a person's back (the person's own space) */

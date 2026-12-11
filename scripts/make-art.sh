@@ -23,6 +23,8 @@ P quake --then "power 0 66 130 1" --frames 300
 P mire --then "power 1 66 130 1" --frames 700
 P mount --then "power 3 66 130 1" --frames 1180
 P tide --then "power 4 66 130 1" --frames 520
+P hero --then "hero -1.5 1.5" --frames 80
+$B art-call --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd "seed 2" --cmd "rival 1" --cmd "warp 150" --cmd "warp 150" --cmd "warp 120" --cmd "goto 128 128" --cmd "power 5 128 128 0" --settle 2160 --frames 2 --every 2 >/dev/null
 pick() { ls out/burst/"$1"/*.png | tail -1; }
 convert "$(pick art-town)" -quality 90 "$A/$SET-1.jpg"
 convert "$(pick art-close)" -quality 90 "$A/$SET-2.jpg"
@@ -33,6 +35,8 @@ convert "$(pick art-quake)" -quality 90 "$A/$SET-power-1.jpg"
 convert "$(pick art-mire)" -quality 90 "$A/$SET-power-2.jpg"
 convert "$(pick art-mount)" -quality 90 "$A/$SET-power-3.jpg"
 convert "$(pick art-tide)" -quality 90 "$A/$SET-power-4.jpg"
+convert "$(pick art-hero)" -quality 90 "$A/$SET-power-5.jpg"
+convert "$(pick art-call)" -quality 90 "$A/$SET-power-6.jpg"
 C="$(pick art-clean)"
 convert "$C" -quality 90 "$A/background.jpg"
 FONT=games/groundswell/assets/fonts/Cinzel.ttf
@@ -61,7 +65,7 @@ cat > "$A/art.json" <<JSON
   ]
 }
 JSON
-for old in $(grep -oE 'art/[a-z0-9]+-(power-)?[1-5]\.jpg' README.md | sort -u); do case "$old" in art/$SET-*) ;; *) rm -f "games/groundswell/$old" ;; esac; done
-sed -i -E "s#art/[a-z0-9]+-(power-)?([1-5])\.jpg#art/$SET-\1\2.jpg#g" README.md
+for old in $(grep -oE 'art/[a-z0-9]+-(power-)?[1-6]\.jpg' README.md | sort -u); do case "$old" in art/$SET-*) ;; *) rm -f "games/groundswell/$old" ;; esac; done
+sed -i -E "s#art/[a-z0-9]+-(power-)?([1-6])\.jpg#art/$SET-\1\2.jpg#g" README.md
 rm -rf out/burst/art-* out/art-*.gif "$T"
 echo "art written to $A"

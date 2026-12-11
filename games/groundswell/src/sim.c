@@ -1010,6 +1010,7 @@ static void siege_tick(gs_world *g, int i) {
   gs_settle *t = &g->st[s];
   t->siege = 30;
   if (++w->timer % 16) return;
+  if (w->hero) t->burn = (int16_t)imin(150, t->burn + 22); /* (its roofs alight as it goes at them) */
   /* the walls help those inside */
   int all = 0; /* every band at its walls counts */
   for (int k = 0; k < g->nwk; k++)
@@ -1307,6 +1308,17 @@ static void rise_plan(gs_world *g) {
       g->rise[z][x] = (int8_t)h;
     }
 }
+/* the tiles round a point that has been heaved up out of the sea let its water go at once (it does not stand on them) */
+static void shed(gs_world *g, int px, int pz) {
+  for (int dz = -1; dz <= 0; dz++)
+    for (int dx = -1; dx <= 0; dx++) {
+      int x = px + dx, z = pz + dz;
+      if (x < 0 || z < 0 || x >= GS_W || z >= GS_W || g->w[z][x] <= 0) continue;
+      float most = g->sea - g->gr[z][x];
+      if (g->w[z][x] > most) g->w[z][x] = most > 0 ? most : 0;
+    }
+}
+void gsi_shed(gs_world *g, int px, int pz) { shed(g, px, pz); }
 /* it spreads out from the middle, a swell that heaves the land up as it passes */
 static void rise_tick(gs_world *g) {
   float R = (float)((int32_t)g->tick - g->phase_t) / (float)((GS_T_CLASH - GS_T_RISE) * GS_TPS) * 110.0f;
@@ -1317,7 +1329,10 @@ static void rise_tick(gs_world *g) {
       float dx = (float)(x - GS_MID), dz = (float)(z - GS_MID), d = sqrtf(dx * dx + dz * dz);
       int up = (int)floorf((float)GS_HMIN + 0.7f * (R - d));
       if (up < t) t = up;
-      if (t > g->h[z][x]) g->h[z][x] = (int8_t)t, mark_land(g, x, z);
+      if (t > g->h[z][x]) {
+        g->h[z][x] = (int8_t)t, mark_land(g, x, z);
+        shed(g, x, z);
+      }
     }
 }
 static void match_tick(gs_world *g) {
@@ -1372,7 +1387,9 @@ void gs_tick(gs_world *g) {
       gs_settle *s = &g->st[i];
       if (!s->alive) continue;
       int t = gs_tier_of(s->fields);
-      if (t < s->tier && gs_threat(g, (float)s->tx + 0.5f, (float)s->tz + 0.5f)) { shrink = true; continue; } /* (it stands or it falls; it does not dwindle while the ground is moving) */
+      bool bog = false;
+      for (int q = 0; q < 25 && t < s->tier; q++) bog = bog || g->mire[s->tz - 2 + q / 5][s->tx - 2 + q % 5];
+      if (t < s->tier && (bog || gs_threat(g, (float)s->tx + 0.5f, (float)s->tz + 0.5f))) { shrink = true; continue; } /* (it stands or it falls; it does not dwindle while the ground is moving) */
       if (t != s->tier) {
         push_ev(g, GS_EV_TIER, s->tx, s->tz, i, t, s->tier);
         if (t > s->tier) g->tier_ups++;

@@ -437,6 +437,7 @@ static void sim_tick(void) {
       snprintf(s, sizeof s, GS_POWER_R[e->a] > 0 ? "The rival casts %s on your people! {poi} to see" : "The rival casts %s!", GS_POWER_NAME[e->a]);
       warn(s);
     }
+    if (e->kind == GS_EV_HERO && e->b == 0 && G.focus == F_MAP) jump_to((float)e->x + 0.5f, (float)e->z + 0.5f); /* (the player sees who was chosen) */
     if (e->kind == GS_EV_HERO) warn(e->b ? "The rival's champion is coming: cut its road with water, or meet it together." : "Your champion sets out to burn the rival's homes.");
     if (e->kind == GS_EV_FALL && e->b == 1) warn(e->a ? "The rival's champion has fallen." : "Your champion has fallen.");
     if (e->kind == GS_EV_TAKEN && G.g.phase != GS_CLASH) {
@@ -718,6 +719,11 @@ static void render(void *u, double alpha) {
     casts = now_cast;
     gm_sound(G.in_match ? mood : 0, alarm && G.in_match, fight && G.in_match, G.d_shaped, G.d_taken1, dt);
     cw_pipeline_set_scene_exposure(cw_pipeline_of(cw_scene_app_tree()), (float[3]){ 1.0f - 0.26f * mood, 1.0f - 0.17f * mood, 1.0f - 0.02f * mood });
+    { /* (the corners' shade is laid over the finished picture: it would show through smoke, so smoke puts it out) */
+      static float pall;
+      pall += (fx_pall() - pall) * fminf(1, dt * 2.5f);
+      cw_pipeline_settings(cw_pipeline_of(cw_scene_app_tree()))->ssao_intensity = 0.8f * (1 - 0.95f * pall);
+    }
     gm_miniature(mini, gv_focus(&G.ui, dt), 1.0f + 0.55f * (1.0f - G.zoom) * (G.zoom < 1 ? 0.4f : 0.6f), fmaxf(mood, fminf(1, (1 - G.zoom) * 1.67f)), dt);
   }
   if (G.warn_a > 0) G.warn_a -= dt;
@@ -975,6 +981,11 @@ static void cmd_aim(int argc, const char **argv, cw_reply *r) {
   cw_reply_printf(r, "{\"aim\":%d}", G.power);
 }
 /* the view goes with the champion (of people 0 or 1) */
+static void cmd_hero(int argc, const char **argv, cw_reply *r) { /* hero [dx dz]: the rival's champion, by the cursor */
+  int w = gs_spawn_walker(&G.g, 1, G.cur_x + (argc > 1 ? (float)atof(argv[1]) : 6), G.cur_z + (argc > 2 ? (float)atof(argv[2]) : 2), 50);
+  if (w >= 0) G.g.wk[w].hero = 1;
+  cw_reply_printf(r, "{\"walker\":%d}", w);
+}
 static void cmd_follow(int argc, const char **argv, cw_reply *r) {
   int follow = argc > 1 ? atoi(argv[1]) : 0;
   int str = 0;
@@ -1114,6 +1125,7 @@ static void init(void *u) {
   cw_debug_command("part", "part <name> <0|1>: a part of the picture on or off", cmd_part);
   cw_debug_command("woods", "woods <0|1>: a wood on every tile (the frame cost)", cmd_woods);
   cw_debug_command("power", "power <0..5> [x z] [0|1]: cast one, free", cmd_power);
+  cw_debug_command("hero", "hero [dx dz]: the rival's champion by the cursor", cmd_hero);
   cw_debug_command("follow", "follow <0|1>: to that people's champion", cmd_follow);
   cw_debug_command("aim", "aim <0..5|-1>: a power picked", cmd_aim);
   cw_debug_command("mini", "mini <0|1>: the miniature blur", cmd_mini);

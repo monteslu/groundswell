@@ -122,10 +122,16 @@ export function surface({ TSL, p, base, caster }) {
   const ash = smoothstep(0.22, 0.60, rt.z.add(rag.mul(0.5).mul(rt.z.mul(6).min(1)))).toVar();
   const slag = smoothstep(0.75, 0.95, rt.z).toVar();
   col = mix(col, mix(soil.mul(vec3(0.16, 0.14, 0.13)), wall.mul(vec3(0.34, 0.30, 0.28)).mul(nC.mul(1.0).add(0.35)).mul(nB.mul(0.8).add(0.6)).add(vec3(0.055, 0.050, 0.048).mul(smoothstep(0.75, 0.95, normalWorld.y))), slag), ash.mul(0.94));
-  const bogk = rt.w.add(rag.mul(0.75).mul(rt.w.mul(6).min(1))).toVar();
+  const bogk = rt.w.add(rag.mul(0.55).mul(rt.w.mul(6).min(1))).toVar();
   const bog = smoothstep(0.34, 0.56, bogk).toVar();
-  const pool = smoothstep(0.50, 0.62, nB.mul(0.6).add(nC.mul(0.25)).add(bogk.mul(0.22))).mul(bog).toVar();
-  col = mix(col, mix(soil.mul(vec3(0.34, 0.27, 0.17)), vec3(0.016, 0.018, 0.010).add(vec3(0.045, 0.060, 0.010).mul(smoothstep(0.50, 0.72, nC))), pool), bog.mul(0.97));
+  // wet mud, shelving broadly down into still black pools with the sky in them: soft, slow shapes, nothing small to them
+  const slow = texture(p.noise, P.xz.mul(0.052).add(vec2(0.13, 0.71))).x;
+  const low = bogk.mul(0.75).add(slow.mul(0.42)).add(nB.sub(0.5).mul(0.16)).toVar();
+  const pool = smoothstep(0.80, 0.90, low).mul(bog).toVar();
+  const mud = soil.mul(mix(vec3(0.62, 0.46, 0.30), vec3(0.20, 0.145, 0.095), smoothstep(0.45, 0.82, low)));
+  const ripple = texture(p.noise, P.xz.mul(0.21).add(vec2(t.mul(0.012), t.mul(-0.009)))).x;
+  const peat = mix(vec3(0.020, 0.019, 0.014), vec3(0.105, 0.135, 0.150), smoothstep(0.30, 0.95, ripple).mul(0.8));
+  col = mix(col, mix(mud, peat, pool), bog.mul(0.98));
   // down in a tear: raw earth, then dark
   const rift = smoothstep(-0.25, -1.4, gs.y).toVar();
   col = mix(col, wall.mul(vec3(0.95, 0.78, 0.60)).mul(mix(float(1.0), float(0.06), smoothstep(-0.8, -6.0, gs.y))), rift);
@@ -143,6 +149,6 @@ export function surface({ TSL, p, base, caster }) {
     color: vec4(col.mul(base.color.rgb), 1),
     normal: normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz),
     emissive: base.emissive.add(vec3(0.22, 0.62, 1.30).mul(line.mul(ashore))),
-    roughness: mix(base.roughness.mul(1.01), mix(float(0.42), float(0.10), pool), bog),
+    roughness: mix(base.roughness.mul(1.01), mix(smoothstep(0.45, 0.80, low).mul(-0.28).add(0.50), float(0.05), pool), bog),
   };
 }
