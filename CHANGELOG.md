@@ -1,10 +1,7 @@
 # Changelog
 
-## 0.6.2
+## 0.6.3
 
-- The hint over the bar no longer flickers. In a world that brings a power, once it had been cast (or after ten
-  minutes), the hint that another power could be cast came and went every frame while there was mana for it. A hint
-  now changes at most once a second.
 - Built on cartwheel-engine 0.127.1.
 - Land raised fast out of the sea no longer turns a strait white from one frame to the next: the foam of water pushed
   aside swells and fades.
@@ -14,6 +11,12 @@
 - The countdown before the last battle reads 1:09, not 0:69.
 - The families' stones stand off the fields, yards and paths, on level ground: nobody hoes round a grave, and a stone
   a home grows over is set again nearby.
+
+## 0.6.2
+
+- The hint over the bar no longer flickers. In a world that brings a power, once it had been cast (or after ten
+  minutes), the hint that another power could be cast came and went every frame while there was mana for it. A hint
+  now changes at most once a second.
 
 ## 0.6.1
 
