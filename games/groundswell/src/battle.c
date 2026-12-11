@@ -17,7 +17,10 @@
 #define STRIKE_T 20             /* ticks between two blows */
 #define ACROSS 1.02f            /* from a band to the next along a rank, and to the one behind */
 #define DEEP 1.12f
-#define MOST_WIDE 15
+#define MOST_WIDE GS_ABREAST
+#define ROOMY 13.0f            /* dry ground this broad is room enough for anybody's host; a way this narrow takes from the */
+#define NARROW 5.0f            /* bigger one all that its numbers are worth, or so much of it */
+#define CRUSH 0.9f
 #define BANDS 130             /* both hosts' together, or about that */
 #define MUSTER_T (70 * GS_TPS)  /* they wait for each other so long */
 #define BLOWS 7500.0f           /* the fight's length: the more, the longer (it is the same however many they are) */
@@ -35,9 +38,10 @@ bool gs_holds(const gs_world *g, int f) {
 }
 float gs_blow(const gs_world *g, const gs_walker *a, const gs_walker *b) {
   float up = clampf(ground(g, a->x, a->z) - ground(g, b->x, b->z), -1.5f, 1.5f), k = 1 + GS_HIGH * up;
-  if (water(g, a->x, a->z) > 0.2f) k *= 0.5f;
+  if (water(g, a->x, a->z) > 0.2f) k *= 0.3f;
   if (g->mire[clampi((int)a->z, 0, GS_W - 1)][clampi((int)a->x, 0, GS_W - 1)]) k *= 0.5f;
   if (g->phase == GS_CLASH && g->flag_set[a->faction] && g->flag_t[a->faction] >= g->rising_t && dist(a->x, a->z, (float)g->flag_x[a->faction] + 0.5f, (float)g->flag_z[a->faction] + 0.5f) < GS_FLAG_R) k *= GS_FLAG_K;
+  if (g->phase == GS_CLASH) k *= g->host[a->faction].press;
   return k;
 }
 
@@ -56,6 +60,7 @@ void gsi_battle_begin(gs_world *g) {
     h->dx = -ax / l, h->dz = -az / l;
     h->x = GS_MID - h->dx * 4.5f, h->z = GS_MID - h->dz * 4.5f;
   }
+  for (int f = 0; f < GS_FACTIONS; f++) g->host[f].room = MOST_WIDE, g->host[f].press = 1;
   for (int f = 0; f < GS_FACTIONS; f++) { /* (a flag planted on the hill as it rose still stands; else they mean to fight) */
     g->order[f] = GS_MODE_SETTLE;
     if (!(g->mode[f] == GS_MODE_FLAG && g->flag_set[f] && g->flag_t[f] >= g->rising_t)) g->mode[f] = GS_MODE_FIGHT;
@@ -94,7 +99,7 @@ static void ranks(gs_world *g, int f) {
   if (!n) return;
   int wide = clampi((n + 2) / 3, 3, MOST_WIDE) | 1;
   /* the places: rank by rank, from the middle out; dry ground first, then whatever there is */
-  for (int pass = 0; pass < 2 && m < n; pass++)
+  for (int pass = 0; pass < (con ? 1 : 2) && m < n; pass++)
     for (int r = 0; r < 26 && m < n; r++)
       for (int c = 0; c < wide && m < n; c++) {
         float s = (float)((c + 1) / 2) * (c & 1 ? 1.0f : -1.0f) * ACROSS, b = (float)r * DEEP;
@@ -212,6 +217,25 @@ void gsi_battle_tick(gs_world *g) {
       if (l > 1e-3f) h->dx /= l, h->dz /= l;
     }
   }
+  /* how broad the dry ground is where they stand, the narrower of the two hosts' places: the bigger host, with no
+   * room there for the rest of it to come round, strikes the softer, till it is no more than the other's match */
+  if (g->tick % 15 == 0) {
+    for (int f = 0; f < GS_FACTIONS; f++) {
+      gs_host *h = &g->host[f];
+      float dry = 0;
+      for (int r = -1; r < 3; r++)
+        for (int c = -MOST_WIDE / 2; c <= MOST_WIDE / 2; c++) {
+          float x = h->x - h->dx * (float)r * DEEP - h->dz * (float)c * ACROSS, z = h->z - h->dz * (float)r * DEEP + h->dx * (float)c * ACROSS;
+          dry += water(g, x, z) <= 0.2f && x > 2 && z > 2 && x < GS_W - 2 && z < GS_W - 2;
+        }
+      h->room += (fmaxf(1, dry * 0.25f) - h->room) * 0.2f;
+    }
+    float room = fminf(a->room, b->room), shut = clampf((ROOMY - room) / (ROOMY - NARROW), 0, 1) * CRUSH;
+    for (int f = 0; f < GS_FACTIONS; f++) {
+      float n = (float)g->host[f].n, o = (float)g->host[1 - f].n;
+      g->host[f].press = n > o && n > room * 1.5f ? powf(fmaxf(o, 1) / n, shut) : 1;
+    }
+  }
   /* who has the better ground, for all to see */
   if (g->tick % 15 == 0) {
     float s = 0;
@@ -258,14 +282,17 @@ void gsi_battle_torn(gs_world *g, const gs_act *a) {
   }
 }
 
-static void step(gs_world *g, gs_walker *w, float tx, float tz, float sp) {
+/* (dry: nobody wades to get at them, or to a place in the ranks: a way with water beside it is only so wide) */
+static void step(gs_world *g, gs_walker *w, float tx, float tz, float sp, bool dry) {
   float dx = tx - w->x, dz = tz - w->z, d = sqrtf(dx * dx + dz * dz);
   if (d < 0.02f) return;
   if (sp > d) sp = d;
   float a = atan2f(dx, dz);
   static const float OFF[5] = { 0, 0.8f, -0.8f, 1.6f, -1.6f };
+  dry = dry && water(g, w->x, w->z) <= 0.2f;
   for (int k = 0; k < 5; k++) {
     float x = w->x + sinf(a + OFF[k]) * sp, z = w->z + cosf(a + OFF[k]) * sp;
+    if (dry && water(g, x, z) > 0.2f) continue;
     if (k < 4 && !free_tile(g, x, z) && free_tile(g, w->x, w->z)) continue;
     w->x = clampf(x, 1.5f, GS_W - 1.5f), w->z = clampf(z, 1.5f, GS_W - 1.5f);
     break;
@@ -307,8 +334,8 @@ void gsi_battle_walker(gs_world *g, int i) {
     w->foe = (int16_t)e;
     face(w, atan2f(v->x - w->x, v->z - w->z), 0.2f);
     float d = dist(w->x, w->z, v->x, v->z);
-    if (d > 1.05f) step(g, w, v->x, v->z, sp * 0.5f);
-    else if (d < 0.8f) step(g, w, w->x * 2 - v->x, w->z * 2 - v->z, sp * 0.3f);
+    if (d > 1.05f) step(g, w, v->x, v->z, sp * 0.5f, true);
+    else if (d < 0.8f) step(g, w, w->x * 2 - v->x, w->z * 2 - v->z, sp * 0.3f, true);
     if (++w->timer < STRIKE_T) return;
     w->timer = 0;
     float hit = (float)g->clash_all / BLOWS * (0.6f + 0.4f * fminf(1, (float)w->str / 9.0f)) * gs_blow(g, w, v) * (w->hero ? 4.0f : 1.0f);
@@ -326,7 +353,7 @@ void gsi_battle_walker(gs_world *g, int i) {
     if (q >= 0 && (w->hero || few || dist(g->wk[q].x, g->wk[q].z, w->sx, w->sz) < 6)) {
       w->state = GS_W_HUNT, w->path_n = 0;
       face(w, atan2f(g->wk[q].x - w->x, g->wk[q].z - w->z), 0.15f);
-      step(g, w, g->wk[q].x, g->wk[q].z, sp);
+      step(g, w, g->wk[q].x, g->wk[q].z, sp, !few && !w->hero);
       return;
     }
   }
@@ -336,7 +363,7 @@ void gsi_battle_walker(gs_world *g, int i) {
     if (d > 0.12f) {
       w->state = GS_W_FLAG;
       face(w, d > 0.7f ? atan2f(w->sx - w->x, w->sz - w->z) : atan2f(h->dx, h->dz), 0.15f);
-      step(g, w, w->sx, w->sz, sp * (d > 1.5f ? 1.25f : d > 0.4f ? 1.0f : 0.5f));
+      step(g, w, w->sx, w->sz, sp * (d > 1.5f ? 1.25f : d > 0.4f ? 1.0f : 0.5f), h->contact > 0);
     } else w->state = GS_W_IDLE, face(w, atan2f(h->dx, h->dz), 0.12f);
     return;
   }
@@ -344,7 +371,7 @@ void gsi_battle_walker(gs_world *g, int i) {
   w->state = GS_W_FLAG;
   if (w->path_i >= w->path_n && !gsi_flow_path(g, i, GS_FLOW_FLAG, 10)) {
     face(w, atan2f(h->x - w->x, h->z - w->z), 0.15f);
-    step(g, w, h->x, h->z, sp);
+    step(g, w, h->x, h->z, sp, false);
     return;
   }
   gsi_move_along(g, i);

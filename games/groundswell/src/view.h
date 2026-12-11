@@ -63,7 +63,7 @@ float gv_focus(const gv_ui *ui, float dt);
 /* the joints check: how far a leg's top is from its waist, an arm from its shoulder, at the worst (metres) of those
  * drawn; old: bend them at the feet from now on (the gate's control) */
 void gv_joints(int old, float *hips, float *shoulders, int *checked);
-void gv_poses(bool on, float x, float z); /* every pose, held still (debug) */
+void gv_poses(int on, float x, float z); /* every pose, held still (debug) */
 void gv_scale(int which); /* people against buildings, trees and land (debug): 0, 1, 2 */
 void gv_zoom(float z);                     /* the eye this much nearer (debug: 1 the game's own) */
 void gv_trouble(bool *alarm, bool *fight); /* in view: a home has just taken fright; blows are being struck */

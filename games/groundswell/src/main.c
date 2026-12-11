@@ -474,6 +474,7 @@ static const char *hint_text(void) {
         if (gs_power_test(g, 0, k, GS_MID, GS_MID) > 0) { snprintf(G.said, sizeof G.said, "You can still cast a power on their ranks: {bar}, then %s.", GS_POWER_NAME[k]); return G.said; }
       return "You have the higher ground: whoever stands higher strikes harder.";
     }
+    if (g->host[0].n * 5 < g->host[1].n * 4 && g->host[1].press > 0.85f && g->mana[0] >= 20 && g->tick / (8 * GS_TPS) % 2) return "They are more than you: let the sea in on both sides with {lower}, and they cannot all get at you.";
     if (g->mana[0] >= 20) return "Hold {raise} on your own people: whoever stands higher strikes harder.";
     return "The last people standing win.";
   }
@@ -1092,7 +1093,7 @@ static void cmd_joints(int argc, const char **argv, cw_reply *r) {
   cw_reply_printf(r, "{\"hips\":%.3f,\"shoulders\":%.3f,\"checked\":%d}", h, s, n);
 }
 static void cmd_poses(int argc, const char **argv, cw_reply *r) {
-  bool on = argc < 2 || atoi(argv[1]);
+  int on = argc < 2 ? 1 : atoi(argv[1]);
   if (on) {
     int x = (int)G.cur_x, z = (int)G.cur_z;
     for (int b = -8; b <= 8; b++)
@@ -1306,7 +1307,7 @@ static void init(void *u) {
   cw_debug_command("chart", "chart [n] [lost]: the campaign's map (the first n worlds won, so many of the families lost)", cmd_chart);
   cw_debug_command("ending", "ending: the campaign's", cmd_ending);
   cw_debug_command("joints", "joints [old]: how far the worst person's legs and arms stand from its body", cmd_joints);
-  cw_debug_command("poses", "poses <0|1>: every pose, held still by the cursor", cmd_poses);
+  cw_debug_command("poses", "poses <0|1|2>: every pose, held still by the cursor (2: the few with something in their arms)", cmd_poses);
   cw_debug_command("scale", "scale <0|1|2>: people against everything else", cmd_scale);
   cw_debug_command("zoom", "zoom <f>: the eye this much nearer", cmd_zoom);
   cw_debug_command("raid", "raid <n> [dx dz]: n bands of the rival's by the cursor, at war", cmd_raid);

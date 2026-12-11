@@ -444,7 +444,7 @@ static void tide_fx(const gs_world *g, float dt) {
 #define WAVE_P 13
 #define WAVE_S 640 /* sections, at most */
 /* the section: up the back, over the lip, down inside the curl, and out along the foot (forward, up, how white) */
-static const float WP[WAVE_P][3] = { { -1.9f, -0.06f, 0.02f }, { -1.1f, 0.20f, 0.05f }, { -0.50f, 0.55f, 0.12f }, { -0.12f, 0.86f, 0.5f }, { 0.22f, 0.98f, 1 }, { 0.48f, 0.88f, 1 }, { 0.58f, 0.66f, 0.95f }, { 0.40f, 0.70f, 0.30f }, { 0.20f, 0.64f, 0.04f }, { 0.08f, 0.42f, 0 }, { 0.14f, 0.20f, 0.25f }, { 0.50f, 0.12f, 1 }, { 0.85f, -0.10f, 1 } };
+static const float WP[WAVE_P][3] = { { -1.9f, -0.06f, 0.95f }, { -1.1f, 0.20f, 0.75f }, { -0.50f, 0.55f, 0.35f }, { -0.12f, 0.86f, 0.5f }, { 0.22f, 0.98f, 1 }, { 0.48f, 0.88f, 1 }, { 0.58f, 0.66f, 0.95f }, { 0.40f, 0.70f, 0.30f }, { 0.20f, 0.64f, 0.04f }, { 0.08f, 0.42f, 0 }, { 0.14f, 0.20f, 0.25f }, { 0.50f, 0.12f, 1 }, { 0.85f, -0.10f, 1 } };
 static float soft_noise(float x, float z) {
   int ix = (int)floorf(x), iz = (int)floorf(z);
   float fx = x - (float)ix, fz = z - (float)iz;
@@ -465,15 +465,17 @@ static void wave_section(float x, float z, float dx, float dz, float h) {
     n[0] = -tu / l * dx, n[1] = tf / l, n[2] = -tu / l * dz;
     float lace = soft_noise(x * 3.1f + (float)i * 3.7f, z * 3.1f + F.time * 3) * 0.5f + soft_noise(x * 7.3f - z * 4.0f, z * 7.3f + (float)i * 1.9f - F.time * 4) * 0.5f, w = clampf(WP[i][2] * (lace * 2.6f - 0.35f), 0, 1);
     /* the sea's own water (gswater.mjs): how fast it runs is how white it is, how deep how dark */
-    static const float DEEP[WAVE_P] = { 1.2f, 1.0f, 0.75f, 0.45f, 0.3f, 0.3f, 0.5f, 1.5f, 2.4f, 2.4f, 2.0f, 0.5f, 0.4f };
+    static const float DEEP[WAVE_P] = { 1.2f, 1.0f, 0.75f, 0.45f, 0.3f, 0.3f, 0.5f, 0.9f, 1.3f, 1.3f, 1.0f, 0.4f, 0.2f };
     float sp = 0.24f * fminf(1, 0.12f + w * 1.3f);
-    c[0] = fmaxf(0.9f, DEEP[i]), c[1] = dx * sp, c[2] = dz * sp, c[3] = DEEP[i];
+    /* (thin at its foot, in a ragged lace, and where its back runs out into the sea: no edge of it is cut with a knife) */
+    c[0] = i == WAVE_P - 1 ? 0.45f * lace - 0.30f : i == WAVE_P - 2 ? 0.40f : i == 0 ? -0.10f : i == 1 ? 0.50f : fmaxf(0.9f, DEEP[i]);
+    c[1] = dx * sp, c[2] = dz * sp, c[3] = DEEP[i];
   }
   WN++;
 }
 static void wave_frame(const gs_world *g) {
   enum { W = 72 };
-  static float T[W][W], S[W][W];
+  static float T[W][W], S[W][W], L[W][W]; /* L: how much of the ground about is low enough for it, 0..1 */
   static uint16_t idx[WAVE_S * (WAVE_P - 1) * 6];
   WN = 0;
   int k = 0;
@@ -484,7 +486,12 @@ static void wave_frame(const gs_world *g) {
   if (a && now > 10 && now < GS_TIDE_RISE + 120) {
     int x0 = clampi((int)(F.at[0] + OFF) - W / 2, 2, GS_W - W - 2), z0 = clampi((int)(F.at[2] + OFF) - W / 2, 2, GS_W - W - 2);
     for (int z = 0; z < W; z++)
-      for (int x = 0; x < W; x++) { int b = g->bore[z0 + z][x0 + x]; T[z][x] = b ? (float)b : now + 8; }
+      for (int x = 0; x < W; x++) { int b = g->bore[z0 + z][x0 + x]; T[z][x] = b ? (float)b : now + 8; L[z][x] = g->gr[z0 + z][x0 + x] < GS_TIDE_H; }
+    for (int pass = 0; pass < 2; pass++) {
+      for (int z = 1; z < W - 1; z++)
+        for (int x = 1; x < W - 1; x++) S[z][x] = L[z][x] * 0.25f + (L[z][x - 1] + L[z][x + 1] + L[z - 1][x] + L[z + 1][x]) * 0.125f + (L[z - 1][x - 1] + L[z - 1][x + 1] + L[z + 1][x - 1] + L[z + 1][x + 1]) * 0.0625f;
+      for (int z = 1; z < W - 1; z++) memcpy(&L[z][1], &S[z][1], sizeof(float) * (W - 2));
+    }
     for (int pass = 0; pass < 2; pass++) {
       for (int z = 1; z < W - 1; z++)
         for (int x = 1; x < W - 1; x++) S[z][x] = T[z][x] * 0.25f + (T[z][x - 1] + T[z][x + 1] + T[z - 1][x] + T[z + 1][x]) * 0.125f + (T[z - 1][x - 1] + T[z - 1][x + 1] + T[z + 1][x - 1] + T[z + 1][x + 1]) * 0.0625f;
@@ -513,11 +520,13 @@ static void wave_frame(const gs_world *g) {
           float l = sqrtf(gx[e] * gx[e] + gz[e] * gz[e]) + 1e-4f;
           gx[e] /= l, gz[e] /= l;
           /* only where it truly goes by: not along a bank it has come up against */
-          int b = g->bore[z0 + (int)(ez[e] + 0.5f)][x0 + (int)(ex[e] + 0.5f)], on = 0;
-          for (int q = 0; q < 9; q++) on += g->gr[clampi(z0 + (int)(ez[e] + gz[e] * 1.0f + 0.5f) - 1 + q / 3, 0, GS_W - 1)][clampi(x0 + (int)(ex[e] + gx[e] * 1.0f + 0.5f) - 1 + q % 3, 0, GS_W - 1)] < GS_TIDE_H;
-          hh[e] = (b && b < 40 ? (float)b / 40 : b ? 1 : 0.4f) * (float)on / 9;
+          float qx = fminf(W - 2.01f, fmaxf(0, ex[e] + gx[e])), qz = fminf(W - 2.01f, fmaxf(0, ez[e] + gz[e]));
+          int jx = (int)qx, jz = (int)qz;
+          qx -= (float)jx, qz -= (float)jz;
+          float on = (L[jz][jx] * (1 - qx) + L[jz][jx + 1] * qx) * (1 - qz) + (L[jz + 1][jx] * (1 - qx) + L[jz + 1][jx + 1] * qx) * qz, k_ = clampf((on - 0.30f) / 0.55f, 0, 1);
+          hh[e] = fminf(1, iso / 40) * k_ * k_ * (3 - 2 * k_); /* (and it sinks away into the sea there, in no points) */
         }
-        if (hh[0] + hh[1] < 0.5f || hh[0] < 0.34f || hh[1] < 0.34f) continue; /* (nor up against one) */
+        if (hh[0] < 0.03f && hh[1] < 0.03f) continue;
         for (int q = 0; q < 3 && WN + 2 < WAVE_S; q++) {
           for (int e = 0; e < 2; e++) {
             float t = ((float)q + (float)e) / 3, dx = gx[0] + (gx[1] - gx[0]) * t, dz = gz[0] + (gz[1] - gz[0]) * t, l = sqrtf(dx * dx + dz * dz) + 1e-4f;

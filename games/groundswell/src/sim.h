@@ -156,6 +156,7 @@ typedef struct gs_host {
   float x, z, dx, dz;
   int n, str, contact;     /* its bands there, the people in them, and the bands that are fighting */
   bool charge;             /* it goes to meet them */
+  float room, press;       /* the dry ground across its front (tiles), and how hard its people strike for the crush there (1: all they can) */
 } gs_host;
 
 typedef struct gs_world {

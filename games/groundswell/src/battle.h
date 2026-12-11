@@ -5,6 +5,7 @@
 #define GS_HIGH 0.25f      /* how much harder a band strikes for each level it stands above who it strikes (and softer below) */
 #define GS_FLAG_R 6.0f     /* tiles: near its own flag a band strikes harder, */
 #define GS_FLAG_K 1.15f    /* so much */
+#define GS_ABREAST 15      /* a host's front rank, where there is room for it */
 /* the people stand at a flag planted for this battle */
 bool gs_holds(const gs_world *g, int f);
 /* how hard a strikes at b: 1 on the same level */

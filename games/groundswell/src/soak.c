@@ -16,8 +16,11 @@
  *   --share p --then who   the last battle alone: both play to --at seconds, the hill rises, and as it begins the peoples are
  *              made p (0 to 1) the player's and the rest the rival's, and the player's hand is who's from then on (idle:
  *              nobody's; --rthen: the rival's)
+ *   --lay w [--hold 1]   with it: the ground of the battle laid level, w points wide from one people to the other with the
+ *              sea on both sides (0: open ground), the same height all over; hold: the player's flag is planted where its host stands
  * --rm, --pm: the rival's hand bent, and the player's (gs_manner: "war=420,odds=1.2")
  * --profile: the slowest tick and the mean, in milliseconds */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -102,6 +105,21 @@ static void answer_tick(gs_world *g, const char *how, int px, int pz, int age) {
     }
 }
 
+/* the ground of the battle laid level: a way between the two hosts, wide points across, or open ground */
+static void lay(gs_world *g, int wide) {
+  const gs_host *a = &g->host[0];
+  float l = sqrtf(a->dx * a->dx + a->dz * a->dz), dx = a->dx / l, dz = a->dz / l;
+  for (int z = GS_MID - 42; z <= GS_MID + 42; z++)
+    for (int x = GS_MID - 42; x <= GS_MID + 42; x++) {
+      float u = (float)(x - GS_MID) * dx + (float)(z - GS_MID) * dz, v = fabsf((float)(z - GS_MID) * dx - (float)(x - GS_MID) * dz), r = sqrtf(u * u + v * v);
+      if (r > 42) continue;
+      float off = fminf(v - (float)wide * 0.5f, 32 - r); /* (a bank a level at a time down to the sea) */
+      int h = !wide || off <= 0 ? 2 : 2 - (int)ceilf(off / 1.5f);
+      g->h[z][x] = (int8_t)(h < -2 ? -2 : h);
+    }
+  gs_enforce_slopes(g);
+}
+
 /* a hand bent for a test: "war=420,odds=1.2" */
 static void bend(gs_manner *m, const char *s) {
   for (const char *p = s; p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : NULL) {
@@ -120,7 +138,7 @@ int main(int argc, char **argv) {
   const char *player = "newcomer", *rival = "none", *scen = "match", *answer = "", *rm = NULL, *pm = NULL;
   float share = -1;
   const char *then = "idle", *rthen = NULL;
-  int at = 300, world = -1, mask = -1, keen = 0;
+  int at = 300, way = -1, hold = 0, world = -1, mask = -1, keen = 0;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (!strcmp(argv[i], "--seed")) seed = (uint32_t)strtoul(argv[i + 1], NULL, 10);
     else if (!strcmp(argv[i], "--seconds")) seconds = atoi(argv[i + 1]);
@@ -130,6 +148,8 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--every")) every = atoi(argv[i + 1]);
     else if (!strcmp(argv[i], "--at")) at = atoi(argv[i + 1]);
     else if (!strcmp(argv[i], "--share")) share = (float)atof(argv[i + 1]);
+    else if (!strcmp(argv[i], "--lay")) way = atoi(argv[i + 1]);
+    else if (!strcmp(argv[i], "--hold")) hold = atoi(argv[i + 1]);
     else if (!strcmp(argv[i], "--rthen")) rthen = argv[i + 1];
     else if (!strcmp(argv[i], "--then")) then = argv[i + 1];
     else if (!strcmp(argv[i], "--answer")) answer = argv[i + 1];
@@ -233,9 +253,22 @@ int main(int argc, char **argv) {
       if (pl >= 0) { uint32_t r = P.rng; gs_god_init(&P, g, 0, (gs_level)pl), P.rng = r; }
       if (rthen) { uint32_t r = R.rng; rl = level_of(rthen); if (rl >= 0) gs_god_init(&R, g, 1, (gs_level)rl), R.rng = r; }
     }
+    if (shared && way >= 0) lay(g, way), way = -1;
+    if (shared && hold && t > clash_at + 5 * GS_TPS && clash_at) gs_set_flag(g, 0, (int)g->host[0].x, (int)g->host[0].z), gs_set_mode(g, 0, GS_MODE_FLAG), hold = 0;
     if (g->phase == GS_CLASH && !clash_at) clash_at = t;
     if (verbose && g->phase == GS_CLASH && t % (5 * GS_TPS) == 0)
-      printf("{\"clash_t\":%d,\"pop\":[%d,%d],\"here\":[%d,%d],\"bands\":[%d,%d],\"fighting\":[%d,%d],\"high\":%.2f,\"mana\":[%.0f,%.0f],\"at\":[[%.1f,%.1f],[%.1f,%.1f]],\"shaped\":[%d,%d],\"top\":%d}\n", (t - clash_at) / GS_TPS, g->pop[0], g->pop[1], g->host[0].str, g->host[1].str, g->host[0].n, g->host[1].n, g->host[0].contact, g->host[1].contact, g->high, g->mana[0], g->mana[1], g->host[0].x, g->host[0].z, g->host[1].x, g->host[1].z, g->shaped_by[0], g->shaped_by[1], g->h[GS_MID][GS_MID]);
+      printf("{\"clash_t\":%d,\"pop\":[%d,%d],\"here\":[%d,%d],\"bands\":[%d,%d],\"fighting\":[%d,%d],\"high\":%.2f,\"room\":[%.1f,%.1f],\"press\":[%.2f,%.2f],\"mana\":[%.0f,%.0f],\"at\":[[%.1f,%.1f],[%.1f,%.1f]],\"shaped\":[%d,%d],\"top\":%d}\n", (t - clash_at) / GS_TPS, g->pop[0], g->pop[1], g->host[0].str, g->host[1].str, g->host[0].n, g->host[1].n, g->host[0].contact, g->host[1].contact, g->high, g->host[0].room, g->host[1].room, g->host[0].press, g->host[1].press, g->mana[0], g->mana[1], g->host[0].x, g->host[0].z, g->host[1].x, g->host[1].z, g->shaped_by[0], g->shaped_by[1], g->h[GS_MID][GS_MID]);
+    if (verbose && g->phase == GS_CLASH && getenv("SOAK_MAP") && t - clash_at == atoi(getenv("SOAK_MAP")) * GS_TPS) { /* where they all are: dry ground ., a band a digit (its rank) the player's, a letter the rival's */
+      for (int z = GS_MID - 14; z < GS_MID + 14; z++) {
+        for (int x = GS_MID - 34; x < GS_MID + 34; x++) {
+          char c = g->w[z][x] > 0.2f ? '~' : g->w[z][x] > GS_WET ? '-' : g->occ[z][x] ? '#' : '.';
+          for (int i = 0; i < g->nwk; i++)
+            if (g->wk[i].alive && (int)g->wk[i].x == x && (int)g->wk[i].z == z) { int r = g->wk[i].rank < 0 ? 9 : g->wk[i].rank > 8 ? 8 : g->wk[i].rank; c = (char)((g->wk[i].faction ? 'a' : '0') + r); if (g->wk[i].state == GS_W_BATTLE) c = g->wk[i].faction ? 'X' : '*'; }
+          putchar(c);
+        }
+        putchar('\n');
+      }
+    }
     if (power >= 0 && t > at * GS_TPS) answer_tick(g, answer, px, pz, t - at * GS_TPS);
     gs_tick(g);
     g->nev = 0;

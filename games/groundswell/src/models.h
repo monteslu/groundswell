@@ -11,8 +11,8 @@ t3_geometry *gm_sash(void); /* over a tunic of plain cloth: the people's colour 
 t3_geometry *gm_head(void);
 t3_geometry *gm_hair(int kind); /* 0 short, 1 long, 2 a bun, 4 short and a beard: an instance's colour; 3 a straw hat */
 t3_geometry *gm_gown(void);
-t3_geometry *gm_sleeve(void); /* the tunic's, over an arm */
-t3_geometry *gm_arm(void); /* hangs from the shoulder, at the origin */
+t3_geometry *gm_sleeve(void); /* the tunic's, over the upper arm: hangs from the shoulder, at the origin, to the elbow */
+t3_geometry *gm_arm(void); /* the forearm and the hand, from the elbow, at the origin */
 t3_geometry *gm_leg(void); /* hangs from the hip, at the origin, to the knee */
 t3_geometry *gm_shin(void); /* from the knee, at the origin */
 t3_geometry *gm_spear(void);
@@ -29,6 +29,8 @@ t3_geometry *gm_pack(void);  /* on a person's back (the person's own space) */
 #define GM_HEEL (-0.038f)
 #define GM_HIP_X 0.047f
 #define GM_SHOULDER 0.69f
+#define GM_ELBOW 0.138f /* below the shoulder */
+#define GM_PALM 0.157f  /* and the palm below the elbow */
 #define GM_SHOULDER_X 0.121f
 #define GM_CHIN 0.775f
 /* a home's model (view.c loads it): how high its flagpole stands from; half its width (its yard). Tiers 1 to 5 */

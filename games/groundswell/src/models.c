@@ -273,22 +273,25 @@ t3_geometry *gm_head(void) {
   tip_from(at, 0.80f, LOOK_UP), drawn_in(at);
   return done();
 }
-t3_geometry *gm_arm(void) { /* what the sleeve leaves bare, the wrist and the hand: an instance's colour is the skin's */
+/* an arm in two, so that an elbow can bend: the forearm and the hand, from the elbow (an instance's colour is the skin's) */
+t3_geometry *gm_arm(void) {
   col w = rgb(1, 1, 1);
-  LOFT(8, 0, w, { -0.272f, 0.0145f, 0.0125f, 0.001f, 0, 0.92f }, { -0.235f, 0.0180f, 0.0170f, -0.004f, 0, 1.0f }, { -0.195f, 0.0205f, 0.0205f, -0.009f, 0, 0.9f });
-  ball(0, -0.290f, 0.003f, 0.0105f, 0.022f, 0.0175f, 8, 0, 0, 0, dim(w, 0.92f), w); /* the palm */
-  if (gm_coarse) { ball(0, -0.316f, 0.007f, 0.008f, 0.018f, 0.014f, 6, 0, 0, 0, dim(w, 0.8f), w); return done(); }
+  LOFT(9, 0, w, { -0.138f, 0.0135f, 0.0115f, 0, 0, 0.90f }, { -0.118f, 0.0140f, 0.0122f, 0, 0, 0.96f }, { -0.085f, 0.0180f, 0.0165f, 0, 0, 1.0f }, { -0.048f, 0.0222f, 0.0225f, 0, 0, 1.0f }, { -0.020f, 0.0225f, 0.0232f, -0.001f, 0, 0.92f }, { 0.008f, 0.0180f, 0.0185f, -0.001f, 0, 0.6f });
+  ball(0, -0.154f, 0.002f, 0.0105f, 0.022f, 0.0175f, 8, 0, 0, 0, dim(w, 0.92f), w); /* the palm */
+  if (gm_coarse) { ball(0, -0.180f, 0.006f, 0.008f, 0.018f, 0.014f, 6, 0, 0, 0, dim(w, 0.8f), w); return done(); }
   for (int i = 0; i < 4; i++) { /* four fingers, a little curled, and the thumb */
-    float z = -0.0105f + 0.0085f * (float)i, l = i == 0 ? 0.013f : i == 3 ? 0.016f : 0.0185f;
-    ball(-0.002f, -0.306f - l * 0.75f, z + 0.003f, 0.0052f, l, 0.0046f, 6, 0, 0, 0, dim(w, 0.82f), dim(w, 0.98f));
+    float z = -0.0115f + 0.0085f * (float)i, l = i == 0 ? 0.013f : i == 3 ? 0.016f : 0.0185f;
+    ball(-0.002f, -0.170f - l * 0.75f, z + 0.003f, 0.0052f, l, 0.0046f, 6, 0, 0, 0, dim(w, 0.82f), dim(w, 0.98f));
   }
-  ball(-0.003f, -0.296f, 0.0205f, 0.0052f, 0.0165f, 0.0062f, 6, 0, 0, 0, dim(w, 0.9f), w);
+  ball(-0.003f, -0.160f, 0.0195f, 0.0052f, 0.0165f, 0.0062f, 6, 0, 0, 0, dim(w, 0.9f), w);
   return done();
 }
-t3_geometry *gm_sleeve(void) { /* to the forearm, rucked a little at the elbow, rolled back there */
+/* the sleeve: over the shoulder and the upper arm, bagging at the elbow, its cuff pushed up to just past it */
+t3_geometry *gm_sleeve(void) {
   col w = rgb(1, 1, 1);
-  LOFT(10, 0.9f, w, { -0.222f, 0.0215f, 0.0215f, -0.007f, 0, 0.5f }, { -0.220f, 0.0265f, 0.0265f, -0.007f, 0, 0.75f }, { -0.204f, 0.0275f, 0.0275f, -0.009f, 0, 0.95f }, { -0.200f, 0.0245f, 0.0245f, -0.010f, 0, 0.60f }, { -0.178f, 0.0270f, 0.0275f, -0.013f, 0.06f, 0.90f },
-       { -0.150f, 0.0265f, 0.0275f, -0.015f, 0.08f, 0.80f }, { -0.125f, 0.0290f, 0.0300f, -0.013f, 0.05f, 0.95f }, { -0.060f, 0.0320f, 0.0340f, -0.005f, 0.02f, 1.0f }, { -0.015f, 0.0325f, 0.0360f, 0, 0, 1.04f }, { 0.010f, 0.0270f, 0.0320f, 0, 0, 1.08f }, { 0.026f, 0.0140f, 0.0180f, 0, 0, 1.08f }, { 0.033f, 0.001f, 0.001f, 0, 0, 1.08f });
+  ball(0, -GM_ELBOW, -0.001f, 0.0275f, 0.030f, 0.0290f, 8, 0, 0, 0, dim(w, 0.66f), dim(w, 0.92f)); /* (round, so that however it bends there is cloth over the joint) */
+  LOFT(11, 0.9f, w, { -0.140f, 0.0240f, 0.0250f, -0.001f, 0.02f, 0.78f }, { -0.128f, 0.0285f, 0.0298f, -0.001f, 0.07f, 0.95f }, { -0.112f, 0.0265f, 0.0275f, 0, 0.09f, 0.74f }, { -0.096f, 0.0305f, 0.0315f, 0.001f, 0.06f, 0.98f },
+       { -0.060f, 0.0325f, 0.0345f, 0.001f, 0.03f, 1.0f }, { -0.015f, 0.0335f, 0.0370f, 0, 0.02f, 1.04f }, { 0.010f, 0.0275f, 0.0325f, 0, 0, 1.08f }, { 0.026f, 0.0140f, 0.0180f, 0, 0, 1.08f }, { 0.033f, 0.001f, 0.001f, 0, 0, 1.08f });
   return done();
 }
 /* a leg in two, so that a knee can bend: the hose's thigh, from the hip */

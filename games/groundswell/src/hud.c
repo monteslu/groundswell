@@ -280,7 +280,8 @@ static void balance(const hud_state *h) {
   } else if (g->phase == GS_CLASH) {
     int m = gs_muster_left(g);
     if (m) snprintf(b, sizeof b, "They meet in 0:%02d", m);
-    text(h->sans, m ? b : g->high > 0.35f ? "You have the higher ground" : g->high < -0.35f ? "They have the higher ground" : "The last battle", 960, y + 26, 34, m ? GOLD : g->high > 0.35f ? TEAM[0] : g->high < -0.35f ? TEAM[1] : GOLD, CW_ALIGN_CENTER);
+    int jam = g->host[1].press < 0.85f ? 1 : g->host[0].press < 0.85f ? 0 : -1; /* (which people is too many for the ground it stands on) */
+    text(h->sans, m ? b : g->high > 0.35f ? "You have the higher ground" : g->high < -0.35f ? "They have the higher ground" : jam == 1 ? "Too narrow for all their people" : jam == 0 ? "Too narrow for all your people" : "The last battle", 960, y + 26, 34, m ? GOLD : g->high > 0.35f || (jam == 1 && g->high > -0.35f) ? TEAM[0] : g->high < -0.35f || jam == 0 ? TEAM[1] : GOLD, CW_ALIGN_CENTER);
   } else text(h->sans, g->phase == GS_RISING ? "The hill is rising" : "It is over", 960, y + 26, 34, GOLD, CW_ALIGN_CENTER);
 }
 

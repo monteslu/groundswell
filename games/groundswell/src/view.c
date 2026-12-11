@@ -908,6 +908,13 @@ static void off_the_bank(float *x, float *z) {
   float w = fminf(1, fabsf(t - mid) / (mid - lo) * 2.2f), k = ((t < mid ? lo : hi) - t) * w / l2;
   *x += gx * k, *z += gz * k;
 }
+/* from hanging straight down to pointing that way */
+static t3_quat hang(float x, float y, float z) {
+  float l = sqrtf(x * x + y * y + z * z) + 1e-6f;
+  x /= l, y /= l, z /= l;
+  float n = sqrtf(z * z + x * x + (1 - y) * (1 - y));
+  return n > 1e-3f ? (t3_quat){ -z / n, 0, x / n, (1 - y) / n } : (t3_quat){ 1, 0, 0, 0 };
+}
 /* one person, drawn: legs that stride, arms that swing (or work, or fight, or hold what is carried) */
 static void person(const figure *f0) {
   if (P_N >= MAX_PEOPLE) return;
@@ -1003,10 +1010,10 @@ static void person(const figure *f0) {
     add_puff(at.x, at.y, at.z, 0.05f, 0.22f, 0.02f, 1.9f, 0.11f, rgb(0.80f, 0.80f, 0.82f), false);
   }
   /* what is held in both hands: how far up the arms reach to it (as a raise), the pitch of its handle, a thrust */
-  const float ARM = 0.295f;
   bool strike = fight && (f->carry == CARRY_SPEAR || f->carry == CARRY_FORK), pole = hoe || strike || (f->carry == CARRY_FORK && !moving), two = (pole || f->carry == CARRY_SHEAF) && wild <= 0;
   pole = pole && two;
-  float reach = hoe ? -2.15f + 1.45f * dig : strike ? -1.05f : f->carry == CARRY_SHEAF ? -1.25f : -0.75f, pitch = hoe ? -0.35f + 2.45f * dig : strike ? 1.30f : 0.75f, thrust = strike ? 0.07f * s * sinf(t) : 0;
+  const float ARM = GM_ELBOW + GM_PALM, GRIP = strike ? 0.185f : 0.205f;
+  float reach = hoe ? -2.15f + 1.45f * dig : strike ? -1.05f : f->carry == CARRY_SHEAF ? -1.25f : -0.75f, pitch = hoe ? -0.35f + 2.45f * dig : strike ? 1.30f : 0.75f, thrust = strike ? 0.055f * sinf(t) : 0;
   for (int l = 0; l < 2; l++) {
     float hip = l ? hipx : -hipx;
     float raise = l ? -swing : swing;
@@ -1021,27 +1028,49 @@ static void person(const figure *f0) {
     if (f->hold) raise = -1.2f;
     if (wild > 0) raise += (-2.7f + 0.3f * sinf(V.time * 16.0f + (float)(l * 2)) - raise) * wild;
     t3_vec3 sh = AT((l ? GM_SHOULDER_X : -GM_SHOULDER_X) * wide, GM_SHOULDER * tall, 0);
-    /* where the hand is, across, up and forward of the shoulder: an arm's length down the arm's own way, or on what both
-     * hands hold (pole: along a handle pitched so, either side of its middle; else side by side) */
-    float roll = l ? 0.16f : -0.16f, hx = sinf(roll) * ARM * s, hy_ = -cosf(roll) * cosf(raise) * ARM * s, hz = -cosf(roll) * sinf(raise) * ARM * s;
-    if (two) {
-      float along = pole ? (l ? 0.10f : -0.10f) * s : 0;
-      hx = (l ? -GM_SHOULDER_X : GM_SHOULDER_X) * wide + (pole ? 0 : (l ? 0.085f : -0.085f) * s);
-      hy_ = -cosf(reach) * 0.265f * s + cosf(pitch) * along, hz = -sinf(reach) * 0.265f * s + sinf(pitch) * along + thrust;
+    /* where the hand is, across, up and forward of the shoulder (in arm's units: a person's own size): down the arm's own
+     * way, a little short of its whole length, or at what it holds (pole: both on a handle pitched so, either side of its
+     * middle). in: toward the body's middle */
+    float roll = l ? 0.16f : -0.16f, in = l ? -1.0f : 1.0f, fore = fmaxf(0, sinf(-raise)), len = ARM * (moving ? 0.968f - 0.055f * fore : 0.985f - 0.02f * fore);
+    if (wild > 0.3f) len = ARM * 0.95f;
+    float hx = sinf(roll) * len, hy_ = -cosf(roll) * cosf(raise) * len, hz = -cosf(roll) * sinf(raise) * len;
+    if (!two && wild < 0.3f && !l && !f->gilt) {
+      if (f->carry == CARRY_SPEAR || (f->carry == CARRY_FORK && moving)) hx = -0.025f, hy_ = -0.145f + 0.010f * sinf(2 * f->step) * moving, hz = 0.165f; /* (its butt by the foot, its shaft before the shoulder) */
+      else if (f->carry == CARRY_HOE) hx = 0.010f, hy_ = -0.075f, hz = 0.170f; /* (over the shoulder) */
+      else if (f->carry == CARRY_BUCKET) hx = -0.050f, hy_ = -0.285f, hz = 0.030f * sinf(f->step) * moving; /* (it hangs) */
     }
-    if (f->hammer && l) { float k_ = fabsf(sinf(V.time * 4.6f + (float)(id % 13))); hx = 0.02f * s, hy_ = (0.06f + 0.20f * k_) * s, hz = (0.24f - 0.10f * k_) * s; }
-    if (f->hammer && !l) hx = 0.04f * s, hy_ = 0.06f * s, hz = 0.22f * s;
-    if (f->join) hx = (l ? 0.91f : -0.91f) * ARM * s, hy_ = (f->s < 0.8f ? 0.45f : -0.34f) * ARM * s, hz = 0.30f * ARM * s;
-    if (f->down > 0) hx = (l ? 0.16f : -0.12f) * s * f->down, hy_ = -0.24f * s, hz = 0; /* (flung out) */
-    if (f->hug) hx = (l ? -0.030f : 0.030f) * s, hy_ = (l ? -0.035f : -0.085f) * s, hz = 0.235f * s;
-    float far = sqrtf(hx * hx + hy_ * hy_ + hz * hz) + 1e-5f, ux = hx / far, uy = hy_ / far, uz = hz / far, qn = sqrtf(uz * uz + ux * ux + (1 - uy) * (1 - uy));
-    t3_quat down = qn > 1e-3f ? (t3_quat){ -uz / qn, 0, ux / qn, (1 - uy) / qn } : (t3_quat){ 1, 0, 0, 0 }; /* from hanging straight to that way */
-    t3_quat aq = t3_quat_multiply(up, down);
-    float k = far / (ARM * s);
-    if (f->down > 0) aq = t3_quat_multiply(q, down);
-    put_q(V.arms, n * 2 + l, sh.x, sh.y, sh.z, aq, s, s * k, s, skin);
-    put_q(V.sleeve, n * 2 + l, sh.x, sh.y, sh.z, aq, s, s * k, s, cloth);
-    hand[l] = (t3_vec3){ sh.x + hx * ct + hz * st, sh.y + hy_, sh.z - hx * st + hz * ct };
+    if (two) {
+      hx = in * GM_SHOULDER_X * wide / s;
+      if (pole) {
+        float along = (l ? 0.085f : -0.085f);
+        hy_ = -cosf(reach) * GRIP + cosf(pitch) * along, hz = -sinf(reach) * GRIP + sinf(pitch) * along + thrust;
+        if (strike) hx += 0.05f * -1.0f; /* (by the right hip) */
+      } else hx -= in * 0.085f, hy_ = -0.105f, hz = 0.205f;
+    }
+    if (f->hold) hx = in * 0.075f, hy_ = f->mourn ? -0.125f : -0.105f, hz = f->mourn ? 0.135f : 0.185f;
+    else if (f->mourn && !two && !f->hug) hx = in * (f->kneel ? 0.045f : 0.100f), hy_ = f->kneel ? -0.205f : -0.215f, hz = f->kneel ? (l ? 0.125f : 0.165f) : 0.105f;
+    if (f->hammer && l) { float k_ = fabsf(sinf(V.time * 4.6f + (float)(id % 13))); hx = 0.02f, hy_ = 0.06f + 0.20f * k_, hz = 0.24f - 0.10f * k_; }
+    if (f->hammer && !l) hx = 0.04f, hy_ = 0.06f, hz = 0.22f;
+    if (f->join) hx = -in * (f->s < 0.8f ? 0.225f : 0.200f), hy_ = f->s < 0.8f ? 0.115f : -0.100f, hz = f->s < 0.8f ? 0.120f : 0.150f; /* (halfway to the next) */
+    if (f->down > 0) hx = (l ? 0.16f : -0.12f) * f->down, hy_ = -0.23f, hz = 0; /* (flung out) */
+    if (f->hug) hx = l ? -0.030f : 0.030f, hy_ = l ? -0.035f : -0.085f, hz = 0.235f;
+    /* the elbow: where the arm's two parts meet, to the back, outward and under (over the head, to the front) */
+    float far = sqrtf(hx * hx + hy_ * hy_ + hz * hz) + 1e-5f, most_ = (GM_ELBOW + GM_PALM) * 0.998f, str_ = 1;
+    if (far > most_) { str_ = fminf(1.05f, far / most_); float k = most_ * str_ / far; hx *= k, hy_ *= k, hz *= k, far = most_ * str_; }
+    float ux = hx / far, uy = hy_ / far, uz = hz / far, px_ = -in * (f->join || wild > 0.3f ? 0.35f : 0.30f), py_ = -0.55f, pz_ = uy > 0.2f ? 0.5f * uy - 0.3f : -0.75f, dot_ = px_ * ux + py_ * uy + pz_ * uz;
+    px_ -= ux * dot_, py_ -= uy * dot_, pz_ -= uz * dot_;
+    float pl = sqrtf(px_ * px_ + py_ * py_ + pz_ * pz_) + 1e-5f, d_ = far / str_, ca = (GM_ELBOW * GM_ELBOW + d_ * d_ - GM_PALM * GM_PALM) / (2 * GM_ELBOW * d_);
+    ca = ca > 1 ? 1 : ca < -1 ? -1 : ca;
+    float a_ = GM_ELBOW * ca * str_, b_ = GM_ELBOW * sqrtf(1 - ca * ca) / pl, ex = ux * a_ + px_ * b_, ey = uy * a_ + py_ * b_, ez = uz * a_ + pz_ * b_;
+    t3_quat turned = f->down > 0 ? q : up;
+    put_q(V.sleeve, n * 2 + l, sh.x, sh.y, sh.z, t3_quat_multiply(turned, hang(ex, ey, ez)), s, s * str_, s, cloth);
+    t3_vec3 el = { sh.x + (ex * ct + ez * st) * s, sh.y + ey * s, sh.z + (ez * ct - ex * st) * s };
+    hand[l] = (t3_vec3){ sh.x + (hx * ct + hz * st) * s, sh.y + hy_ * s, sh.z + (hz * ct - hx * st) * s };
+    if (f->down > 0) { /* (leaned back with the rest of it) */
+      el = (t3_vec3){ sh.x + (ex * ct + (ey * sl + ez * cl) * st) * s, sh.y + (ey * cl - ez * sl) * s, sh.z + ((ey * sl + ez * cl) * ct - ex * st) * s };
+      hand[l] = (t3_vec3){ sh.x + (hx * ct + (hy_ * sl + hz * cl) * st) * s, sh.y + (hy_ * cl - hz * sl) * s, sh.z + ((hy_ * sl + hz * cl) * ct - hx * st) * s };
+    }
+    put_q(V.arms, n * 2 + l, el.x, el.y, el.z, t3_quat_multiply(turned, hang(hx - ex, hy_ - ey, hz - ez)), s, s * str_, s, skin);
     /* the knee: wherever it must be for the sole to be where it was set down, the boot's lowest edge on the ground */
     float L1 = GM_KNEE * tall, L2 = GM_SOLE * tall, th = 0, ph = 0, kz = 0, ky = 0;
     for (int q = 0; q < (f->gilt ? 14 : fabsf(toe[l] - heel[l]) > 0.02f * s ? 6 : 3); q++) {
@@ -1110,9 +1139,9 @@ static void person(const figure *f0) {
 /* the joints check: how far apart the worst person's legs and waist stand, and its arms and shoulders (metres), over
  * every figure drawn, from the matrices they are drawn with. old: draw them bent at the feet from now on (the control) */
 void gv_joints(int old, float *hips, float *shoulders, int *checked) {
-  const float *h = (const float *)V.head->instance_matrix->array, *l = (const float *)V.legs->instance_matrix->array, *a = (const float *)V.arms->instance_matrix->array;
+  const float *h = (const float *)V.head->instance_matrix->array, *l = (const float *)V.legs->instance_matrix->array, *a = (const float *)V.sleeve->instance_matrix->array, *e = (const float *)V.arms->instance_matrix->array;
   *hips = *shoulders = 0;
-  for (int i = 0; i < V.head->count; i++, h += 16, l += 32, a += 32) {
+  for (int i = 0; i < V.head->count; i++, h += 16, l += 32, a += 32, e += 32) {
     float big = sqrtf((h[0] * h[0] + h[1] * h[1] + h[2] * h[2]) / (a[0] * a[0] + a[1] * a[1] + a[2] * a[2])); /* (a child's head is drawn larger than its body, about the chin) */
     float w[2][3]; /* the body's waist and the middle of its shoulders */
     for (int k = 0; k < 2; k++)
@@ -1121,6 +1150,11 @@ void gv_joints(int old, float *hips, float *shoulders, int *checked) {
     for (int c = 0; c < 3; c++) {
       float x = (l[12 + c] + l[28 + c]) * 0.5f - w[0][c], y = (a[12 + c] + a[28 + c]) * 0.5f - w[1][c];
       dh += x * x, ds += y * y;
+    }
+    for (int k = 0; k < 32; k += 16) { /* (and its elbows: the sleeve's end, and the forearm's) */
+      float de = 0;
+      for (int c = 0; c < 3; c++) { float x = a[k + 12 + c] - a[k + 4 + c] * GM_ELBOW - e[k + 12 + c]; de += x * x; }
+      ds = fmaxf(ds, de);
     }
     *hips = fmaxf(*hips, sqrtf(dh)), *shoulders = fmaxf(*shoulders, sqrtf(ds));
   }
@@ -1845,13 +1879,24 @@ static void home_scene(const gs_world *g, int i, float edge, int kids) {
 }
 
 /* every pose there is, held still in rows by the cursor, from four sides (a debug command's: for a close look) */
-static bool POSES;
+static int POSES;
 static float POSE_X, POSE_Z;
 static void frame_poses(void) {
   uint32_t lo = 0, hi = 0, kid = 3;
   for (uint32_t id = 1; id < 400; id++) {
     if (hash2((int)id, 23) < hash2((int)lo, 23)) lo = id;
     if (hash2((int)id, 23) > hash2((int)hi, 23)) hi = id;
+  }
+  if (POSES == 2) { /* the few with something in their arms, or somebody */
+    static const figure F[12] = { { .step = 1.2f, .carry = CARRY_SPEAR }, { .step = -1, .carry = CARRY_SPEAR }, { .step = -1, .carry = CARRY_SPEAR, .work = 2, .pose = 0.6f }, { .step = 1.2f, .carry = CARRY_HOE }, { .step = -1, .carry = CARRY_HOE, .work = 1, .pose = 0.8f }, { .step = 1.2f, .carry = CARRY_BUCKET },
+      { .step = 1.2f, .carry = CARRY_SHEAF }, { .step = -1, .mourn = true, .kneel = true, .hold = true }, { .step = -1, .mourn = true, .kneel = true }, { .step = -1, .mourn = true }, { .step = -1, .join = true }, { .step = 1.2f } };
+    for (int k = 0; k < 12; k++) {
+      figure f = F[k];
+      float u = ((float)(k % 6) - 2.5f) * 0.72f, w = ((float)(k / 6) - 0.5f) * 1.25f;
+      f.x = POSE_X + cosf(V.yaw) * u + sinf(V.yaw) * w, f.z = POSE_Z - sinf(V.yaw) * u + cosf(V.yaw) * w, f.yaw = V.yaw + 0.55f, f.s = 1, f.id = 12 + (uint32_t)k * 13, f.home = k % 2, f.posed = true;
+      person(&f);
+    }
+    return;
   }
   const float H = PI * 0.5f;
   const struct { float step; int carry, work; float pose; uint32_t id; float s; } P[] = {
@@ -1865,7 +1910,7 @@ static void frame_poses(void) {
       person(&(figure){ POSE_X + cy * u + sy * w, POSE_Z - sy * u + cy * w, V.yaw + (float)row * H, P[k].step, 0, P[k].carry, P[k].work, P[k].s, P[k].id, k % 2, true, P[k].pose });
     }
 }
-void gv_poses(bool on, float x, float z) { POSES = on, POSE_X = x, POSE_Z = z; }
+void gv_poses(int on, float x, float z) { POSES = on, POSE_X = x, POSE_Z = z; }
 static float ZOOM = 1;
 void gv_zoom(float z) { ZOOM = z > 0.05f ? z : 1; }
 static void frame_villagers(const gs_world *g) {
@@ -2982,6 +3027,7 @@ static void frame_reach(const gs_world *g, const gv_ui *ui, float dt) {
   line += ((ui->reach && ui->cursor && (ui->edge || inside < 1.6f) ? 1.0f : 0.0f) - line) * fminf(1, dt * 3);
   float unit[4] = { GV_UNIT, line, V.reach_show, V.time };
   cw_surface_set_global("gsland", "unit", unit, 4);
+  unit[3] = fminf(1, fx_tide(g) * 4);
   cw_surface_set_global("gswater", "unit", unit, 4);
   if (!V.first && --V.reach_wait > 0) return;
   V.reach_wait = 4;
@@ -3245,7 +3291,7 @@ void gv_init(cw_node root) {
   V.bucket = inst_lit("Buckets", gm_bucket(), 0.8f, MAX_PEOPLE, true, true, NULL);
   {
     t3_instanced_mesh *const WOVEN[] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.shins, V.gown };
-    for (int i = 0; i < 6; i++) cw_surface_apply(WOVEN[i]->mesh.materials[0], "gscloth"), cw_surface_set_texture(WOVEN[i]->mesh.materials[0], "gscloth", "noise", V.noise);
+    for (int i = 0; i < 7; i++) cw_surface_apply(WOVEN[i]->mesh.materials[0], "gscloth"), cw_surface_set_texture(WOVEN[i]->mesh.materials[0], "gscloth", "noise", V.noise);
   }
   { /* people close to are drawn fine, from further off coarse; only what is big enough to tell casts */
     static const struct { int hair; t3_geometry *(*make)(void); } F[14] = { { -1, gm_tunic }, { -1, gm_tunic }, { -1, gm_sash }, { -1, gm_sleeve }, { -1, gm_leg }, { -1, gm_head }, { -1, gm_arm }, { 0, NULL }, { 1, NULL }, { 2, NULL }, { 3, NULL }, { 4, NULL }, { -1, gm_gown }, { -1, gm_shin } };

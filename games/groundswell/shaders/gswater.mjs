@@ -7,7 +7,7 @@
 //   sea              two fields of soft noise (red, green) whose lattices are turned every way (view.c), read at two scales
 //                    and slants of no common measure: no grid and no repeat to it
 //   air              the sky's light in it (rgb), and the mist on it (w)
-//   reach, unit: as the land's (gsland.mjs)
+//   reach, unit: as the land's (gsland.mjs), but unit's w: how far a tide is in, 0..1
 export const name = 'gswater';
 export const params = {
   shallow: 'color', deep: 'color', sun: 'vec4',
@@ -101,7 +101,9 @@ export function surface({ TSL, p, base, caster }) {
   const far = smoothstep(0.52, 0.44, rt.x).mul(p.unit.z).mul(p.unit.y);
   col = mix(col, col.mul(0.75).add(vec3(0.012, 0.016, 0.026)), far.mul(0.5));
   const line = float(1).sub(smoothstep(0.0, 0.011, abs(rt.x.sub(0.502)))).mul(p.unit.y).mul(smoothstep(-0.10, 0.10, sin(xz.x.mul(3.3)).mul(sin(xz.y.mul(3.3))))).mul(0.8);
-  const alpha = clamp(mix(smoothstep(0.0, 1.2, lie).mul(0.46).add(0.28), float(0.94), k).add(foam.mul(0.4)).add(line).max(p.shallow.a.oneMinus().mul(smoothstep(0.0, 0.35, depth)).mul(0.90)), 0, 0.97).mul(smoothstep(0.0, 0.02, depth));
+  // (a tide's edge, as it runs over the land: a ragged hem of foam, no line)
+  const hem = mix(float(1), smoothstep(0.0, 0.13, depth.add(fn.mul(0.6).add(fine.x.mul(0.4)).sub(0.5).mul(0.42)).sub(0.04)), p.unit.w);
+  const alpha = clamp(mix(smoothstep(0.0, 1.2, lie).mul(0.46).add(0.28), float(0.94), k).add(foam.mul(0.4)).add(line).max(p.shallow.a.oneMinus().mul(smoothstep(0.0, 0.35, depth)).mul(0.90)), 0, 0.97).mul(smoothstep(0.0, 0.02, depth)).mul(hem);
   return {
     color: vec4(col.mul(base.color.rgb), 1),
     opacity: alpha.mul(base.opacity),
