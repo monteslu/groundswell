@@ -16,7 +16,8 @@ pinned in `scripts/deps.lock`, shipped as one dual GL + WebGPU cart (`build/cart
 | `tests/groundswell-campaign.mjs` | every world played by the newcomer bot: each ends in 5 to 18 minutes, can be won, and is lost by doing nothing |
 | `tests/groundswell-save.mjs` | the save, through a power off, on romdev (unseeded: a seeded run starts with no save) |
 | `tests/groundswell-matches.mjs` | whole matches, the newcomer bot against each rival: win rates and lengths |
-| `tests/groundswell-last.mjs` | the last battle alone, at set odds: what doing nothing wins, and what acting well does |
+| `tests/groundswell-last.mjs` | the last battle alone, at set odds: what doing nothing wins, what acting well does, and what a narrow way is worth |
+| `tests/groundswell-twins.mjs` | GL and WebGPU draw the same picture: people close and further off, and a wood |
 | `tests/groundswell-sea.mjs` | no grid or repeat in the sea, at every zoom (its picture against itself) |
 | `games/groundswell/src/models.c` | the people, beasts, trees, crops and flags, built in code |
 | `assets-src/` | what makes the assets: `homes.py` the homes (Blender, headless), `textures.sh` and `foliage.py` the photographed materials, `sounds.py` the sounds, `smoke.mjs` the smoke's sheet (Node), `CREDITS.md` their sources (CC0 only) |
@@ -44,6 +45,8 @@ Rules for changes:
   `showcase` (a debug command) sets the town the look is judged on.
 - No screen shake (the pad rumbles and the land moves); no strobe (every flash swells and fades).
 - The campaign is light on words: one line where one will do, and said of a person. A win or a loss is about who lived.
+- A mesh whose geometry is changed for another in play (people and trees, by the view) needs the two to differ in their
+  `version`: on GL an instanced mesh is told apart by that alone (`FOLK`, `GROW_GEO` in view.c).
 - Debug: `world <n>`, `chart [n worlds won]`, `ending`; `GROUNDSWELL_WORLD=<n>` starts in one.
 - Everything stands on the shown ground (`gv_ground`), never on the lattice's own height.
 - The rules are deterministic and run at 60 ticks a second; the view interpolates.

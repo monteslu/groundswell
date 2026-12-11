@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.1
+
+- On GL, people and trees seen from the normal view and further off are whole again: half of each person was missing.
+- On narrow dry ground in the last battle a big host's numbers do count for less now; before, they hardly did. The top
+  of the screen says when the ground is too narrow for all of a people, and the hints how to make it so. Nobody wades
+  into the sea to get round, and whoever stands in it strikes softer still.
+- People have elbows: they hold spears, hoes, pails and each other's hands with bent arms.
+- Clothes are matte, with folds that take the light.
+- The Great Tide runs in over the land with a ragged hem of foam, and its crest sinks away at a bank or a wall.
+- The last battle takes less work to draw.
+- The Dry Steps is easier, in step with the voyage.
+
 ## 0.6.0
 
 - The last battle is fought, and what you do in it matters. The two peoples draw up in ranks on either side of the hill,
