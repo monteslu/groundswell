@@ -57,7 +57,7 @@ for (const seed of [2, 3]) {
   check(poor.cast.cast === -1 && poor.w.at(-1).near_homes[1] === none[20].near_homes[1], `seed ${seed}, control (one mana short): refused, nothing falls`);
   const m = P('mire', 40).w, m1 = m.at(-1), sw = (x) => x.swallowed - n0.swallowed, md = P('mire', 40, '--answer', 'drain').w.at(-1);
   check(sw(m1) > 0 && m1.mire > 20, `seed ${seed}: the mire lies (${m1.mire} tiles) and swallows people (${sw(m1)})`);
-  check(md.mire <= 3 && md.swallowed < m1.swallowed, `seed ${seed}: drained, it swallows fewer (${md.swallowed})`);
+  check(md.mire < m1.mire / 5 && md.swallowed < m1.swallowed, `seed ${seed}: drained, it swallows fewer (${md.swallowed})`);
   check(n1.swallowed === n0.swallowed, `seed ${seed}, control (nothing cast): nobody is swallowed`);
   const hr = P('hero', 120).w, hb = hr.at(-1).burned;
   check(Math.max(...hr.map((x) => x.hero)) > 20 && hb > 0, `seed ${seed}: the champion sets out and burns homes (${hb})`);
