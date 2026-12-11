@@ -10,6 +10,7 @@
 - Clothes are matte, with folds that take the light.
 - The Great Tide runs in over the land with a ragged hem of foam, and its crest sinks away at a bank or a wall.
 - The last battle takes less work to draw.
+- The fair rival fights the last battle a little better, and high ground is worth a little less.
 - The Dry Steps is easier, in step with the voyage.
 
 ## 0.6.0

@@ -25,7 +25,7 @@ static const struct { float speed; int press, rest, look, bridge, war; float odd
 /* a level's last battle */
 static const gs_fight FIGHT[GS_HANDS] = {
   [GS_GENTLE] = { 480, 0.4f, 1, false, false },
-  [GS_FAIR] = { 600, 0.5f, 1, false, true },
+  [GS_FAIR] = { 400, 0.65f, 1, false, true },
   [GS_FIERCE] = { 50, 1.4f, 3, true, true },
   [GS_NEWCOMER] = { 240, 1.0f, 2, true, false },
   [GS_SKILLED] = { 62, 1.3f, 3, true, true },

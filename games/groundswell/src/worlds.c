@@ -50,7 +50,7 @@ const gw_world GW[GW_WORLDS] = {
   { .name = "Winter Wall", .story = "Two passes over the mountain, and smoke on the other side.", .brings = NULL, .foe = "Hask, hungrier in the snow",
     .shape = GW_SPINE, .look = GW_SNOW, .level = GS_FAIR, .manner = GW_RAIDER, .seed = 16, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH, .rise = 780, .homes = { 2, 3 }, .mana = 160, .pace = 0.68f, .wood = 0.8f },
   { .name = "The Dry Steps", .story = "It has not rained. The old ones tell the children what rain was.", .brings = NULL, .foe = "Wrack, who saves everything for the storm",
-    .shape = GW_CLIFFS, .look = GW_DRY, .level = GS_FAIR, .manner = GW_STORM, .seed = 41, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH, .rise = 780, .homes = { 5, 1 }, .mana = 160, .pace = 4.5f, .wood = 0.3f },
+    .shape = GW_CLIFFS, .look = GW_DRY, .level = GS_FAIR, .manner = GW_STORM, .seed = 41, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH, .rise = 780, .homes = { 5, 1 }, .mana = 160, .pace = 4.9f, .wood = 0.3f },
   { .name = "Two Roads", .story = "We stopped counting leaves the year we started counting stones.", .brings = NULL, .foe = "Vane, who forgets nothing",
     .shape = GW_ROADS, .look = GW_AUTUMN, .level = GS_FAIR, .manner = GW_PLAIN, .seed = 33, .tools = ALL, .powers = 0x3f, .theirs = 0x3f, .rise = 780, .homes = { 3, 2 }, .mana = 160, .pace = 0.72f, .wood = 1 },
   { .name = "The Last Wood", .story = "From the top of the tallest tree you can see the old country.", .brings = NULL, .foe = "Vane, who forgets nothing",
