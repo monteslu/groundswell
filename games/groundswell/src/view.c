@@ -1591,6 +1591,11 @@ static void home_scene(const gs_world *g, int i, float edge, int kids) {
     float fa = hash2(s->tz * 5, s->tx) * 2 * PI, fx = hx + cosf(fa) * 4.2f, fz = hz + sinf(fa) * 4.2f;
     for (int k = 0; k < 7; k++) {
       float x = fx + (hash2(k, s->tx) - 0.5f) * 2.4f + sinf(T * 0.07f + (float)k * 2) * 0.4f, z = fz + (hash2(s->tz, k) - 0.5f) * 2.4f + cosf(T * 0.06f + (float)k) * 0.4f;
+      { /* (a new home's come out from it on their own feet) */
+        float dx = x - hx, dz = z - hz, l = sqrtf(dx * dx + dz * dz), go = edge + (float)((int32_t)g->tick - s->born) / GS_TPS * 0.8f - 2.0f - 0.5f * (float)k;
+        if (go < edge) continue;
+        if (go < l) { x = hx + dx / l * go, z = hz + dz / l * go; if (x > 2 && z > 2 && x < GS_W - 2 && z < GS_W - 2 && g->w[(int)z][(int)x] < 0.01f) beast(V.sheep, &P_SHEEP, SHEEP, x, z, atan2f(dx, dz), PERSON * (k == 6 ? 0.62f : 0.95f), fabsf(sinf(go * 9)) * 0.03f, rgb(1, 1, 1)); continue; }
+      }
       if (x < 2 || z < 2 || x > GS_W - 2 || z > GS_W - 2 || g->w[(int)z][(int)x] > 0.01f || g->occ[(int)z][(int)x]) continue;
       beast(V.sheep, &P_SHEEP, SHEEP, x, z, (float)k * 2.1f + sinf(T * 0.11f + (float)k) * 0.8f, PERSON * (k == 6 ? 0.62f : 0.95f), 0, rgb(1, 1, 1));
     }
@@ -1990,12 +1995,11 @@ static uint8_t TAKEN[GS_W][GS_W];
 static float TURNS[GS_W][GS_W], GREW[GS_W][GS_W];
 static bool CHANGING;
 static float grown_share(const gs_world *g, int x, int z) {
-  uint8_t to = g->occ[z][x] || GREEN[z][x] ? 2 : g->claim[z][x] ? 1 : 0;
+  uint8_t to = g->occ[z][x] || GREEN[z][x] ? 2 : g->claim[z][x] ? 1 : !g->wood[z][x] ? 4 : screens_home(g, x, z) ? 3 : 0; /* (0 wild, 3 wild with nothing tall: a home is behind it; 4 cleared) */
   if (V.first) { TAKEN[z][x] = to, TURNS[z][x] = GREW[z][x] = 0; return 1; }
   if (to != TAKEN[z][x]) {
     if (TURNS[z][x] <= 0 || V.time < TURNS[z][x]) TURNS[z][x] = V.time;
-    float k = V.time - TURNS[z][x] - 3.0f * hash2(x * 3, z * 11);
-    if (g->occ[z][x]) k = 9; /* (the home itself stands there: at once) */
+    float k = V.time - TURNS[z][x] - (g->occ[z][x] ? 0 : 3.0f * hash2(x * 3, z * 11)); /* (where the home itself rises, straight off) */
     CHANGING = true;
     if (k < 0.8f) return k < 0 ? 1 : 1 - k / 0.8f;
     TAKEN[z][x] = to, TURNS[z][x] = 0, GREW[z][x] = V.time;
@@ -2054,10 +2058,10 @@ static void frame_trees(const gs_world *g) {
       if (g->rock[z][x] || g->mire[z][x]) continue;
       float grown = grown_share(g, x, z);
       ROW = grown;
-      if (TAKEN[z][x] == 2 || g->occ[z][x] || g->w[z][x] > 0.01f || g->gr[z][x] < 0.9f) continue;
+      if (TAKEN[z][x] == 2 || g->w[z][x] > 0.01f || g->gr[z][x] < 0.9f) continue;
       float ex = (float)x + 0.5f - V.tree_cx, ez = (float)z + 0.5f - V.tree_cz, d2 = ex * ex + ez * ez;
       if (d2 > R * R) continue;
-      bool claimed = TAKEN[z][x] == 1, flat = gs_flat(g, x, z), wild = (g->wood[z][x] || DENSE) && !claimed;
+      bool claimed = TAKEN[z][x] == 1, flat = gs_flat(g, x, z), wild = (TAKEN[z][x] == 0 || TAKEN[z][x] == 3 || DENSE) && !claimed;
       float hsh = hash2(x * 3 + 7, z * 5 + 1), gr = g->gr[z][x], a = hash2(x, z * 7), b = hash2(x * 11, z), c = hash2(x * 13, z * 17);
       float px = (float)x + 0.5f + (a - 0.5f) * 0.7f, pz = (float)z + 0.5f + (b - 0.5f) * 0.7f;
       t3_color t = rgb(0.86f + 0.26f * a, 0.90f + 0.18f * b, 0.86f + 0.1f * c);
@@ -2128,7 +2132,7 @@ static void frame_trees(const gs_world *g) {
         continue;
       }
       /* nothing tall that stands between the eye and a home */
-      bool screens = screens_home(g, x, z);
+      bool screens = TAKEN[z][x] == 3;
       float thick = vnoise((float)x * 0.10f + 40, (float)z * 0.10f), zone = vnoise((float)x * 0.045f, (float)z * 0.045f + 9);
       float tree = thick > 0.62f ? 0.50f : thick > 0.48f ? 0.28f : 0.11f;
       if (DENSE) tree = 0.92f, screens = false;
