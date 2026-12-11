@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- Taking homes pays: everyone at a home's walls fights together, and some of a taken home's people join its taker.
+- People march nearly twice as far before they tire.
+- Gentle, fair and fierce set further apart.
+- A last battle always ends: after four minutes the smaller people lose.
+- People grip their tools with both hands.
+
 ## 0.1.0
 
 The first release: one whole match against a rival god.
