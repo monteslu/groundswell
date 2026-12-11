@@ -872,6 +872,7 @@ void gv_startle(float x, float z) { START[START_I].x = x, START[START_I].z = z, 
 #define HEROES 4
 static bool OLD_POSE;
 static struct { t3_instanced_mesh *im; t3_geometry *geo[2]; } FOLK[14]; /* a person's parts, fine and coarse */
+static t3_geometry *CROWD_HEAD; /* (and a head between the two) */
 static int P_BELL, P_DOORWAY, P_STICK, P_DOG, P_SHEEP, P_HEN;
 static int P_SASH, P_LADDER, P_PATCH;
 static int P_HERO, P_N, P_SPEAR, P_HOE, P_SHEAF, P_PACK, P_BUCKET, P_FORK, P_SMOCK, P_BLUE, P_GOWN, P_HAIR[5];
@@ -920,6 +921,10 @@ static void person(const figure *f0) {
   if (P_N >= MAX_PEOPLE) return;
   figure moved_ = *f0;
   const figure *f = &moved_;
+  { /* (nobody out of the picture is drawn, but for those whose shadows might fall into it) */
+    float sx, sy, gap = 130 + 45 / Z;
+    if (gv_project(f->x, gv_ground(f->x, f->z) + 0.4f, f->z, &sx, &sy) && !f->gilt && (sx < -gap || sx > 1920 + gap || sy < -gap || sy > 1080 + gap)) return;
+  }
   if (f->work != 2 && !f->posed && f->down <= 0 && !f->rank) elbow_room(&moved_.x, &moved_.z);
   if (f->work != 2 && f->lift >= 0) off_the_bank(&moved_.x, &moved_.z);
   int n = P_N++;
@@ -2060,7 +2065,7 @@ static void frame_villagers(const gs_world *g) {
   V.armour->count = V.cape->count = V.blade->count = P_HERO;
   upload(V.armour), upload(V.cape), upload(V.blade);
   V.body->count = P_BLUE, V.smock->count = P_SMOCK, V.sash->count = P_SASH, V.gown->count = P_GOWN, V.head->count = P_N, V.arms->count = V.sleeve->count = V.legs->count = V.shins->count = P_N * 2, V.spear->count = P_SPEAR, V.hoe->count = P_HOE, V.sheaf->count = P_SHEAF, V.pack->count = P_PACK, V.bucket->count = P_BUCKET;
-  for (int i = 0; i < 14; i++) FOLK[i].im->mesh.geometry = FOLK[i].geo[Z > 0.75f || (P_N > 260 && i != 5)];
+  for (int i = 0; i < 14; i++) FOLK[i].im->mesh.geometry = i == 5 && P_N > 260 && Z <= 0.75f ? CROWD_HEAD : FOLK[i].geo[Z > 0.75f || P_N > 260];
   V.blob->count = P_N, upload(V.blob);
   upload(V.body), upload(V.smock), upload(V.gown), upload(V.sash), upload(V.head), upload(V.arms), upload(V.sleeve), upload(V.legs), upload(V.shins), upload(V.spear), upload(V.hoe), upload(V.sheaf), upload(V.pack), upload(V.bucket);
   for (int k = 0; k < 5; k++) V.hair[k]->count = P_HAIR[k], upload(V.hair[k]);
@@ -2949,6 +2954,8 @@ void gv_part(const char *what, bool on) {
   }
   t3_instanced_mesh *const ALL[] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.shins, V.head, V.arms, V.blob, V.hair[0], V.hair[1], V.hair[2], V.hair[3], V.hair[4], V.gown };
   for (int i = 0; i < 14; i++) if (!strcmp(what, "people")) ALL[i]->mesh.base.visible = on;
+  for (int i = 0; i < 14; i++) if (!strcmp(what, "folkshade") && (i == 0 || i == 1 || i == 4 || i >= 7)) FOLK[i].im->mesh.base.cast_shadow = on;
+  for (int b = 0; b < GS_CHUNKS * GS_CHUNKS; b++) if (!strcmp(what, "landshade")) V.land[0][b]->base.cast_shadow = on;
   if (!strcmp(what, "shadow")) cw_node_set(V.sun, "shadow", cw_val_bool(on));
   if (!strcmp(what, "land")) V.land_mat->visible = on;
   if (!strcmp(what, "water")) V.water_mat->visible = on;
@@ -3303,6 +3310,7 @@ void gv_init(cw_node root) {
       IM[i]->mesh.base.cast_shadow = i == 0 || i == 1 || i == 4 || i >= 7;
     }
     for (int i = 0; i < 14; i++) FOLK[i].geo[1]->version += 1000; /* (on GL an instanced mesh knows it has another geometry by its version alone: one of the same version would be drawn with the first one's vertices) */
+    gm_crowd = true, CROWD_HEAD = gm_head(), CROWD_HEAD->version += 2000, gm_crowd = false;
     gm_coarse = false;
   }
   V.flowers = inst_lit("Flowers", gm_flowers(), 0.9f, 600, false, true, NULL);

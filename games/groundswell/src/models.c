@@ -27,6 +27,7 @@ static int vert(v3 p, v3 n, col c) {
   M.t[M.nv * 2] = UV[0], M.t[M.nv * 2 + 1] = UV[1];
   return M.nv++;
 }
+bool gm_crowd; /* (a head seen close in a crowd of hundreds: the whole face, in half the facets) */
 bool gm_coarse; /* fewer facets, and nothing too small to see from the normal view */
 static void tri(int a, int b, int c) {
   if (M.ni + 3 > M.ci) M.ci = M.ci ? M.ci * 2 : 768, M.ix = realloc(M.ix, sizeof(uint16_t) * (size_t)M.ci);
@@ -240,9 +241,11 @@ t3_geometry *gm_head(void) {
   /* from the chin up: the jaw narrow, the cheeks, the brow, the crown of the skull */
   static const ring_ SKULL[10] = { { 0.776f, 0.004f, 0.004f, 0.040f, 0, 0.72f }, { 0.780f, 0.026f, 0.026f, 0.032f, 0, 0.76f }, { 0.797f, 0.046f, 0.052f, 0.018f, 0, 0.88f }, { 0.828f, 0.063f, 0.070f, 0.006f, 0, 0.98f }, { 0.862f, 0.074f, 0.081f, 0, 0, 1.02f },
     { 0.895f, 0.078f, 0.086f, -0.003f, 0, 1.0f }, { 0.925f, 0.075f, 0.084f, -0.006f, 0, 1.0f }, { 0.955f, 0.058f, 0.066f, -0.008f, 0, 1.0f }, { 0.974f, 0.030f, 0.034f, -0.010f, 0, 1.0f }, { 0.980f, 0.003f, 0.003f, -0.010f, 0, 1.0f } };
-  if (gm_coarse) { loft(SKULL, 10, 16, 0, s); tip_from(at, 0.80f, LOOK_UP), drawn_in(at); return done(); }
-  enum { SEG = 24, ROWS = 28 };
-  static const float Y[ROWS] = { 0.776f, 0.780f, 0.787f, 0.795f, 0.803f, 0.810f, 0.816f, 0.8195f, 0.8222f, 0.825f, 0.829f, 0.835f, 0.842f, 0.847f, 0.851f, 0.856f, 0.862f, 0.870f, 0.877f, 0.883f, 0.889f, 0.896f, 0.903f, 0.909f, 0.917f, 0.936f, 0.962f, 0.980f };
+  if (gm_coarse && !gm_crowd) { loft(SKULL, 10, 16, 0, s); tip_from(at, 0.80f, LOOK_UP), drawn_in(at); return done(); }
+  enum { FINE = 28, HALF = 18 };
+  const int SEG = gm_crowd ? 16 : 24, ROWS = gm_crowd ? HALF : FINE;
+  static const float YF[FINE] = { 0.776f, 0.780f, 0.787f, 0.795f, 0.803f, 0.810f, 0.816f, 0.8195f, 0.8222f, 0.825f, 0.829f, 0.835f, 0.842f, 0.847f, 0.851f, 0.856f, 0.862f, 0.870f, 0.877f, 0.883f, 0.889f, 0.896f, 0.903f, 0.909f, 0.917f, 0.936f, 0.962f, 0.980f }, YH[HALF] = { 0.776f, 0.787f, 0.803f, 0.8135f, 0.819f, 0.8222f, 0.827f, 0.835f, 0.8465f, 0.856f, 0.868f, 0.881f, 0.890f, 0.902f, 0.909f, 0.936f, 0.962f, 0.980f };
+  const float *const Y = gm_crowd ? YH : YF;
   int base = M.nv;
   for (int j = 0; j < ROWS; j++)
     for (int i = 0; i <= SEG; i++) {
