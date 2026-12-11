@@ -18,12 +18,21 @@ $B art-close --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd "showcase few" --cmd "got
 $B art-wide --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd showcase --cmd "step 2" --settle 760 --frames 2 --every 2 >/dev/null
 $B art-battle --pre 10 --cmd "seed 2" --cmd "rival 1" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 70" --cmd "goto 128 128" --settle 1500 --frames 2 --every 2 >/dev/null
 $B art-map --pre 10 --cmd "seed 2" --cmd "rival 1" --cmd "warp 150" --cmd "warp 150" --cmd "warp 60" --settle 30 --pad "select@4;@20" --frames 1 --every 24 >/dev/null
+P() { n=$1; shift; $B art-$n --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd showcase --settle 200 "$@" --every "${@: -1}" >/dev/null; }
+P quake --then "power 0 66 130 1" --frames 300
+P mire --then "power 1 66 130 1" --frames 700
+P mount --then "power 3 66 130 1" --frames 1180
+P tide --then "power 4 66 130 1" --frames 520
 pick() { ls out/burst/"$1"/*.png | tail -1; }
 convert "$(pick art-town)" -quality 90 "$A/$SET-1.jpg"
 convert "$(pick art-close)" -quality 90 "$A/$SET-2.jpg"
 convert "$(pick art-wide)" -quality 90 "$A/$SET-3.jpg"
 convert "$(pick art-battle)" -quality 90 "$A/$SET-4.jpg"
 convert "$(pick art-map)" -quality 90 "$A/$SET-5.jpg"
+convert "$(pick art-quake)" -quality 90 "$A/$SET-power-1.jpg"
+convert "$(pick art-mire)" -quality 90 "$A/$SET-power-2.jpg"
+convert "$(pick art-mount)" -quality 90 "$A/$SET-power-3.jpg"
+convert "$(pick art-tide)" -quality 90 "$A/$SET-power-4.jpg"
 C="$(pick art-clean)"
 convert "$C" -quality 90 "$A/background.jpg"
 FONT=games/groundswell/assets/fonts/Cinzel.ttf
@@ -47,11 +56,14 @@ cat > "$A/art.json" <<JSON
     { "path": "$SET-2.jpg", "label": "Close: the people of a homestead in a ring on their green, the wash on the line" },
     { "path": "$SET-3.jpg", "label": "Wide: the whole shore and its villages" },
     { "path": "$SET-4.jpg", "label": "The Groundswell: a hill heaved up out of the sea, and everyone left in the world fighting for it" },
+    { "path": "$SET-power-3.jpg", "label": "The Firemount: a mountain heaves up under a town and lava runs down it to the sea" },
+    { "path": "$SET-power-4.jpg", "label": "The Great Tide: the sea over the low land" },
+    { "path": "$SET-power-1.jpg", "label": "The Landbreak: the ground torn open under a town" },
     { "path": "$SET-5.jpg", "label": "The overview map of the world: two islands, two peoples" }
   ]
 }
 JSON
-for old in $(grep -o 'art/[a-z0-9]*-[1-5]\.jpg' README.md | sort -u); do case "$old" in art/$SET-*) ;; *) rm -f "games/groundswell/$old" ;; esac; done
-sed -i -E "s#art/[a-z0-9]+-([1-5])\.jpg#art/$SET-\1.jpg#g" README.md
+for old in $(grep -oE 'art/[a-z0-9]+-(power-)?[1-5]\.jpg' README.md | sort -u); do case "$old" in art/$SET-*) ;; *) rm -f "games/groundswell/$old" ;; esac; done
+sed -i -E "s#art/[a-z0-9]+-(power-)?([1-5])\.jpg#art/$SET-\1\2.jpg#g" README.md
 rm -rf out/burst/art-* out/art-*.gif "$T"
 echo "art written to $A"

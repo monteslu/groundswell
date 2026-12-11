@@ -10,14 +10,13 @@
 #include "sim.h"
 #include "view.h"
 
-/* the bar's items, left to right; the powers come in a later build (shown locked) */
+/* the bar's items, left to right; a power dark until the mana reaches its price */
 enum {
   HUD_POWER0, HUD_POWER1, HUD_POWER2, HUD_POWER3, HUD_POWER4, HUD_POWER5,
   HUD_MODE0, HUD_MODE1, HUD_MODE2, HUD_MODE3,
   HUD_FLAG, HUD_LEVEL, HUD_MAP,
   HUD_ITEMS
 };
-extern const float HUD_POWER_MANA[6];
 
 typedef struct hud_state {
   const gs_world *g;
@@ -36,6 +35,8 @@ typedef struct hud_state {
   float map_x, map_z;          /* the overview's cursor (tiles) */
   const char *hint;            /* prompt text, or NULL */
   bool hint_warn;
+  int power;                   /* the power being aimed, or -1 */
+  const char *act_name[2];     /* what A and B do now, when not raise and lower */
   float warn_a;                /* 0..1: the warning line's fade */
   const char *warn;
   const char *tip1, *tip2;     /* the cursor's tooltip */

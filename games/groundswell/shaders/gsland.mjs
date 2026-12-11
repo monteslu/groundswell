@@ -2,7 +2,7 @@
 // breaks into a bank, sand by the sea, and round the homes wheat at its different growths, ploughed strips and rows of
 // vegetables, hay meadow, paths worn from door to door. From world position and normal (no uv layout).
 //   gs (per vertex)  z the smooth field of levels the terraces are cut from (view.c), x and w the way it climbs (levels a
-//                    metre, along x and along z), y how open to the sky
+//                    metre, along x and along z), y how open to the sky (less four times how deep in a tear it is, levels)
 //   noise            a tiling noise (red); reach: the world seen from above, red the player's reach
 //   lay              a window on the world, 128 tiles wide and wrapping: red paths, green wheat (how ripe), blue tilled
 //                    ground, alpha hay
@@ -20,7 +20,7 @@ export const params = {
 
 export function surface({ TSL, p, base, caster }) {
   if (caster) return {};
-  const { positionWorld, attribute, texture, mix, smoothstep, vec2, vec3, vec4, float, sin, clamp, abs, max, min, length, step, normalize, cameraViewMatrix, dot } = TSL;
+  const { positionWorld, normalWorld, attribute, texture, mix, smoothstep, vec2, vec3, vec4, float, sin, clamp, abs, max, min, length, step, normalize, cameraViewMatrix, dot } = TSL;
   const P = positionWorld;
   const gs = attribute('gs', 'vec4');
   // where on a step this is: the share of the way from one level to the next (a bank's foot at 0.32, its lip at 0.66), the
@@ -118,6 +118,17 @@ export function surface({ TSL, p, base, caster }) {
   col = col.mul(mix(float(1), clamp(gs.y, 0.60, 1.18), smoothstep(0.30, 0.55, L)));
   // the reach
   const rt = texture(p.reach, P.xz.mul(0.00390625).add(0.5)).toVar();
+  // scorched ground and cooled lava (rt.z); a bog (rt.w): black glass of water, mud heaved up round it, scum
+  const ash = smoothstep(0.22, 0.60, rt.z.add(rag.mul(0.5).mul(rt.z.mul(6).min(1)))).toVar();
+  const slag = smoothstep(0.75, 0.95, rt.z).toVar();
+  col = mix(col, mix(soil.mul(vec3(0.16, 0.14, 0.13)), wall.mul(vec3(0.34, 0.30, 0.28)).mul(nC.mul(1.0).add(0.35)).mul(nB.mul(0.8).add(0.6)).add(vec3(0.055, 0.050, 0.048).mul(smoothstep(0.75, 0.95, normalWorld.y))), slag), ash.mul(0.94));
+  const bogk = rt.w.add(rag.mul(0.75).mul(rt.w.mul(6).min(1))).toVar();
+  const bog = smoothstep(0.34, 0.56, bogk).toVar();
+  const pool = smoothstep(0.50, 0.62, nB.mul(0.6).add(nC.mul(0.25)).add(bogk.mul(0.22))).mul(bog).toVar();
+  col = mix(col, mix(soil.mul(vec3(0.34, 0.27, 0.17)), vec3(0.016, 0.018, 0.010).add(vec3(0.045, 0.060, 0.010).mul(smoothstep(0.50, 0.72, nC))), pool), bog.mul(0.97));
+  // down in a tear: raw earth, then dark
+  const rift = smoothstep(-0.25, -1.4, gs.y).toVar();
+  col = mix(col, wall.mul(vec3(0.95, 0.78, 0.60)).mul(mix(float(1.0), float(0.06), smoothstep(-0.8, -6.0, gs.y))), rift);
   const far = smoothstep(0.52, 0.44, rt.x).mul(p.unit.z).mul(p.unit.y);
   col = mix(col, vec3(luma(col)).mul(vec3(0.62, 0.70, 0.82)), far.mul(0.35));
   const ashore = smoothstep(0.45, 0.65, L).mul(smoothstep(-0.10, 0.10, sin(P.x.mul(3.3)).mul(sin(P.z.mul(3.3)))));
@@ -125,13 +136,13 @@ export function surface({ TSL, p, base, caster }) {
   // the grain of it: turf's blades and the rock's faces, from the photographs' normals
   const gn = texture(p.grassn, P.xz.mul(0.43)).xy.mul(2).sub(1);
   const rn = texture(p.rockn, mix(uvZ, uvX, step(0.5, sx))).xy.mul(2).sub(1);
-  const flatN = vec3(gn.x, float(0), gn.y).mul(mix(float(0.55), float(0.25), max(worn, shore)));
+  const flatN = vec3(gn.x, float(0), gn.y).mul(mix(float(0.55), float(0.25), max(worn, shore))).mul(pool.mul(0.85).oneMinus());
   const sideN = vec3(face.y.mul(rn.x), rn.y, face.x.negate().mul(rn.x)).mul(0.95);
-  const nW = normalize(mix(vec3(0, 1, 0), nG, smoothstep(0.25, 0.50, L)).add(mix(flatN, sideN, bare)));
+  const nW = normalize(mix(mix(vec3(0, 1, 0), nG, smoothstep(0.25, 0.50, L)), normalWorld, max(slag, rift)).add(mix(flatN, sideN, max(bare, max(slag, rift)))));
   return {
     color: vec4(col.mul(base.color.rgb), 1),
     normal: normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz),
     emissive: base.emissive.add(vec3(0.22, 0.62, 1.30).mul(line.mul(ashore))),
-    roughness: base.roughness.mul(1.01),
+    roughness: mix(base.roughness.mul(1.01), mix(float(0.42), float(0.10), pool), bog),
   };
 }

@@ -27,10 +27,12 @@
 #include "cartwheel/scene_file.h"
 #include "cartwheel/shell.h"
 #include "cartwheel/ui.h"
+#include "fx.h"
 #include "god.h"
 #include "miniature.h"
 #include "hud.h"
 #include "pad_prompts.h"
+#include "powers.h"
 #include "sim.h"
 #include "sound.h"
 #include "view.h"
@@ -53,6 +55,9 @@ static struct {
   focus_t focus;
   int item;
   bool placing, levelling;          /* the flag tool, the level tool */
+  int power;                        /* the power being aimed (gs_power), or -1 */
+  int omen;                         /* the rival's power last warned of: 1 + which, 0 none */
+  char said[160];                   /* a hint made up as it goes */
   int lev_x, lev_z, lev_h;          /* the level tool's square */
   bool lev_on;                      /* its button is down */
   int shape_px, shape_pz;           /* the point the press is on */
@@ -103,7 +108,7 @@ static void begin(uint32_t seed) {
   G.in_match = true;
   G.cam_x = G.g.start_x[0], G.cam_z = G.g.start_z[0];
   G.cur_x = G.cam_x + 4.5f, G.cur_z = G.cam_z + 0.5f;
-  G.quarter = 0, G.step = 1, G.zoom = 1, G.item = HUD_MODE0, G.placing = G.levelling = false;
+  G.quarter = 0, G.step = 1, G.zoom = 1, G.item = HUD_MODE0, G.placing = G.levelling = false, G.power = -1, G.omen = 0;
   G.focus = !GS_MATCH || GROUNDSWELL_AUTOPILOT || cw_test_env("GROUNDSWELL_STAGE") ? F_MAP : F_ROUND;
   G.hold_t = G.shape_dir = G.shape_wait = G.shape_n = 0;
   G.warn = NULL, G.warn_a = 0, G.banner = NULL, G.banner_a = 0, G.guard = 0, G.over_t = 0;
@@ -198,7 +203,14 @@ static void jump_to(float x, float z) {
 static void next_poi(void) {
   const gs_world *g = &G.g;
   float px[64], pz[64];
-  int n = 0;
+  int n = 0, threats;
+  /* what is being done to the player's people, first of all */
+  if (G.has_rival && G.rival.pw >= 0 && GS_POWER_R[G.rival.pw] > 0 && gs_god_gathers(&G.rival) > 0) px[n] = G.rival.pw_x, pz[n] = G.rival.pw_z, n++;
+  for (int i = 0; i < GS_ACTS; i++)
+    if (g->act[i].on && g->act[i].f == 1 && GS_POWER_R[g->act[i].power] > 0 && gs_act_age(g, &g->act[i]) < 12 * GS_TPS) px[n] = (float)g->act[i].x, pz[n] = (float)g->act[i].z, n++;
+  threats = n;
+  for (int i = 0; i < g->nwk && n < 10; i++)
+    if (g->wk[i].alive && g->wk[i].hero) px[n] = g->wk[i].x, pz[n] = g->wk[i].z, n++;
   if (g->flag_set[0]) px[n] = (float)g->flag_x[0] + 0.5f, pz[n] = (float)g->flag_z[0] + 0.5f, n++;
   int L = g->leader[0];
   if (L >= 0 && g->wk[L].alive) px[n] = g->wk[L].x, pz[n] = g->wk[L].z, n++;
@@ -218,6 +230,7 @@ static void next_poi(void) {
   if (g->phase >= GS_OMEN && n < 63) px[n] = pz[n] = GS_MID, n++;
   if (!n) return;
   G.poi_i = (G.poi_i + 1) % n;
+  if (threats && (fabsf(px[0] - G.cur_x) > 3 || fabsf(pz[0] - G.cur_z) > 3)) G.poi_i = 0;
   jump_to(px[G.poi_i], pz[G.poi_i]);
 }
 
@@ -301,6 +314,16 @@ static void level_hold(void) {
 }
 
 /* ── the bar ─────────────────────────────────────────────────────────── */
+static void power_refused(int why, int p) {
+  static char s[96];
+  if (why == GS_NO_MANA) snprintf(s, sizeof s, "%s takes %d mana: your people's faith fills the bar.", GS_POWER_NAME[p], (int)GS_POWER_PRICE[p]);
+  else if (why == GS_NO_MERCY) snprintf(s, sizeof s, "They have hardly a home left: finish it with your people.");
+  else if (why == GS_NO_WAY) snprintf(s, sizeof s, "A champion needs a way on dry land to the rival.");
+  else if (why == GS_NO_PLACE) snprintf(s, sizeof s, "Too near the edge of the world.");
+  else if (p == GS_P_CALL) snprintf(s, sizeof s, "It is too soon, or too late, to call the Groundswell.");
+  else snprintf(s, sizeof s, "One is already at work in the world.");
+  warn(s);
+}
 static void use_item(int i) {
   if (i >= HUD_MODE0 && i <= HUD_MODE3) {
     if (G.g.phase == GS_CLASH) { warn("They hear nobody now: everyone marches to the hill."); return; }
@@ -313,7 +336,18 @@ static void use_item(int i) {
     G.levelling = true, G.placing = false, G.lev_on = false, G.focus = F_MAP;
   } else if (i == HUD_MAP) {
     G.focus = F_OVERVIEW, G.map_x = G.cur_x, G.map_z = G.cur_z;
-  } else warn("That power comes in a later world.");
+  } else {
+    int r = gs_power_test(&G.g, 0, i, GS_MID, GS_MID);
+    if (r <= 0) { power_refused(r, i); return; }
+    G.power = i, G.placing = G.levelling = false, G.focus = F_MAP;
+    cw_input_rumble(0, 0.2f, 0.2f, 60);
+  }
+}
+static void cast_power(void) {
+  int r = gs_cast(&G.g, 0, G.power, G.cur_x, G.cur_z);
+  if (r <= 0) { power_refused(r, G.power); return; }
+  G.power = -1;
+  cw_input_rumble(0, 0.6f, 0.5f, 260);
 }
 static void plant_flag(void) {
   gs_set_flag(&G.g, 0, (int)G.cur_x, (int)G.cur_z);
@@ -326,6 +360,16 @@ static void plant_flag(void) {
 /* ── the hints: which one is god.c's (gs_hints_next), so the newcomer bot reads what the player does ── */
 static const char *hint_text(void) {
   if (G.focus == F_ROUND) return NULL;
+  if (G.power >= 0 && G.focus == F_MAP) {
+    int homes, people, own;
+    gs_power_hits(&G.g, 0, G.power, G.cur_x, G.cur_z, &homes, &people, &own);
+    if (GS_POWER_R[G.power] > 0 || G.power == GS_P_TIDE) {
+      char mine[48] = "";
+      if (own) snprintf(mine, sizeof mine, ", and %d of YOUR OWN", own);
+      snprintf(G.said, sizeof G.said, "%s here: %d of the rival's homes%s.   {raise} cast for %d mana   {lower} cancel", G.power == GS_P_TIDE ? "Drowns all that is blue" : GS_POWER_NAME[G.power], homes, mine, (int)GS_POWER_PRICE[G.power]);
+    } else snprintf(G.said, sizeof G.said, "%s: %s.   {raise} cast for %d mana   {lower} cancel", GS_POWER_NAME[G.power], GS_POWER_SAYS[G.power], (int)GS_POWER_PRICE[G.power]);
+    return G.said;
+  }
   if (G.placing) return "Move to where you want them, then {raise} plants the flag.  {lower} cancels.";
   if (G.levelling) return "Hold {raise} to level the square.  {lower} puts the tool away.";
   if (G.focus == F_BAR) return "{move_left|move_right} choose   {raise} use   {lower} or {bar} back to the land";
@@ -339,6 +383,10 @@ static const char *hint_text(void) {
   case GS_HINT_FIGHT: return "You are stronger than the rival: choose Fight in the bar ({bar}).";
   case GS_HINT_FEW: return "The rival has more people. Level more ground for yours: {bar}, then Level.";
   case GS_HINT_OMEN: return "When the hill rises everyone will fight for it. Grow all the people you can.";
+  case GS_HINT_POWER:
+    snprintf(G.said, sizeof G.said, "You can cast %s: %s. {bar}, then choose it.", GS_POWER_NAME[G.hints.power], GS_POWER_SAYS[G.hints.power]);
+    return G.said;
+  case GS_HINT_DRAIN: return "A bog is swallowing your home! {bar}, then Level: drain the ground round it.";
   case GS_HINT_CLASH: return "Everyone marches to the hill. The last people standing win.";
   default: return NULL;
   }
@@ -381,8 +429,16 @@ static void sim_tick(void) {
     if (e->kind == GS_EV_TIER && e->b > e->c && G.g.st[e->a].faction == 0) cw_input_rumble(0, 0.35f, 0.15f, 160);
     if (e->kind == GS_EV_RUIN && e->c == 0) {
       cw_input_rumble(0, 0.7f, 0.3f, 250);
-      warn(e->b == 1 ? "The water took a settlement: keep homes above the sea." : "A settlement fell: its ground is no longer level.");
+      warn(e->b == 1 ? "The water took a home: live a step up from the sea." : e->b == 2 ? "The ground broke under a home of yours: level it, and they will build again."
+           : e->b == 3 ? "The bog has swallowed a home of yours." : e->b == 4 ? "A home of yours has burned." : "A home fell: its ground is no longer level.");
     }
+    if (e->kind == GS_EV_CAST && e->b == 1) {
+      static char s[128];
+      snprintf(s, sizeof s, GS_POWER_R[e->a] > 0 ? "The rival casts %s on your people! {poi} to see" : "The rival casts %s!", GS_POWER_NAME[e->a]);
+      warn(s);
+    }
+    if (e->kind == GS_EV_HERO) warn(e->b ? "The rival's champion is coming: cut its road with water, or meet it together." : "Your champion sets out to burn the rival's homes.");
+    if (e->kind == GS_EV_FALL && e->b == 1) warn(e->a ? "The rival's champion has fallen." : "Your champion has fallen.");
     if (e->kind == GS_EV_TAKEN && G.g.phase != GS_CLASH) {
       if (e->c == 0) cw_input_rumble(0, 0.7f, 0.3f, 250), warn("The rival has taken one of your homes.");
       else warn("Your people have taken a home of the rival's.");
@@ -391,7 +447,7 @@ static void sim_tick(void) {
     if (e->kind == GS_EV_BATTLE && G.warn_a <= 0) warn("Your people are fighting the rival's.");
     if (e->kind == GS_EV_PHASE) {
       cw_input_rumble(0, 0.5f, 0.5f, 500);
-      if (e->a == GS_OMEN) banner("THE GROUNDSWELL IS COMING", "in two minutes a hill rises in the middle of the sea, and everyone fights for it");
+      if (e->a == GS_OMEN) banner("THE GROUNDSWELL IS COMING", gs_seconds_left(&G.g) > 60 ? "in two minutes a hill rises in the middle of the sea, and everyone fights for it" : "it has been called: the hill rises in half a minute, and everyone fights for it");
       if (e->a == GS_RISING) banner("THE GROUNDSWELL", "the land heaves up out of the sea");
       if (e->a == GS_CLASH) banner("THE LAST BATTLE", "every home empties: all the people of the world march to the hill");
       if (e->a == GS_OVER) G.banner_a = 0;
@@ -417,6 +473,12 @@ static void stage_show(void) {
   for (int i = 0; i < 6; i++) gs_spawn_walker(g, 0, (float)cx - 4 + (float)i * 1.4f, (float)cz - 3.5f, 1 + i * i * 2);
   for (int i = 0; i < 4; i++) gs_spawn_walker(g, 1, (float)cx - 3 + (float)i * 1.2f, (float)cz - 3.1f, 2 + i * 8);
   gs_set_mode(g, 0, GS_MODE_FLAG);
+  /* each power at work, the mountain already pouring */
+  static const struct { uint8_t p; int8_t x, z; } AT[3] = { { GS_P_QUAKE, -7, 8 }, { GS_P_MIRE, 9, 2 }, { GS_P_MOUNT, 8, 10 } };
+  for (int i = 0; i < 3; i++) {
+    g->mana[0] = GS_MANA_MAX, g->settles[1] = 9;
+    if (gs_cast(g, 0, AT[i].p, (float)(cx + AT[i].x), (float)(cz + AT[i].z)) > 0 && AT[i].p == GS_P_MOUNT) g->act[2].t -= GS_POWER_OMEN[GS_P_MOUNT] + GS_MOUNT_T - 120;
+  }
   g->phase = GS_OMEN;
   G.placing = true;
   jump_to((float)cx + 0.5f, (float)cz + 0.5f);
@@ -431,7 +493,7 @@ static void fixed_update(void *u, double dt) {
   static bool staged;
   const char *st = cw_test_env("GROUNDSWELL_STAGE");
   if (st && !strcmp(st, "show") && !staged && G.g.tick > 20) staged = true, stage_show();
-  if (staged && G.g.tick % 60 == 0) G.placing = !G.placing, G.levelling = !G.placing;
+  if (staged && G.g.tick % 60 == 0) G.placing = !G.placing, G.levelling = !G.placing, G.power = G.placing ? GS_P_TIDE : -1;
   cw_vec2 v = cw_input_vector(0, G.mv[0], G.mv[1], G.mv[2], G.mv[3], CW_DEADZONE_SCALED_RADIAL, 0.2f);
   bool jp_raise = cw_action_just_pressed(0, G.raise), jp_lower = cw_action_just_pressed(0, G.lower), jp_bar = cw_action_just_pressed(0, G.bar);
   if (cw_action_just_pressed(0, G.view_out) && G.step < 2) G.step++;
@@ -455,6 +517,7 @@ static void fixed_update(void *u, double dt) {
         if (gv_pick(p.x, p.y, &x, &z)) {
           G.cur_x = x, G.cur_z = z;
           if (G.placing) plant_flag();
+          else if (G.power >= 0) cast_power();
         }
       }
     }
@@ -490,11 +553,16 @@ static void fixed_update(void *u, double dt) {
     break;
   default:
     if (cw_action_just_pressed(0, G.map)) { G.focus = F_OVERVIEW, G.map_x = G.cur_x, G.map_z = G.cur_z; break; }
-    if (jp_bar) { G.focus = F_BAR, G.placing = G.levelling = false; break; }
+    if (jp_bar) { G.focus = F_BAR, G.placing = G.levelling = false, G.power = -1; break; }
     if (cw_action_just_pressed(0, G.poi)) next_poi();
     move_cursor(v, 1.0f / GS_TPS);
     edge_scroll();
-    if (G.placing) {
+    if (G.power >= 0) {
+      if (jp_lower) G.power = -1, G.shape_dir = -1, G.shape_wait = 20, G.shape_n = 99;
+      else if (jp_raise) cast_power(), G.shape_wait = 30;
+      if (G.power >= 0) G.shape_dir = 0;
+      else G.shape_dir = jp_lower ? -1 : 1;
+    } else if (G.placing) {
       if (jp_lower) G.placing = false;
       else if (jp_raise) plant_flag();
       G.shape_dir = 0;
@@ -519,6 +587,20 @@ static void fixed_update(void *u, double dt) {
     for (int i = 0; i < tick_scale; i++) sim_tick();
   /* the match is over: the last of it is watched, then the panel */
   if (G.over_t > 4 * GS_TPS && G.focus != F_ROUND && !GROUNDSWELL_AUTOPILOT) G.focus = F_ROUND, G.placing = G.levelling = false;
+  /* the rival's hand gathers a power: said in time to do something */
+  {
+    float k = G.has_rival ? gs_god_gathers(&G.rival) : 0;
+    if (k <= 0) G.omen = 0;
+    else if (!G.omen) {
+      static char s[128];
+      G.omen = G.rival.pw + 1;
+      snprintf(s, sizeof s, GS_POWER_R[G.rival.pw] > 0 ? "The rival gathers %s over your people! {poi} to see" : "The rival gathers %s!", GS_POWER_NAME[G.rival.pw]);
+      warn(s);
+      cw_input_rumble(0, 0.4f, 0.2f, 300);
+    }
+  }
+  float rum = G.focus == F_MAP && G.in_match ? fx_rumble(&G.g, G.cur_x, G.cur_z) : 0;
+  if (rum > 0.05f && G.ticks % 8 == 0) cw_input_rumble(0, 0.7f * rum, 0.35f * rum, 150);
   publish();
 }
 
@@ -541,6 +623,11 @@ static void fill_ui(void) {
     int tx = (int)G.cur_x, tz = (int)G.cur_z;
     if (ui->cursor && G.levelling) ui->zone = ui->zone_tool = true, ui->zone_x = G.lev_x, ui->zone_z = G.lev_z, ui->zone_h = G.lev_h;
     else if (ui->cursor && !G.placing && G.shape_dir && gs_site(&G.g, tx, tz, NULL)) ui->zone = true, ui->zone_x = tx, ui->zone_z = tz, ui->zone_h = G.g.h[tz][tx];
+  }
+  ui->power = G.in_match && G.focus == F_MAP ? G.power : -1, ui->power_ok = G.power >= 0 && gs_power_test(&G.g, 0, G.power, G.cur_x, G.cur_z) > 0;
+  if (G.has_rival && G.rival.pw >= 0 && G.in_match) {
+    ui->omen_k = gs_god_gathers(&G.rival);
+    ui->omen = ui->omen_k > 0 && GS_POWER_R[G.rival.pw] > 0, ui->omen_power = G.rival.pw, ui->omen_x = G.rival.pw_x, ui->omen_z = G.rival.pw_z;
   }
   ui->placing_flag = G.placing;
   ui->shaping = G.focus == F_MAP && !G.placing && !ui->barred ? G.shape_dir : 0;
@@ -583,7 +670,7 @@ static void tooltip(void) {
     const gs_walker *w = &g->wk[G.ui.focus_walkers[i]];
     float dx = w->x - G.cur_x, dz = w->z - G.cur_z;
     if (dx * dx + dz * dz > 1.0f) continue;
-    static const char *const DOING[GS_W_STATES] = { "looking about", "going to settle", "looking for flat ground", "going to the flag", "leads your people", "joining another band",
+    static const char *const DOING[GS_W_STATES] = { "looking about", "going to settle", "looking for flat ground", "going to the flag", "leads your people", "joining another band", "running for their lives",
                                                     "hunting the rival", "fighting", "storming a rival home" };
     snprintf(G.tip1, sizeof G.tip1, w->leader ? "The leader" : "%d %s", w->str, w->str == 1 ? "person" : "people");
     snprintf(G.tip2, sizeof G.tip2, "%s", g->phase == GS_CLASH && w->state == GS_W_FLAG ? "marching to the hill" : g->phase == GS_CLASH && w->state == GS_W_IDLE ? (fabsf(w->x - GS_MID) < 5 && fabsf(w->z - GS_MID) < 5 ? "holding the hill" : "looking for the rival") : g->phase != GS_CLASH && w->out > 85 * GS_TPS ? "weary: they need a home" : DOING[w->state]);
@@ -624,6 +711,11 @@ static void render(void *u, double alpha) {
     float mood = gv_mood();
     bool alarm, fight;
     gv_trouble(&alarm, &fight);
+    static int casts;
+    int now_cast = 0;
+    for (int p = 0; p < GS_POWERS; p++) now_cast += G.g.casts[0][p] + G.g.casts[1][p];
+    gm_powers(G.in_match && G.focus == F_MAP ? fx_rumble(&G.g, G.cur_x, G.cur_z) : 0, G.in_match ? fx_tide(&G.g) : 0, now_cast > casts, dt);
+    casts = now_cast;
     gm_sound(G.in_match ? mood : 0, alarm && G.in_match, fight && G.in_match, G.d_shaped, G.d_taken1, dt);
     cw_pipeline_set_scene_exposure(cw_pipeline_of(cw_scene_app_tree()), (float[3]){ 1.0f - 0.26f * mood, 1.0f - 0.17f * mood, 1.0f - 0.02f * mood });
     gm_miniature(mini, gv_focus(&G.ui, dt), 1.0f + 0.55f * (1.0f - G.zoom) * (G.zoom < 1 ? 0.4f : 0.6f), fmaxf(mood, fminf(1, (1 - G.zoom) * 1.67f)), dt);
@@ -638,7 +730,7 @@ static void render(void *u, double alpha) {
     }
     tooltip();
     hud_state hs = { .g = &G.g, .ui = &G.ui, .serif = serif, .sans = sans, .bar_focus = G.focus == F_BAR, .overview = G.focus == F_OVERVIEW,
-                     .placing = G.placing, .levelling = G.levelling, .round = G.focus == F_ROUND, .over = G.over_t > 0, .level = G.level, .rival = G.has_rival ? &G.rival : NULL,
+                     .power = G.power, .placing = G.placing, .levelling = G.levelling, .round = G.focus == F_ROUND, .over = G.over_t > 0, .level = G.level, .rival = G.has_rival ? &G.rival : NULL,
                      .banner = G.banner, .banner2 = G.banner2, .banner_a = G.banner_a, .guard = G.guard, .point = G.hint == GS_HINT_BRIDGE,
                      .acts = { G.raise, G.lower, G.bar, G.poi }, .item = G.item, .map_x = G.map_x, .map_z = G.map_z, .hint = hint_text(), .warn = G.warn, .warn_a = G.warn_a,
                      .tip1 = G.tip1[0] ? G.tip1 : NULL, .tip2 = G.tip2[0] ? G.tip2 : NULL, .tip_x = G.tip_x, .tip_y = G.tip_y, .map = G.map_tex, .dt = dt };
@@ -674,6 +766,15 @@ static void bot_filter(cw_raw_input *in, uint64_t frame, void *u) {
   AB.god.hint = (int)G.hint, AB.god.x = G.cur_x, AB.god.z = G.cur_z;
   gs_order o;
   bool got = gs_god_plan(&AB.god, g, G.cur_x, G.cur_z, &o);
+  if (got && o.kind == GS_DO_POWER) {
+    if (G.power < 0) {
+      if (G.focus == F_MAP) { TAP(CW_PAD_WEST); return; }
+      if (G.item != o.power) TAP(G.item < o.power ? CW_PAD_RIGHT : CW_PAD_LEFT);
+      else TAP(CW_PAD_SOUTH);
+      return;
+    }
+    if (GS_POWER_R[o.power] <= 0 || (fabsf((float)o.px - G.cur_x) < 0.8f && fabsf((float)o.pz - G.cur_z) < 0.8f)) { AB.god.pw = -1; TAP(CW_PAD_SOUTH); return; }
+  } else if (G.power >= 0) { TAP(CW_PAD_EAST); return; }
   if (G.placing) { AB.god.want_flag = 0; TAP(CW_PAD_SOUTH); return; }
   if (got && (o.kind == GS_DO_MODE || o.kind == GS_DO_FLAG)) {
     if (G.focus == F_MAP) { TAP(CW_PAD_WEST); return; }
@@ -686,7 +787,7 @@ static void bot_filter(cw_raw_input *in, uint64_t frame, void *u) {
     return;
   }
   if (G.focus == F_BAR) { TAP(CW_PAD_WEST); return; }
-  if (!got || o.kind != GS_DO_SHAPE) return;
+  if (!got || (o.kind != GS_DO_SHAPE && o.kind != GS_DO_POWER)) return;
   float dx = (float)o.px - G.cur_x, dz = (float)o.pz - G.cur_z;
   if (fabsf(dx) > 0.35f || fabsf(dz) > 0.35f) {
     /* the d-pad toward the point, in the view's own directions */
@@ -699,6 +800,7 @@ static void bot_filter(cw_raw_input *in, uint64_t frame, void *u) {
     if (b < -0.25f) in->pads[0].buttons |= 1u << CW_PAD_DOWN;
     return;
   }
+  if (o.kind == GS_DO_POWER) return;
   int bit = o.dir > 0 ? CW_PAD_SOUTH : CW_PAD_EAST;
   if (!G.shape_dir) in->pads[0].pressed |= 1u << bit;
   in->pads[0].buttons |= 1u << bit;
@@ -855,6 +957,31 @@ static void cmd_woods(int argc, const char **argv, cw_reply *r) {
   gv_woods(argc < 2 || atoi(argv[1]));
   cw_reply_printf(r, "{\"woods\":1}");
 }
+/* power <0..5> [x z] [0|1]: cast, free, at the cursor or there, by the player or the rival */
+static void cmd_power(int argc, const char **argv, cw_reply *r) {
+  int p = argc > 1 ? atoi(argv[1]) : 0, f = argc > 4 ? atoi(argv[4]) & 1 : 0;
+  float x = argc > 3 ? (float)atof(argv[2]) : G.cur_x, z = argc > 3 ? (float)atof(argv[3]) : G.cur_z, was = G.g.mana[f];
+  if (p < 0 || p >= GS_POWERS) { cw_reply_error(r, "usage: power <0..5> [x z] [0|1]"); return; }
+  G.g.mana[f] = GS_MANA_MAX;
+  int homes = G.g.settles[1 - f];
+  G.g.settles[1 - f] = 99;
+  int ok = gs_cast(&G.g, f, p, x, z);
+  G.g.settles[1 - f] = homes, G.g.mana[f] = was;
+  cw_reply_printf(r, "{\"cast\":%d}", ok);
+}
+static void cmd_aim(int argc, const char **argv, cw_reply *r) {
+  G.power = argc > 1 ? atoi(argv[1]) : -1;
+  G.focus = F_MAP;
+  cw_reply_printf(r, "{\"aim\":%d}", G.power);
+}
+/* the view goes with the champion (of people 0 or 1) */
+static void cmd_follow(int argc, const char **argv, cw_reply *r) {
+  int follow = argc > 1 ? atoi(argv[1]) : 0;
+  int str = 0;
+  for (int i = 0; i < G.g.nwk; i++)
+    if (G.g.wk[i].alive && G.g.wk[i].hero && G.g.wk[i].faction == follow) jump_to(G.g.wk[i].x, G.g.wk[i].z), str = G.g.wk[i].str;
+  cw_reply_printf(r, "{\"str\":%d,\"x\":%.0f,\"z\":%.0f,\"met\":%d}", str, G.cur_x, G.cur_z, G.g.foe_steps[0] < GS_FAR);
+}
 static void cmd_mini(int argc, const char **argv, cw_reply *r) {
   if (argc > 1) G.mini = atoi(argv[1]) != 0;
   cw_reply_printf(r, "{\"mini\":%d}", G.mini);
@@ -986,6 +1113,9 @@ static void init(void *u) {
   cw_debug_command("raid", "raid <n> [dx dz]: n bands of the rival's by the cursor, at war", cmd_raid);
   cw_debug_command("part", "part <name> <0|1>: a part of the picture on or off", cmd_part);
   cw_debug_command("woods", "woods <0|1>: a wood on every tile (the frame cost)", cmd_woods);
+  cw_debug_command("power", "power <0..5> [x z] [0|1]: cast one, free", cmd_power);
+  cw_debug_command("follow", "follow <0|1>: to that people's champion", cmd_follow);
+  cw_debug_command("aim", "aim <0..5|-1>: a power picked", cmd_aim);
   cw_debug_command("mini", "mini <0|1>: the miniature blur", cmd_mini);
   cw_debug_command("crowd", "crowd <n>: that many walkers round the cursor", cmd_crowd);
   cw_debug_command("where", "where: the biggest home on the canvas, and the cursor", cmd_where);

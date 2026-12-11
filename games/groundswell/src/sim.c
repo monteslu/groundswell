@@ -1,5 +1,7 @@
 /* Groundswell's rules (sim.h). */
 #include "sim.h"
+#include "powers.h"
+#include "sim_in.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -45,7 +47,7 @@ int gs_tier_of(int fields) {
 int gs_capacity(int tier) { return CAP[tier < 0 ? 0 : tier > GS_TIERS ? GS_TIERS : tier]; }
 float gs_mana_rate(int people) { return people <= 0 ? 0 : 0.8f + 3.2f * (1.0f - expf(-(float)people / 250.0f)) + 0.001f * (float)people; }
 int gs_seconds_left(const gs_world *g) {
-  int t = GS_T_RISE - (int)(g->tick / GS_TPS);
+  int t = g->rise_s - (int)(g->tick / GS_TPS);
   return t > 0 ? t : 0;
 }
 
@@ -60,7 +62,9 @@ bool gs_flat(const gs_world *g, int tx, int tz) {
 bool gs_dry(const gs_world *g, int tx, int tz) { return g->w[tz][tx] < GS_WET; }
 static bool inside(int tx, int tz) { return tx >= 1 && tz >= 1 && tx < GS_W - 1 && tz < GS_W - 1; }
 /* (at the Groundswell everyone walks the water too: nobody is left out of it) */
-static bool walkable(const gs_world *g, int tx, int tz) { return inside(tx, tz) && (g->w[tz][tx] < GS_WET || g->phase == GS_CLASH); }
+static bool SWIM; /* whoever is running for their life swims */
+static bool hot(const gs_world *g, int tx, int tz) { return g->lava[tz][tx] > 0.04f && g->heat[tz][tx] > 0.25f; }
+static bool walkable(const gs_world *g, int tx, int tz) { return inside(tx, tz) && (g->w[tz][tx] < GS_WET || SWIM || g->phase == GS_CLASH) && (!hot(g, tx, tz) || g->phase == GS_CLASH); }
 
 static void wake(gs_world *g, int cx, int cz);
 static void ground_cache(gs_world *g, int x0, int z0, int x1, int z1);
@@ -137,8 +141,8 @@ static int shape_try(const gs_world *g, int faction, int px, int pz, int dir, bo
   if (px < 0 || pz < 0 || px >= GS_P || pz >= GS_P) return GS_NO_MOVE;
   if (!gs_reach(g, faction, px, pz)) return GS_NO_REACH;
   if (!dir) {
-    if (px >= GS_W || pz >= GS_W || !g->wood[pz][px]) return GS_NO_MOVE;
-    *cost = GS_COST_LEVEL;
+    if (px >= GS_W || pz >= GS_W || !(g->wood[pz][px] || g->rock[pz][px] || g->mire[pz][px])) return GS_NO_MOVE;
+    *cost = g->mire[pz][px] ? 2 : GS_COST_LEVEL;
     return g->mana[faction] < *cost ? GS_NO_MANA : 1;
   }
   int moved = cascade(g, px, pz, dir);
@@ -181,7 +185,7 @@ int gs_shape(gs_world *g, int faction, int px, int pz, int dir, bool force) {
   }
   g->mana[faction] -= cost;
   if (!dir) {
-    g->wood[pz][px] = 0;
+    g->wood[pz][px] = g->rock[pz][px] = g->mire[pz][px] = 0;
     g->claims_dirty = true, g->land_ver++;
     g->land_dirty[pz / GS_CHUNK][px / GS_CHUNK] = 1;
     g->shaped_by[faction]++;
@@ -195,7 +199,7 @@ int gs_shape(gs_world *g, int faction, int px, int pz, int dir, bool force) {
         mark_land(g, x, z);
         for (int dz = -1; dz <= 0; dz++)
           for (int dx = -1; dx <= 0; dx++)
-            if (x + dx >= 0 && z + dz >= 0 && x + dx < GS_W && z + dz < GS_W) g->wood[z + dz][x + dx] = 0;
+            if (x + dx >= 0 && z + dz >= 0 && x + dx < GS_W && z + dz < GS_W) g->wood[z + dz][x + dx] = g->rock[z + dz][x + dx] = g->mire[z + dz][x + dx] = 0;
       }
   g->shaped_points += moved;
   g->shaped_by[faction] += moved;
@@ -229,7 +233,7 @@ bool gs_level_next(const gs_world *g, int faction, int tx, int tz, int r, int h,
     float bd = 1e9f, cost;
     for (int z = tz - r; z <= tz + r; z++)
       for (int x = tx - r; x <= tx + r; x++) {
-        if (x < 1 || z < 1 || x >= GS_W - 1 || z >= GS_W - 1 || !g->wood[z][x] || g->h[z][x] != h || !gs_flat(g, x, z)) continue;
+        if (x < 1 || z < 1 || x >= GS_W - 1 || z >= GS_W - 1 || !(g->wood[z][x] || g->rock[z][x] || g->mire[z][x]) || g->h[z][x] != h || !gs_flat(g, x, z)) continue;
         float d = ((float)x - nx) * ((float)x - nx) + ((float)z - nz) * ((float)z - nz);
         if (d < bd && shape_try(g, faction, x, z, 0, false, &cost) != GS_NO_REACH) bd = d, *px = x, *pz = z, *dir = 0, found = true;
       }
@@ -371,7 +375,7 @@ void gs_new(gs_world *g, uint32_t seed) {
   memset(g->water_dirty, 1, sizeof g->water_dirty);
   memset(g->flow, 0xff, sizeof g->flow);
   g->claims_dirty = true;
-  g->winner = -1;
+  g->winner = -1, g->sea = g->sea_was = GS_SEA, g->rise_s = GS_T_RISE;
   /* the first settlements and walkers */
   for (int f = 0; f < GS_FACTIONS; f++) {
     int x = g->start_x[f], z = g->start_z[f];
@@ -384,12 +388,12 @@ void gs_new(gs_world *g, uint32_t seed) {
 
 /* ── settlements ─────────────────────────────────────────────────────── */
 static bool field_ok(const gs_world *g, int x, int z, int h) {
-  return x >= 1 && z >= 1 && x < GS_W - 1 && z < GS_W - 1 && !g->occ[z][x] && !g->wood[z][x] && gs_flat(g, x, z) && g->h[z][x] == h && gs_dry(g, x, z);
+  return x >= 1 && z >= 1 && x < GS_W - 1 && z < GS_W - 1 && !g->occ[z][x] && !g->wood[z][x] && !g->rock[z][x] && !g->mire[z][x] && g->lava[z][x] < 0.02f && gs_flat(g, x, z) && g->h[z][x] == h && gs_dry(g, x, z);
 }
 int gs_site(const gs_world *g, int tx, int tz, int *fields) {
   if (fields) *fields = 0;
   if (tx < 3 || tz < 3 || tx >= GS_W - 3 || tz >= GS_W - 3) return 0;
-  if (!gs_flat(g, tx, tz) || g->h[tz][tx] < 1 || !gs_dry(g, tx, tz) || g->claim[tz][tx] || g->wood[tz][tx]) return 0;
+  if (!gs_flat(g, tx, tz) || g->h[tz][tx] < 1 || !gs_dry(g, tx, tz) || g->claim[tz][tx] || g->wood[tz][tx] || g->rock[tz][tx] || g->mire[tz][tx] || g->lava[tz][tx] >= 0.02f) return 0;
   for (int z = imax(0, tz - GS_ROOM + 1); z <= imin(GS_W - 1, tz + GS_ROOM - 1); z++)
     for (int x = imax(0, tx - GS_ROOM + 1); x <= imin(GS_W - 1, tx + GS_ROOM - 1); x++)
       if (g->occ[z][x]) return 0;
@@ -499,7 +503,7 @@ void gs_showcase(gs_world *g, int cx, int cz, bool few) {
   reach_of(g, 0);
 }
 
-static void ruin(gs_world *g, int i, int why) {
+static void ruin(gs_world *g, int i, int why, float share) {
   gs_settle *s = &g->st[i];
   if (!s->alive) return;
   s->alive = 0;
@@ -508,8 +512,8 @@ static void ruin(gs_world *g, int i, int why) {
   g->settle_ver++;
   g->land_dirty[s->tz / GS_CHUNK][s->tx / GS_CHUNK] = 1;
   push_ev(g, GS_EV_RUIN, s->tx, s->tz, i, why, s->faction);
-  /* the people come out (into the water: half are lost) */
-  int out = why == 1 ? s->pop / 2 : s->pop;
+  /* the people come out: those that can */
+  int out = (int)((float)s->pop * share + 0.5f);
   if (out > 0) gs_spawn_walker(g, s->faction, (float)s->tx + 0.5f, (float)s->tz + 0.5f, out);
 }
 
@@ -724,7 +728,7 @@ static int nearest_walker(const gs_world *g, int self, float r, bool (*want)(con
 }
 static bool is_enemy(const gs_walker *a, const gs_walker *b) { return a->faction != b->faction && b->state != GS_W_BATTLE; }
 static bool is_friend(const gs_walker *a, const gs_walker *b) {
-  return a->faction == b->faction && b->state != GS_W_BATTLE && b->state != GS_W_LEAD && b->state != GS_W_SIEGE;
+  return a->faction == b->faction && !b->hero && b->state != GS_W_BATTLE && b->state != GS_W_LEAD && b->state != GS_W_SIEGE;
 }
 static int nearest_enemy_settle(const gs_world *g, const gs_walker *a, float r) {
   int best = -1;
@@ -837,6 +841,25 @@ static bool settle_here(gs_world *g, int i) {
 }
 
 /* (each answers what it cost of the planning budget) */
+static float score_flee(const gs_world *g, int x, int z, int d, const void *u) {
+  const gs_act *a = u;
+  if (a->power == GS_P_TIDE) return g->gr[z][x] > GS_TIDE_H + 0.1f ? 100.0f - (float)d : g->gr[z][x] * 8.0f - (float)d * 0.5f;
+  float dx = (float)x + 0.5f - (float)a->x, dz = (float)z + 0.5f - (float)a->z, far = sqrtf(dx * dx + dz * dz), most = GS_POWER_R[a->power] + 4;
+  return fminf(far, most) * 3.0f - (float)d * 0.4f + g->gr[z][x] * (a->power == GS_P_MOUNT ? 1.0f : 0);
+}
+/* out of the way of what is coming, or stay put once clear of it */
+static int plan_flee(gs_world *g, int i, const gs_act *a) {
+  gs_walker *w = &g->wk[i];
+  SWIM = true;
+  int c = bfs(g, (int)w->x, (int)w->z, a->power == GS_P_TIDE ? 13 : 11, score_flee, a, NULL);
+  SWIM = false;
+  w->path_n = 0;
+  if (c >= 0 && c != (int)w->z * GS_W + (int)w->x) take_path(w, c);
+  w->tx = (int16_t)(c % GS_W), w->tz = (int16_t)(c / GS_W);
+  if (w->path_n) w->state = GS_W_FLEE;
+  else w->state = GS_W_IDLE, w->timer = 30 + (int)(rnd(g) % 30);
+  return 5;
+}
 static int plan_settle(gs_world *g, int i) {
   gs_walker *w = &g->wk[i];
   float sc;
@@ -896,6 +919,13 @@ static int decide(gs_world *g, int i) {
     w->state = GS_W_IDLE, w->timer = 30;
     return 2;
   }
+  const gs_act *threat = w->hero ? NULL : gs_threat(g, w->x, w->z);
+  if (threat) return plan_flee(g, i, threat);
+  if (w->hero) {
+    if ((r = plan_hunt(g, i)) > 0) return r;
+    w->state = GS_W_IDLE, w->timer = 40;
+    return 2;
+  }
   switch (mode) {
   case GS_MODE_FLAG:
     if (g->flag_set[f]) {
@@ -927,7 +957,8 @@ static int decide(gs_world *g, int i) {
   }
 }
 
-static int blow(const gs_walker *a) { return 1 + a->str / 24; } /* big bands strike harder: a long fight ends */
+static int blow(const gs_walker *a) { return (1 + a->str / 24) * (a->hero ? 3 : 1); }
+static float might(const gs_walker *a) { return (float)a->str * (a->hero ? 2.0f : 1.0f); } /* big bands strike harder: a long fight ends */
 static void battle_tick(gs_world *g, int i) {
   gs_walker *w = &g->wk[i];
   int j = w->foe;
@@ -940,12 +971,12 @@ static void battle_tick(gs_world *g, int i) {
   bool late = g->phase == GS_CLASH && (int32_t)g->tick - g->phase_t > 150 * GS_TPS;
   if (++w->timer % (late ? 6 : 14)) return;
   /* the stronger side wins more blows */
-  float p = (float)w->str / (float)(w->str + v->str);
+  float p = might(w) / (might(w) + might(v));
   gs_walker *loser = frnd(g) < p ? v : w, *winner = loser == w ? v : w;
   loser->str = (int16_t)(loser->str - imin(loser->str, blow(winner)));
   if (loser->str <= 0) {
     int li = loser == w ? i : j, wi = loser == w ? j : i;
-    push_ev(g, GS_EV_FALL, (int)loser->x, (int)loser->z, loser->faction, 0, 0);
+    push_ev(g, GS_EV_FALL, (int)loser->x, (int)loser->z, loser->faction, loser->hero, 0);
     g->fallen_total++;
     kill_walker(g, li);
     g->wk[wi].state = GS_W_IDLE, g->wk[wi].foe = -1, g->wk[wi].timer = 20;
@@ -982,17 +1013,22 @@ static void siege_tick(gs_world *g, int i) {
   /* the walls help those inside */
   int all = 0; /* every band at its walls counts */
   for (int k = 0; k < g->nwk; k++)
-    if (g->wk[k].alive && g->wk[k].state == GS_W_SIEGE && g->wk[k].foe == s) all += g->wk[k].str;
+    if (g->wk[k].alive && g->wk[k].state == GS_W_SIEGE && g->wk[k].foe == s) all += (int)might(&g->wk[k]);
   float p = (float)all / ((float)all + (float)t->pop * 1.0f + 1);
   if (frnd(g) < p) t->pop = (int16_t)(t->pop - blow(w));
   else w->str = (int16_t)(w->str - 1 - t->pop / 24);
   if (w->str <= 0) {
-    push_ev(g, GS_EV_FALL, (int)w->x, (int)w->z, w->faction, 0, 0);
+    push_ev(g, GS_EV_FALL, (int)w->x, (int)w->z, w->faction, w->hero, 0);
     g->fallen_total++;
     kill_walker(g, i);
     return;
   }
-  if (t->pop <= 0) take(g, i, s);
+  if (t->pop > 0) return;
+  if (w->hero) { /* a champion wants no home: it burns it, and goes on */
+    g->struck[w->faction][GS_P_HERO]++, g->burned_total++;
+    ruin(g, s, 4, 0);
+    w->str = (int16_t)(w->str > 2 ? w->str - 2 : 1), w->state = GS_W_IDLE, w->foe = -1, w->timer = 30;
+  } else take(g, i, s);
 }
 
 static void move_along(gs_world *g, int i) {
@@ -1000,14 +1036,17 @@ static void move_along(gs_world *g, int i) {
   int c = path_next(w);
   if (c < 0) return;
   int cx = c % GS_W, cz = c / GS_W;
-  if (!walkable(g, cx, cz)) { /* the way flooded: think again */
+  SWIM = w->state == GS_W_FLEE;
+  bool ok = walkable(g, cx, cz);
+  SWIM = false;
+  if (!ok) { /* the way flooded: think again */
     w->state = GS_W_IDLE, w->timer = 0, w->path_n = 0;
     return;
   }
   float tx = (float)cx + 0.5f, tz = (float)cz + 0.5f, dx = tx - w->x, dz = tz - w->z, d = sqrtf(dx * dx + dz * dz);
   /* uphill is slower */
   float up = gs_ground(g, cx, cz) - gs_ground(g, imin(GS_W - 1, (int)w->x), imin(GS_W - 1, (int)w->z));
-  float sp = SPEED * (up > 0.2f ? 0.7f : 1.0f) * (w->leader ? 0.9f : 1.0f);
+  float sp = SPEED * (up > 0.2f ? 0.7f : 1.0f) * (w->leader ? 0.9f : 1.0f) * (w->hero ? 1.25f : 1.0f) * (w->state == GS_W_FLEE ? 1.35f : 1.0f) * (w->sink ? 0.3f : 1.0f);
   if (d <= sp) {
     w->x = tx, w->z = tz, w->path_i++;
   } else {
@@ -1025,7 +1064,7 @@ static void walker_tick(gs_world *g, int i, int *budget) {
   int tx = imin(GS_W - 1, imax(0, (int)w->x)), tz = imin(GS_W - 1, imax(0, (int)w->z));
   /* in the water: out to dry land, or drown */
   if (g->w[tz][tx] > 0.25f && g->phase != GS_CLASH) {
-    if (++w->wet_t > 150) {
+    if (++w->wet_t > (g->sea > GS_SEA + 0.05f ? 330 : 150)) {
       push_ev(g, GS_EV_DROWN, tx, tz, w->faction, w->str, 0);
       g->drowned_total += w->str;
       kill_walker(g, i);
@@ -1033,7 +1072,29 @@ static void walker_tick(gs_world *g, int i, int *budget) {
     }
     if (w->state == GS_W_BATTLE || w->state == GS_W_SIEGE) w->state = GS_W_IDLE;
   } else w->wet_t = 0;
-  if (g->phase != GS_CLASH && ++w->out > WEARY_T && w->out % (12 * GS_TPS) == 0) {
+  /* a bog has them, or the fire of the mountain */
+  if (g->mire[tz][tx] && g->phase != GS_CLASH) {
+    if (++w->sink >= 40) {
+      int lost = imin(w->str, 1 + w->str / 10);
+      w->sink = 1, w->str = (int16_t)(w->str - lost), g->swallowed_total += lost;
+      g->mire[tz][tx] = (uint8_t)(g->mire[tz][tx] > 14 ? g->mire[tz][tx] - 13 : 1); /* (it fills as it feeds) */
+      if (w->str <= 0) {
+        push_ev(g, GS_EV_SWALLOW, tx, tz, w->faction, 0, 0);
+        kill_walker(g, i);
+        return;
+      }
+    }
+  } else w->sink = 0;
+  if (hot(g, tx, tz) && g->phase != GS_CLASH && g->tick % 24 == 0) {
+    int lost = imin(w->str, 1 + w->str / 4);
+    w->str = (int16_t)(w->str - lost), g->scorched_total += lost;
+    if (w->str <= 0) {
+      push_ev(g, GS_EV_SCORCH, tx, tz, w->faction, 0, 0);
+      kill_walker(g, i);
+      return;
+    }
+  }
+  if (g->phase != GS_CLASH && !w->hero && ++w->out > WEARY_T && w->out % (12 * GS_TPS) == 0) {
     g->weary_total++;
     if (--w->str <= 0) {
       push_ev(g, GS_EV_WEARY, tx, tz, w->faction, 0, 0);
@@ -1060,6 +1121,7 @@ static void walker_tick(gs_world *g, int i, int *budget) {
   }
   /* arrived, or nothing to do: decide (a few walkers a tick plan their way) */
   bool done = path_next(w) < 0;
+  if (w->state == GS_W_FLEE && done) w->state = GS_W_IDLE;
   if (w->state == GS_W_SETTLE && done) {
     if (settle_here(g, i)) return;
     w->state = GS_W_IDLE;
@@ -1087,7 +1149,7 @@ static void walker_tick(gs_world *g, int i, int *budget) {
   if (w->state == GS_W_IDLE || done) {
     if (w->timer > 0) { w->timer--; return; }
     if (*budget <= 0) return;
-    if ((w->state == GS_W_IDLE || w->state == GS_W_WANDER || w->state == GS_W_SETTLE) && g->mode[w->faction] == GS_MODE_SETTLE && settle_here(g, i)) return;
+    if (!w->hero && (w->state == GS_W_IDLE || w->state == GS_W_WANDER || w->state == GS_W_SETTLE) && g->mode[w->faction] == GS_MODE_SETTLE && settle_here(g, i)) return;
     *budget -= decide(g, i);
     if (!w->alive) return; /* (it joined the leader) */
     /* re-plan now and then even mid-way, so a walker heading for a spot someone else took turns aside */
@@ -1144,7 +1206,7 @@ static void water(gs_world *g) {
           float wv = g->w[z][x], s = g->gr[z][x] + wv, *f = g->f[z][x], sum = 0;
           for (int d = 0; d < 4; d++) {
             int nx = x + DX[d], nz = z + DZ[d];
-            float sn = (nx < 0 || nz < 0 || nx >= GS_W || nz >= GS_W) ? GS_SEA : g->gr[nz][nx] + g->w[nz][nx];
+            float sn = (nx < 0 || nz < 0 || nx >= GS_W || nz >= GS_W) ? g->sea : g->gr[nz][nx] + g->w[nz][nx];
             float v = f[d] * WATER_DAMP + WATER_K * (s - sn);
             f[d] = v > 0 ? v : 0;
             sum += f[d];
@@ -1182,7 +1244,7 @@ static void water(gs_world *g) {
           if (z < GS_W - 1) in += g->f[z + 1][x][3], inz -= g->f[z + 1][x][3];
           float s = g->gr[z][x] + g->w[z][x];
           if (x == 0 || z == 0 || x == GS_W - 1 || z == GS_W - 1) {
-            float v = WATER_K * (GS_SEA - s);
+            float v = WATER_K * (g->sea - s);
             if (v > 0) in += v;
           }
           float nw = g->w[z][x] + in - out;
@@ -1261,11 +1323,11 @@ static void rise_tick(gs_world *g) {
 static void match_tick(gs_world *g) {
   if (!GS_MATCH) return;
   int sec = (int)(g->tick / GS_TPS);
-  if (g->phase == GS_PLAYING && sec >= GS_T_OMEN) phase(g, GS_OMEN);
-  if (g->phase == GS_OMEN && sec >= GS_T_RISE) rise_plan(g), phase(g, GS_RISING);
+  if (g->phase == GS_PLAYING && sec >= g->rise_s - (GS_T_RISE - GS_T_OMEN)) phase(g, GS_OMEN);
+  if (g->phase == GS_OMEN && sec >= g->rise_s) rise_plan(g), phase(g, GS_RISING);
   if (g->phase == GS_RISING) {
     if (g->tick % 6 == 0) rise_tick(g);
-    if (sec >= GS_T_CLASH) {
+    if (sec >= g->rise_s + GS_T_CLASH - GS_T_RISE) {
       phase(g, GS_CLASH);
       for (int i = 0; i < g->nwk; i++)
         if (g->wk[i].alive && g->wk[i].state != GS_W_BATTLE) g->wk[i].state = GS_W_IDLE, g->wk[i].leader = 0, g->wk[i].path_n = 0, g->wk[i].timer = (int)(rnd(g) % 30);
@@ -1285,6 +1347,7 @@ static void match_tick(gs_world *g) {
 /* ── the tick ─────────────────────────────────────────────────────────── */
 void gs_tick(gs_world *g) {
   g->tick++;
+  gs_powers_tick(g);
   water(g);
   sites(g, (int)(g->tick * 4 % GS_W), (int)(g->tick * 4 % GS_W) + 4);
   flow_tick(g);
@@ -1295,14 +1358,21 @@ void gs_tick(gs_world *g) {
     for (int i = 0; i < g->nst; i++) {
       gs_settle *s = &g->st[i];
       if (!s->alive) continue;
-      if (!gs_dry(g, s->tx, s->tz)) ruin(g, i, 1);
-      else if (!gs_flat(g, s->tx, s->tz) || g->h[s->tz][s->tx] != s->h) ruin(g, i, 0);
+      if (!gs_dry(g, s->tx, s->tz)) ruin(g, i, 1, 0.4f);
+      else if (!gs_flat(g, s->tx, s->tz) || g->h[s->tz][s->tx] != s->h) {
+        const gs_act *a = gs_threat(g, (float)s->tx + 0.5f, (float)s->tz + 0.5f);
+        bool quake = a && (a->power == GS_P_QUAKE || a->power == GS_P_MOUNT) && gs_act_age(g, a) > 0;
+        if (quake) g->struck[a->f][a->power]++;
+        ruin(g, i, quake ? 2 : 0, quake ? 0.6f : 1);
+      }
     }
     claims(g);
+    bool shrink = false;
     for (int i = 0; i < g->nst; i++) {
       gs_settle *s = &g->st[i];
       if (!s->alive) continue;
       int t = gs_tier_of(s->fields);
+      if (t < s->tier && gs_threat(g, (float)s->tx + 0.5f, (float)s->tz + 0.5f)) { shrink = true; continue; } /* (it stands or it falls; it does not dwindle while the ground is moving) */
       if (t != s->tier) {
         push_ev(g, GS_EV_TIER, s->tx, s->tz, i, t, s->tier);
         if (t > s->tier) g->tier_ups++;
@@ -1310,6 +1380,7 @@ void gs_tick(gs_world *g) {
         g->settle_ver++;
       }
     }
+    g->claims_dirty = shrink;
   }
   memset(g->full, 0, sizeof g->full);
   for (int i = 0; i < g->nst; i++) {
@@ -1381,3 +1452,14 @@ uint32_t gs_hash(const gs_world *g) {
 #undef MIX
   return h;
 }
+
+/* ── for powers.c ────────────────────────────────────────────────────── */
+uint32_t gsi_rnd(gs_world *g) { return rnd(g); }
+float gsi_frnd(gs_world *g) { return frnd(g); }
+void gsi_event(gs_world *g, gs_evkind k, int x, int z, int a, int b, int c) { push_ev(g, k, x, z, a, b, c); }
+void gsi_mark_land(gs_world *g, int px, int pz) { mark_land(g, px, pz); }
+bool gsi_rim(int px, int pz) { return rim(px, pz); }
+void gsi_kill_walker(gs_world *g, int i) { kill_walker(g, i); }
+void gsi_ruin(gs_world *g, int i, int why, float share) { ruin(g, i, why, share); }
+void gsi_phase(gs_world *g, gs_phase p) { phase(g, p); }
+void gsi_wake(gs_world *g, int cx, int cz) { wake(g, cx, cz); }

@@ -4,6 +4,8 @@
 # extend: ../shaders/gssway.mjs
 # extend: ../shaders/gsghost.mjs
 # extend: ../shaders/gscloth.mjs
+# extend: ../shaders/gssmoke.mjs
+# extend: ../shaders/gslava.mjs
 # surveyed (tools/programs.mjs): 18 state(s) the runs drew
 standard+shadow+senv+l1001+xgsland
 standard+instbig+shadow+senv+icol+l1001
@@ -69,3 +71,10 @@ depth+instbig+xgsghost_plain
 standard+trans+senv+l1001+xgswater
 # surveyed (tools/programs.mjs): 1 state(s) the runs drew
 standard+trans+senv+l1001+xgswater_plain
+# surveyed (tools/programs.mjs): 4 state(s) the runs drew
+basic+instbig+icol
+lambert+trans+instbig+icol+l1001+xgssmoke
+basic+vcol+trans+ds
+standard+shadow+senv+l1001+xgslava
+# closure (tools/programs.mjs): 1 state(s), the surveyed materials in the environments surveyed for their class
+standard+shadow+senv+l1001+xgslava_plain

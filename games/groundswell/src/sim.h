@@ -22,6 +22,7 @@
  *   mana          every person adds to the god's mana; shaping the land spends it, a level a point (land raised out
  *                 of the sea twice that).
  *   the flag      each god's rally flag; in the rally mode every walker heads for it, and the first to reach it leads.
+ *   the powers    powers.h: what a god's mana buys besides the land
  *   the end       a people with nobody left has lost. A match cannot last for ever: late in it the Groundswell comes.
  *                 A hill heaves up out of the sea in the middle of the world with a causeway to each people, the
  *                 homes empty, and everyone marches to it and fights until one people is left.
@@ -60,7 +61,16 @@
 
 typedef enum { GS_PLAYING, GS_OMEN, GS_RISING, GS_CLASH, GS_OVER } gs_phase;
 /* what gs_shape answers when it moved nothing */
-enum { GS_NO_MOVE = 0, GS_NO_MANA = -1, GS_NO_REACH = -2, GS_NO_THEIRS = -3, GS_NO_OWN = -4 };
+enum { GS_NO_MOVE = 0, GS_NO_MANA = -1, GS_NO_REACH = -2, GS_NO_THEIRS = -3, GS_NO_OWN = -4, GS_NO_MERCY = -5, GS_NO_WAY = -6, GS_NO_PLACE = -7, GS_NO_TIME = -8 };
+typedef enum { GS_P_QUAKE, GS_P_MIRE, GS_P_HERO, GS_P_MOUNT, GS_P_TIDE, GS_P_CALL, GS_POWERS } gs_power;
+#define GS_ACTS 8
+typedef struct gs_act {  /* a power at work */
+  uint8_t on, power, f;
+  int16_t x, z, base;    /* where; the ground's height there when it was cast */
+  int32_t t;             /* the tick it was cast */
+  float ang;             /* a landbreak's line */
+  uint32_t seed;
+} gs_act;
 typedef enum { GS_FLOW_FLAG, GS_FLOW_FOE, GS_FLOW_SITE, GS_FLOWS } gs_flow;
 
 typedef enum { GS_MODE_SETTLE, GS_MODE_GATHER, GS_MODE_FIGHT, GS_MODE_FLAG, GS_MODE_COUNT } gs_mode;
@@ -72,6 +82,7 @@ typedef enum {
   GS_W_FLAG,     /* walking to the rally flag */
   GS_W_LEAD,     /* the leader, waiting at the flag */
   GS_W_GATHER,   /* walking to join another walker */
+  GS_W_FLEE,     /* running from what is coming */
   GS_W_HUNT,     /* walking to an enemy */
   GS_W_BATTLE,   /* fighting an enemy walker */
   GS_W_SIEGE,    /* fighting an enemy settlement */
@@ -83,6 +94,8 @@ typedef struct gs_walker {
   float face;              /* heading, radians */
   int16_t str;             /* people carried */
   uint8_t faction, state, alive, leader;
+  uint8_t hero;            /* the champion */
+  uint8_t sink;            /* ticks in a bog */
   int16_t tx, tz;          /* target tile */
   int16_t foe;             /* the walker or settlement fought (index) */
   uint8_t path_n, path_i;
@@ -99,6 +112,7 @@ typedef struct gs_settle {
   float grow;              /* fraction of the next person */
   int32_t born, tier_t;    /* the tick it was founded, the tick its tier last changed */
   int32_t siege;           /* ticks under siege */
+  int16_t sink, burn;      /* ticks in a bog; ticks alight */
 } gs_settle;
 
 typedef enum {
@@ -109,7 +123,7 @@ typedef enum {
   GS_EV_SETTLE,   /* a settlement founded (a: index) */
   GS_EV_TIER,     /* a settlement's tier changed (a: index, b: new tier, c: old tier) */
   GS_EV_RELEASE,  /* a full settlement sent out a walker (a: settlement, b: walker) */
-  GS_EV_RUIN,     /* a settlement lost (a: index, b: 0 land, 1 water, c: whose) */
+  GS_EV_RUIN,     /* a settlement lost (a: index, b: 0 land, 1 water, 2 quake, 3 bog, 4 fire, c: whose) */
   GS_EV_TAKEN,    /* a settlement stormed, and taken (a: index, b: whose now, c: whose before) */
   GS_EV_DROWN,    /* a walker drowned (x, z) */
   GS_EV_BATTLE,   /* a battle began (x, z) */
@@ -118,6 +132,12 @@ typedef enum {
   GS_EV_WEARY,    /* a walker lost the last of its people to weariness (x, z, a: faction) */
   GS_EV_PHASE,    /* the match moved on (a: the gs_phase) */
   GS_EV_FLOOD,    /* water reached a tile that was dry land a moment ago (x, z) */
+  GS_EV_CAST,     /* a power cast (x, z, a: which, b: whose) */
+  GS_EV_STRIKE,   /* its omen is over (x, z, a: which, b: whose) */
+  GS_EV_SWALLOW,  /* a band went under in a bog (x, z, a: faction) */
+  GS_EV_SCORCH,   /* a band lost to lava (x, z, a: faction) */
+  GS_EV_STEAM,    /* lava met water (x, z) */
+  GS_EV_HERO,     /* a champion set out (x, z, a: walker, b: whose) */
 } gs_evkind;
 
 typedef struct gs_event { uint8_t kind; int16_t x, z; int32_t a, b, c; } gs_event;
@@ -135,6 +155,18 @@ typedef struct gs_world {
   int16_t claim[GS_W][GS_W];    /* settlement index + 1 whose field the tile is */
   uint8_t wet_was[GS_W][GS_W];
   uint8_t wood[GS_W][GS_W];     /* level ground still wild (trees, scrub, stones): no field until a god shapes or clears it */
+  /* the powers */
+  gs_act act[GS_ACTS];
+  uint8_t mire[GS_W][GS_W];     /* bog: seconds left of it */
+  uint8_t rock[GS_W][GS_W];     /* ground no field till it is cleared: 1 rubble, 2 cooled lava */
+  float lava[GS_W][GS_W], heat[GS_W][GS_W]; /* its depth (levels) and how hot it is, 0..1 */
+  uint8_t fire[GS_W][GS_W];     /* woods alight: the fire left in them, tenths of a second (high: it spreads) */
+  uint16_t bore[GS_W][GS_W];    /* a tide's wave: ticks into it that it came by (0: not yet) */
+  float sea, sea_was;           /* the sea's height (GS_SEA but for a tide), and a tick ago */
+  int32_t rise_s;               /* when the Groundswell rises (seconds) */
+  int32_t cast_t[GS_FACTIONS][GS_POWERS]; /* the tick each was last cast (0: never) */
+  int casts[GS_FACTIONS][GS_POWERS], struck[GS_FACTIONS][GS_POWERS]; /* how often, and the homes it took */
+  int swallowed_total, scorched_total, burned_total;
   gs_walker wk[GS_MAX_WALKERS];
   gs_settle st[GS_MAX_SETTLE];
   int nwk, nst;                 /* high-water marks of the arrays */

@@ -51,6 +51,7 @@ models/home4b.glb
 models/home4c.glb
 models/home5b.glb
 models/home5c.glb
+tex/smoke.png
 sound/bark.ogg
 sound/bell.ogg
 sound/birds.ogg

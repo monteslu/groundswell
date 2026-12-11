@@ -16,14 +16,15 @@ typedef enum { GS_GENTLE, GS_FAIR, GS_FIERCE, GS_LEVELS, GS_NEWCOMER = GS_LEVELS
 extern const char *const GS_LEVEL_NAME[GS_LEVELS];
 extern const char *const GS_LEVEL_SAYS[GS_LEVELS];
 
-typedef enum { GS_INTENT_REST, GS_INTENT_LEVEL, GS_INTENT_ROOM, GS_INTENT_BRIDGE, GS_INTENT_SAVE, GS_INTENT_RALLY, GS_INTENT_WAR, GS_INTENT_DEFEND, GS_INTENT_WATCH, GS_INTENTS } gs_intent;
+typedef enum { GS_INTENT_REST, GS_INTENT_LEVEL, GS_INTENT_ROOM, GS_INTENT_BRIDGE, GS_INTENT_SAVE, GS_INTENT_RALLY, GS_INTENT_WAR, GS_INTENT_DEFEND, GS_INTENT_WATCH, GS_INTENT_POWER, GS_INTENTS } gs_intent;
 extern const char *const GS_INTENT_SAYS[GS_INTENTS];
 
 typedef struct gs_order {
-  enum { GS_DO_NOTHING, GS_DO_SHAPE, GS_DO_MODE, GS_DO_FLAG } kind;
+  enum { GS_DO_NOTHING, GS_DO_SHAPE, GS_DO_MODE, GS_DO_FLAG, GS_DO_POWER } kind;
   int px, pz, dir; /* shape: the point, up or down */
   gs_mode mode;
   int fx, fz;      /* flag: the tile */
+  int power;       /* a power, at (px, pz) */
 } gs_order;
 
 typedef struct gs_god {
@@ -40,21 +41,30 @@ typedef struct gs_god {
   int want_mode, want_flag, fx, fz;
   int press;           /* ticks to its next press */
   int done, bridged;   /* projects finished, bridge steps */
+  int pw, pw_want;     /* the power it is about to cast, or -1; the one it is waiting to be able to */
+  float pw_x, pw_z;    /* where */
+  int32_t pw_t, pw_at; /* ticks its hand has gathered over the place; the second it thinks of one next */
   int32_t tried[GS_MAX_SETTLE]; /* the tick a home's ground was last worked */
 } gs_god;
 
 void gs_god_init(gs_god *d, const gs_world *g, int faction, gs_level level);
 /* what it would do next, its hand at (hx, hz). false: nothing now */
 bool gs_god_plan(gs_god *d, const gs_world *g, float hx, float hz, gs_order *o);
+/* how far along the gathering of a power is, 0..1 (its hand over the place, for all to see) */
+float gs_god_gathers(const gs_god *d);
 /* a tick of its hand: plans, travels, does (after gs_tick) */
 void gs_god_tick(gs_god *d, gs_world *g);
 
 /* ── the hints: what a newcomer needs next, in the order the game teaches it ── */
-typedef enum { GS_HINT_NONE, GS_HINT_SHAPE, GS_HINT_FLATTEN, GS_HINT_ROOM, GS_HINT_FLAG, GS_HINT_SETTLE, GS_HINT_BRIDGE, GS_HINT_FIGHT, GS_HINT_FEW, GS_HINT_OMEN, GS_HINT_CLASH } gs_hint;
+typedef enum { GS_HINT_NONE, GS_HINT_SHAPE, GS_HINT_FLATTEN, GS_HINT_ROOM, GS_HINT_FLAG, GS_HINT_SETTLE, GS_HINT_BRIDGE, GS_HINT_FIGHT, GS_HINT_FEW, GS_HINT_OMEN, GS_HINT_CLASH, GS_HINT_POWER, GS_HINT_DRAIN, GS_HINTS } gs_hint;
 typedef struct gs_hints {
   int stage;
   int32_t t;         /* the tick the stage began */
   int32_t fight_t;   /* the tick the player went to war */
+  int power;         /* GS_HINT_POWER: the one the player can now pay for */
+  uint8_t taught;    /* a bit a power: already shown */
+  int32_t power_t;   /* since when */
+  int drain;         /* GS_HINT_DRAIN: the home */
 } gs_hints;
 gs_hint gs_hints_next(gs_hints *h, const gs_world *g);
 #endif

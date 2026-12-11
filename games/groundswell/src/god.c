@@ -1,5 +1,6 @@
 /* The rival god and the bots (god.h). */
 #include "god.h"
+#include "powers.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -7,17 +8,27 @@
 
 const char *const GS_LEVEL_NAME[GS_LEVELS] = { "Gentle", "Fair", "Fierce" };
 const char *const GS_LEVEL_SAYS[GS_LEVELS] = { "slow, and slow to anger", "your equal", "quick, and after your land" };
-const char *const GS_INTENT_SAYS[GS_INTENTS] = { "resting", "making fields", "making room", "bridging the sea", "gathering its mana", "calling its people together", "at war", "defending its homes", "watching" };
+const char *const GS_INTENT_SAYS[GS_INTENTS] = { "resting", "making fields", "making room", "bridging the sea", "gathering its mana", "calling its people together", "at war", "defending its homes", "watching", "gathering a power" };
 
 /* a level's hand: tiles a second, ticks between two presses, ticks it rests after a project, how many places it looks
  * at before it picks one; then the seconds at which it thinks of the sea and of war, how much stronger it wants to be,
  * and how long it fights and keeps the peace (seconds) */
 static const struct { float speed; int press, rest, look, bridge, war; float odds; int fight, peace; bool rallies; } GOD[GS_LEVELS + 1] = {
   [GS_GENTLE] = { 8, 26, 320, 2, 480, 660, 1.4f, 45, 160, false },
-  [GS_FAIR] = { 8, 21, 180, 4, 365, 510, 1.2f, 65, 120, true },
+  [GS_FAIR] = { 8, 20, 170, 5, 365, 510, 1.2f, 65, 120, true },
   [GS_FIERCE] = { 20, 6, 10, 14, 330, 420, 1.15f, 90, 60, true },
   [GS_NEWCOMER] = { 8, 12, 60, 3, 0, 0, 1, 60, 60, false },
 };
+
+/* a level's powers: which, from when (seconds), how long between, how long its hand gathers one over the place (ticks:
+ * the player's warning) */
+static const struct { uint8_t has; int from, gap, gather, thrift; } ARTS[GS_LEVELS + 1] = {
+  [GS_GENTLE] = { 1 << GS_P_QUAKE | 1 << GS_P_MIRE, 510, 110, 7 * GS_TPS, 0 },
+  [GS_FAIR] = { 1 << GS_P_QUAKE | 1 << GS_P_MIRE | 1 << GS_P_HERO | 1 << GS_P_MOUNT, 400, 50, 5 * GS_TPS, 26 },
+  [GS_FIERCE] = { 0x3f, 370, 25, 4 * GS_TPS, 14 },
+  [GS_NEWCOMER] = { 0x1f, 0, 30, 1 * GS_TPS, 0 },
+};
+float gs_god_gathers(const gs_god *d) { return d->pw < 0 || d->pw_t <= 0 ? 0 : fminf(1, (float)d->pw_t / (float)ARTS[d->level].gather); }
 
 static uint32_t rnd(gs_god *d) {
   uint32_t x = d->rng;
@@ -31,6 +42,7 @@ void gs_god_init(gs_god *d, const gs_world *g, int faction, gs_level level) {
   d->f = faction, d->level = level, d->rng = g->seed * 747796405u + 2891336453u * (uint32_t)(faction + 1);
   if (!d->rng) d->rng = 7;
   d->x = d->px = (float)g->start_x[faction] + 3, d->z = d->pz = (float)g->start_z[faction] + 1;
+  d->pw = d->pw_want = -1;
   d->want_mode = -1, d->rest_until = GOD[level].rest;
   for (int i = 0; i < GS_MAX_SETTLE; i++) d->tried[i] = -100000;
 }
@@ -50,7 +62,7 @@ static bool pick_home(gs_god *d, const gs_world *g) {
     if (!gs_level_next(g, d->f, s->tx, s->tz, 2, s->h, false, d->x, d->z, &px, &pz, &dir, NULL)) { d->tried[i] = (int32_t)g->tick; continue; }
     for (int z = s->tz - 2; z <= s->tz + 3; z++)
       for (int x = s->tx - 2; x <= s->tx + 3; x++)
-        if (x >= 0 && z >= 0 && x < GS_W && z < GS_W) off += abs(g->h[z][x] - s->h) + g->wood[z][x];
+        if (x >= 0 && z >= 0 && x < GS_W && z < GS_W) off += abs(g->h[z][x] - s->h) + (g->wood[z][x] || g->rock[z][x]) + (g->mire[z][x] ? -8 : 0); /* (a bog first) */
     float far = fabsf((float)s->tx - d->x) + fabsf((float)s->tz - d->z);
     float sc = -(float)off - far * 0.5f;
     if (sc > bs) bs = sc, best = i;
@@ -84,7 +96,7 @@ static bool pick_room(gs_god *d, const gs_world *g) {
     int h = (int)lroundf((float)sum / 36.0f), off = 0;
     if (h < 1) h = 1;
     for (int z = tz - 2; z <= tz + 3; z++)
-      for (int x = tx - 2; x <= tx + 3; x++) off += abs(g->h[z][x] - h) * (g->h[z][x] < 1 ? 3 : 1) + g->wood[z][x];
+      for (int x = tx - 2; x <= tx + 3; x++) off += abs(g->h[z][x] - h) * (g->h[z][x] < 1 ? 3 : 1) + (g->wood[z][x] || g->rock[z][x] || g->mire[z][x]);
     if (!off) continue; /* level already: its people will find it */
     float far = fabsf((float)tx - d->x) + fabsf((float)tz - d->z), sc = (float)off + far * 0.4f;
     if (off < 46 && sc < bs) bs = sc, got = true, d->tx = tx, d->tz = tz, d->h = h;
@@ -117,6 +129,53 @@ static bool pick_bridge(gs_god *d, const gs_world *g) {
     return true;
   }
   return false;
+}
+
+/* where a power would hurt the other people most, of the places looked at: false, nowhere worth it */
+static bool pick_place(gs_god *d, const gs_world *g, int power) {
+  int theirs[GS_MAX_SETTLE], n = 0, h, p, o, best = 0;
+  if (power == GS_P_CALL) return (float)g->pop[d->f] > (float)g->pop[1 - d->f] * 1.4f;
+  if (power == GS_P_TIDE) { gs_power_hits(g, d->f, power, 0, 0, &h, &p, &o); return h > o + o / 4 + 2; }
+  if (power == GS_P_HERO) return true;
+  for (int i = 0; i < g->nst; i++)
+    if (g->st[i].alive && g->st[i].faction != d->f) theirs[n++] = i;
+  for (int k = 0; k < GOD[d->level].look * (d->level == GS_NEWCOMER ? 1 : 2) && n; k++) {
+    const gs_settle *s = &g->st[theirs[rnd(d) % (uint32_t)n]];
+    float x = (float)s->tx + 0.5f, z = (float)s->tz + 0.5f;
+    if (x < 19 || z < 19 || x > GS_W - 19 || z > GS_W - 19) continue;
+    gs_power_hits(g, d->f, power, x, z, &h, &p, &o);
+    int sc = p + h * 6 - o * 60;
+    if (sc > best) best = sc, d->pw_x = x, d->pw_z = z;
+  }
+  return best > 20;
+}
+/* its powers, once a second: the one it has set its heart on, as soon as it can pay for it */
+static void arts(gs_god *d, const gs_world *g) {
+  int sec = (int)(g->tick / GS_TPS);
+  uint8_t has = ARTS[d->level].has;
+  if (d->pw >= 0 || g->phase >= GS_RISING) return;
+  if (d->level == GS_NEWCOMER) { /* the power the hint speaks of */
+    if (d->hint != GS_HINT_POWER) return;
+    for (int k = GS_POWERS - 1; k >= 0; k--)
+      if ((has >> k & 1) && gs_power_test(g, d->f, k, GS_MID, GS_MID) > 0 && pick_place(d, g, k)) { d->pw = k, d->pw_t = 0; return; }
+    return;
+  }
+  if (sec < ARTS[d->level].from || sec < d->pw_at) return;
+  if (d->pw_want < 0) {
+    /* one it has, the cheap ones oftener; a while into the match, the great ones */
+    for (int t = 0; t < 12 && d->pw_want < 0; t++) {
+      int k = (int)(rnd(d) % GS_POWERS);
+      if (k > 2 && t < 4 && rnd(d) % 2) continue;
+      if (d->level == GS_FIERCE && g->mana[d->f] < GS_POWER_PRICE[k] && rnd(d) % 8) continue; /* (it does not wait for the one when it has the mana for another) */
+      if (has >> k & 1) d->pw_want = k;
+    }
+    if (d->pw_want < 0) return;
+  }
+  int r = gs_power_test(g, d->f, d->pw_want, GS_MID, GS_MID);
+  if (r == GS_NO_MANA) return;
+  if (r <= 0 || !pick_place(d, g, d->pw_want)) { d->pw_want = -1; return; }
+  d->pw = d->pw_want, d->pw_want = -1, d->pw_t = 0;
+  if (GS_POWER_R[d->pw] <= 0) d->pw_x = d->x, d->pw_z = d->z;
 }
 
 /* the follower mode and the flag, once a second */
@@ -166,10 +225,19 @@ bool gs_god_plan(gs_god *d, const gs_world *g, float hx, float hz, gs_order *o) 
   memset(o, 0, sizeof *o);
   if (g->phase >= GS_CLASH || !g->pop[d->f]) { d->intent = GS_INTENT_WATCH, d->proj = 0; return false; }
   int32_t t = (int32_t)g->tick;
-  if (t >= d->think_t) d->think_t = t + GS_TPS, think(d, g);
+  if (t >= d->think_t) d->think_t = t + GS_TPS, think(d, g), arts(d, g);
   if (d->want_flag) { o->kind = GS_DO_FLAG, o->fx = d->fx, o->fz = d->fz; return true; }
   if (d->want_mode >= 0 && (int)g->mode[d->f] != d->want_mode) { o->kind = GS_DO_MODE, o->mode = (gs_mode)d->want_mode; return true; }
   d->want_mode = -1;
+  if (d->pw >= 0) {
+    int r = gs_power_test(g, d->f, d->pw, d->pw_x, d->pw_z);
+    if (r <= 0) d->pw = -1;
+    else {
+      d->intent = GS_INTENT_POWER;
+      o->kind = GS_DO_POWER, o->power = d->pw, o->px = (int)d->pw_x, o->pz = (int)d->pw_z;
+      return true;
+    }
+  }
   gs_intent calm = d->war == 1 ? GS_INTENT_RALLY : d->war == 2 ? GS_INTENT_WAR : d->war == 3 ? GS_INTENT_DEFEND : GS_INTENT_REST;
   if (t < d->rest_until) { d->intent = calm; return false; }
   if (!d->proj) {
@@ -177,7 +245,10 @@ bool gs_god_plan(gs_god *d, const gs_world *g, float hx, float hz, gs_order *o) 
     bool room = g->full[d->f] * 3 >= g->settles[d->f];
     if (d->level == GS_NEWCOMER) room = d->hint == GS_HINT_ROOM || d->hint == GS_HINT_FEW || (room && d->hint >= GS_HINT_BRIDGE);
     bool got = false;
-    if (sea && d->done % 3 != 2) got = pick_bridge(d, g);
+    if (d->level != GS_GENTLE)
+      for (int i = 0; i < g->nst && !got; i++) /* a home of its own going under */
+        if (g->st[i].alive && g->st[i].faction == d->f && g->st[i].sink > 20) d->proj = 1, d->tx = g->st[i].tx, d->tz = g->st[i].tz, d->r = 2, d->h = g->st[i].h, got = true;
+    if (!got && sea && d->done % 3 != 2) got = pick_bridge(d, g);
     if (!got && room && d->done % 2 == 0) got = pick_room(d, g);
     if (!got) got = pick_home(d, g);
     if (!got && (d->level != GS_NEWCOMER || d->hint >= GS_HINT_ROOM || d->hint == GS_HINT_NONE)) got = pick_room(d, g);
@@ -204,7 +275,7 @@ void gs_god_tick(gs_god *d, gs_world *g) {
   if (d->shaping_t > 0 && --d->shaping_t == 0) d->shaping = 0;
   static const gs_order none;
   gs_order o = none;
-  if (d->rest_until > (int32_t)g->tick && (g->tick % 10)) return; /* (a resting hand thinks now and then) */
+  if (d->pw < 0 && d->rest_until > (int32_t)g->tick && (g->tick % 10)) return; /* (a resting hand thinks now and then) */
   if (!gs_god_plan(d, g, d->x, d->z, &o)) return;
   if (o.kind == GS_DO_MODE) { gs_set_mode(g, d->f, o.mode); d->want_mode = -1; return; }
   if (o.kind == GS_DO_FLAG) {
@@ -215,12 +286,23 @@ void gs_god_tick(gs_god *d, gs_world *g) {
   float dx = (float)o.px - d->x, dz = (float)o.pz - d->z, l = sqrtf(dx * dx + dz * dz), sp = GOD[d->level].speed / GS_TPS;
   if (l > 0.3f) {
     if (sp > l) sp = l;
+    if (o.kind == GS_DO_POWER) sp *= 2.5f; /* (it has its mind made up) */
+    if (sp > l) sp = l;
     d->x += dx / l * sp, d->z += dz / l * sp;
+    if (o.kind == GS_DO_POWER) d->pw_t = 0;
+    return;
+  }
+  if (o.kind == GS_DO_POWER) {
+    if (++d->pw_t < ARTS[d->level].gather) return;
+    gs_cast(g, d->f, o.power, d->pw_x, d->pw_z);
+    d->pw = -1, d->pw_at = (int)(g->tick / GS_TPS) + ARTS[d->level].gap;
     return;
   }
   if (d->press > 0) { d->press--; return; }
   if (gs_shape(g, d->f, o.px, o.pz, o.dir, false) > 0) d->shaping = o.dir ? o.dir : 1, d->shaping_t = 24;
   d->press = GOD[d->level].press;
+  /* (it has its heart set on a power: it spends its mana by the spoonful till it has enough) */
+  if (d->pw_want >= 0 && g->mana[d->f] < GS_POWER_PRICE[d->pw_want] && d->press < ARTS[d->level].thrift) d->press = ARTS[d->level].thrift;
 }
 
 /* ── the hints ───────────────────────────────────────────────────────── */
@@ -232,6 +314,18 @@ gs_hint gs_hints_next(gs_hints *h, const gs_world *g) {
   if (g->phase == GS_CLASH) return GS_HINT_CLASH;
   if (g->phase == GS_RISING) return GS_HINT_OMEN;
   if (g->phase == GS_OMEN && t - g->phase_t < 20 * GS_TPS) return GS_HINT_OMEN;
+  /* a power the player can pay for at last: shown once each, for a while */
+  for (int k = 0; k < GS_POWERS && g->phase < GS_RISING; k++) {
+    if (g->casts[0][k]) h->taught |= (uint8_t)(1 << k);
+    if ((h->taught >> k & 1) || h->stage < 4 || (h->power_t && h->power != k)) continue;
+    if (!h->power_t) {
+      if (gs_power_test(g, 0, k, GS_MID, GS_MID) <= 0) continue;
+      h->power = k, h->power_t = t ? t : 1;
+    }
+    if (t - h->power_t > 25 * GS_TPS) { h->taught |= (uint8_t)(1 << k); continue; }
+    return GS_HINT_POWER;
+  }
+  h->power_t = 0;
   bool met = g->foe_steps[0] < GS_FAR, room = g->settles[0] > 2 && g->full[0] * 2 >= g->settles[0];
   switch (h->stage) {
   case 0: /* the first thing: the land moves */
@@ -261,6 +355,9 @@ gs_hint gs_hints_next(gs_hints *h, const gs_world *g) {
     return GS_HINT_NONE;
   }
   h->fight_t = 0;
+  /* a home of the player's in a bog */
+  for (int i = 0; i < g->nst; i++)
+    if (g->st[i].alive && g->st[i].faction == 0 && g->st[i].sink > 20) { h->drain = i; return GS_HINT_DRAIN; }
   if (g->mode[0] != GS_MODE_SETTLE && g->mode[0] != GS_MODE_GATHER && !met && t > 300 * GS_TPS) return GS_HINT_SETTLE;
   if (GS_MATCH && met && g->pop[0] > 60 && (float)g->pop[0] > (float)g->pop[1] * 1.25f) return GS_HINT_FIGHT;
   if (room) return GS_HINT_ROOM;

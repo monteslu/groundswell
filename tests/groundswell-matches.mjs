@@ -21,7 +21,7 @@ const run = (args) => new Promise((res, rej) => {
   p.on('close', (c) => (c ? rej(new Error(`${args.join(' ')}: exit ${c}`)) : res(JSON.parse(out.trim().split('\n').at(-1)))));
 });
 const jobs = [];
-for (const [player, rival] of [...['gentle', 'fair', 'fierce'].map((r) => [arg('--player', 'newcomer'), r]), ['idle', 'gentle']])
+for (const [player, rival] of [...arg('--rivals', 'gentle,fair,fierce').split(',').map((r) => [arg('--player', 'newcomer'), r]), ...(process.argv.includes('--no-idle') ? [] : [['idle', 'gentle']])])
   for (let seed = 1; seed <= SEEDS; seed++) jobs.push({ player, rival, seed });
 let next = 0;
 await Promise.all(Array.from({ length: Math.max(1, Math.min(8, availableParallelism() - 2)) }, async () => {
@@ -35,6 +35,8 @@ for (const [player, rival] of [...new Map(jobs.map((j) => [`${j.player} ${j.riva
   const wins = rs.filter((r) => r.winner === 0).length, len = rs.map((r) => r.seconds).sort((a, b) => a - b), stalled = rs.filter((r) => !r.over).length;
   const full = rs.reduce((a, r) => a + r.mana_full, 0) / rs.length;
   console.log(`     ${player} against ${rival}: ${wins} of ${rs.length} won; length ${mmss(len[0])} to ${mmss(len.at(-1))}, middle ${mmss(len[len.length >> 1])}; ${rs.filter((r) => r.clash).length} went to the last battle; ${stalled} stalled; mana at its most ${Math.round(full * 100)}% of the time`);
+  const tot = (k, f) => rs.reduce((a, r) => a.map((v, i) => v + r[k][f][i]), rs[0][k][f].map(() => 0)).map((v) => (v / rs.length).toFixed(1)).join(' ');
+  console.log(`       powers a match (landbreak mire champion firemount tide call): player ${tot('casts', 0)}, rival ${tot('casts', 1)}; homes they took (landbreak mire champion firemount): player ${tot('struck', 0)}, rival ${tot('struck', 1)}`);
   check(!stalled && len.at(-1) <= 25 * 60 && (player === 'idle' || len[0] >= 5 * 60), `${player} against ${rival}: every match ends, in 5 to 25 minutes`);
   if (player === 'newcomer' && rival === 'gentle') check(wins >= rs.length * 0.6, `the newcomer beats the gentle rival (${wins} of ${rs.length})`);
   if (player === 'idle') check(wins === 0, `control: a player who does nothing wins none (${wins})`);

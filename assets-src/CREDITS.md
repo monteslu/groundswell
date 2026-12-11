@@ -23,3 +23,5 @@ The files under `games/groundswell/assets/tex` are made from these by `textures.
 its own too, built in code (`games/groundswell/src/models.c`).
 
 The sounds under `games/groundswell/assets/sound` are the game's own: `sounds.py` makes every one of them, the tune too.
+
+The smoke's sheet (`tex/smoke.png`) is made by `smoke.mjs` alone: the game's own.

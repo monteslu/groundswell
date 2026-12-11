@@ -26,6 +26,11 @@ typedef struct gv_ui {
   int zone_x, zone_z, zone_h;
   bool hand, hand_shaping; /* the rival's hand, and that it is at work */
   float hand_x, hand_z;
+  int power;             /* a power picked, to be cast at the cursor (gs_power), or -1 */
+  bool power_ok;         /* it may be */
+  bool omen;             /* the rival is gathering one: which, where, how far along (0..1) */
+  int omen_power;
+  float omen_x, omen_z, omen_k;
   int focus_walkers[16]; /* walkers whose ways show (near the cursor) */
   int nfocus;
 } gv_ui;

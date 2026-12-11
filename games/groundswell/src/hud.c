@@ -8,8 +8,7 @@
 #include "cartwheel/prompt.h"
 #include "cartwheel/shell.h"
 #include "cartwheel/ui.h"
-
-const float HUD_POWER_MANA[6] = { 150, 300, 450, 600, 800, 1000 };
+#include "powers.h"
 
 static cw_color rgba(float r, float g, float b, float a) { return (cw_color){ r, g, b, a }; }
 static const cw_color INK = { 0.97f, 0.95f, 0.90f, 1 }, QUIET = { 0.72f, 0.74f, 0.78f, 1 }, GOLD = { 1.0f, 0.80f, 0.35f, 1 };
@@ -86,12 +85,56 @@ static void pic_hand(cw_vec2 c, float s, cw_color k) {
   for (int i = 0; i < 4; i++) cw_r2d_round_rect(cw_rect_make(c.x - s * 0.22f + (float)i * s * 0.115f, c.y - s * (i == 1 || i == 2 ? 0.42f : 0.34f), s * 0.09f, s * 0.45f), s * 0.045f, 0, k);
   cw_r2d_line(cw_v2(c.x + s * 0.20f, c.y + s * 0.16f), cw_v2(c.x + s * 0.40f, c.y - s * 0.04f), s * 0.11f, k);
 }
-static void pic_lock(cw_vec2 c, float s, cw_color k) {
-  cw_r2d_round_rect(cw_rect_make(c.x - s * 0.22f, c.y - s * 0.04f, s * 0.44f, s * 0.34f), 4, 0, k);
-  cw_r2d_arc(cw_v2(c.x, c.y - s * 0.06f), s * 0.11f, s * 0.17f, 3.14159f, 6.28318f, 16, k);
+/* the powers' */
+static void pic_power(int p, cw_vec2 c, float s, cw_color k) {
+#define P(u_, v_) { c.x + (u_) * s, c.y + (v_) * s }
+  cw_color dim = rgba(k.r, k.g, k.b, k.a * 0.55f);
+  switch (p) {
+  case GS_P_QUAKE: { /* split ground */
+    cw_vec2 l[5] = { P(-0.46f, -0.06f), P(-0.08f, -0.06f), P(-0.16f, 0.12f), P(-0.04f, 0.22f), P(-0.10f, 0.40f) }, lb[3] = { P(-0.46f, 0.40f), P(-0.46f, -0.06f), P(-0.10f, 0.40f) };
+    cw_vec2 r[5] = { P(0.10f, 0.02f), P(0.46f, 0.02f), P(0.46f, 0.42f), P(0.04f, 0.42f), P(0.14f, 0.22f) };
+    cw_r2d_polygon(l, 5, k), cw_r2d_polygon(lb, 3, k), cw_r2d_polygon(r, 5, k);
+    cw_vec2 bolt[6] = { P(0.10f, -0.46f), P(-0.10f, -0.20f), P(0.02f, -0.20f), P(-0.04f, 0.0f), P(0.16f, -0.28f), P(0.04f, -0.28f) };
+    cw_r2d_polygon(bolt, 6, k);
+    break;
+  }
+  case GS_P_MIRE: /* a head and an arm over the mud */
+    cw_r2d_circle(cw_v2(c.x - s * 0.08f, c.y - s * 0.10f), s * 0.11f, 0, k);
+    cw_r2d_line(cw_v2(c.x + s * 0.12f, c.y + s * 0.10f), cw_v2(c.x + s * 0.22f, c.y - s * 0.34f), s * 0.08f, k);
+    for (int i = 0; i < 3; i++) cw_r2d_round_rect(cw_rect_make(c.x - s * (0.42f - 0.06f * (float)i), c.y + s * (0.10f + 0.12f * (float)i), s * (0.84f - 0.12f * (float)i), s * 0.07f), s * 0.035f, 0, i ? dim : k);
+    break;
+  case GS_P_HERO: { /* a sword */
+    cw_vec2 b[5] = { P(-0.06f, -0.30f), P(0, -0.46f), P(0.06f, -0.30f), P(0.06f, 0.16f), P(-0.06f, 0.16f) };
+    cw_r2d_polygon(b, 5, k);
+    cw_r2d_round_rect(cw_rect_make(c.x - s * 0.22f, c.y + s * 0.15f, s * 0.44f, s * 0.08f), s * 0.04f, 0, k);
+    cw_r2d_round_rect(cw_rect_make(c.x - s * 0.05f, c.y + s * 0.22f, s * 0.10f, s * 0.22f), s * 0.05f, 0, k);
+    break;
+  }
+  case GS_P_MOUNT: {
+    cw_vec2 m[4] = { P(-0.46f, 0.38f), P(-0.13f, -0.10f), P(0.13f, -0.10f), P(0.46f, 0.38f) };
+    cw_r2d_polygon(m, 4, k);
+    for (int i = -1; i <= 1; i++) cw_r2d_line(cw_v2(c.x + (float)i * s * 0.06f, c.y - s * 0.16f), cw_v2(c.x + (float)i * s * 0.24f, c.y - s * (i ? 0.34f : 0.46f)), s * 0.08f, k);
+    break;
+  }
+  case GS_P_TIDE:
+    for (int w = 0; w < 3; w++) {
+      cw_vec2 q[13];
+      for (int i = 0; i < 13; i++) q[i] = cw_v2(c.x + s * (-0.44f + 0.88f * (float)i / 12), c.y + s * (-0.24f + 0.24f * (float)w) + sinf((float)i * 0.95f + (float)w) * s * 0.085f);
+      cw_r2d_polyline(q, 13, s * 0.085f, false, w ? dim : k);
+    }
+    break;
+  default: { /* the hill, and everybody's arrow at it */
+    cw_r2d_arc(cw_v2(c.x, c.y + s * 0.36f), 0, s * 0.34f, 3.14159f, 6.28318f, 24, k);
+    for (int i = -1; i <= 1; i++) {
+      cw_vec2 a[3] = { P(0.32f * (float)i - 0.09f, -0.36f), P(0.32f * (float)i + 0.09f, -0.36f), P(0.22f * (float)i, -0.10f) };
+      cw_r2d_polygon(a, 3, k);
+    }
+  }
+  }
+#undef P
 }
 static void pic(int item, cw_vec2 c, float s, cw_color k) {
-  if (item <= HUD_POWER5) pic_lock(c, s, k);
+  if (item <= HUD_POWER5) pic_power(item - HUD_POWER0, c, s, k);
   else if (item == HUD_MODE0) pic_house(c, s, k);
   else if (item == HUD_MODE1) pic_gather(c, s, k);
   else if (item == HUD_MODE2) pic_fight(c, s, k);
@@ -100,7 +143,7 @@ static void pic(int item, cw_vec2 c, float s, cw_color k) {
   else if (item == HUD_LEVEL) pic_level(c, s, k);
   else pic_map(c, s, k);
 }
-static const char *const ITEM_NAME[HUD_ITEMS] = { "", "", "", "", "", "", "Settle", "Gather", "Fight", "Rally", "Rally flag", "Level", "Map" };
+static const char *const ITEM_NAME[HUD_ITEMS] = { "Landbreak", "Mire", "Champion", "Firemount", "Great Tide", "The Call", "Settle", "Gather", "Fight", "Rally", "Rally flag", "Level", "Map" };
 static const char *const TOOL_NAME[3] = { "Flag", "Level", "Map" };
 
 static void bar(const hud_state *h) {
@@ -116,20 +159,24 @@ static void bar(const hud_state *h) {
   float f = g->mana[0] / GS_MANA_MAX;
   if (f > 0.01f) cw_r2d_round_rect(cw_rect_make(x, by, fmaxf(26, w * f), bh), 13, 0, rgba(1.0f, 0.76f, 0.28f, 0.95f));
   for (int i = 0; i < 6; i++) {
-    float mx = x + w * HUD_POWER_MANA[i] / GS_MANA_MAX;
-    cw_r2d_rect(cw_rect_make(mx - 1.5f, by - 5, 3, bh + 10), rgba(1, 1, 1, g->mana[0] >= HUD_POWER_MANA[i] ? 0.8f : 0.3f));
+    float mx = x + w * GS_POWER_PRICE[i] / GS_MANA_MAX;
+    cw_r2d_rect(cw_rect_make(mx - 1.5f, by - 5, 3, bh + 10), rgba(1, 1, 1, g->mana[0] >= GS_POWER_PRICE[i] ? 0.8f : 0.3f));
   }
   text(h->sans, "your people's faith fills it", x, by + 34, 18, QUIET, CW_ALIGN_LEFT);
-  /* the powers, in order of price: a later build unlocks them */
+  /* the powers, in order of price: each fills as the mana comes up to it, and lights */
   for (int i = HUD_POWER0; i <= HUD_POWER5; i++) {
     cw_rect r = item_rect(i);
     cw_vec2 c = { r.x + r.w * 0.5f, r.y + r.h * 0.5f };
     bool sel = h->bar_focus && h->item == i;
-    cw_r2d_circle(c, 34, 0, rgba(0.10f, 0.11f, 0.15f, 0.9f));
+    int pw = i - HUD_POWER0;
+    float have = fminf(1, g->mana[0] / GS_POWER_PRICE[pw]);
+    bool can = have >= 1, on = h->power == pw;
+    cw_r2d_circle(c, 34, 0, on ? rgba(1.0f, 0.76f, 0.28f, 0.30f) : can ? rgba(0.26f, 0.19f, 0.08f, 0.95f) : rgba(0.10f, 0.11f, 0.15f, 0.9f));
     cw_r2d_circle_lines(c, 34, sel ? 4 : 2, 0, sel ? GOLD : rgba(1, 1, 1, 0.18f));
-    pic_lock(c, 48, rgba(0.6f, 0.62f, 0.68f, 0.8f));
-    snprintf(b, sizeof b, "%d", (int)HUD_POWER_MANA[i]);
-    text(h->sans, b, c.x, r.y + r.h + 6, 18, QUIET, CW_ALIGN_CENTER);
+    if (!can) cw_r2d_arc(c, 31, 34, -1.5708f, -1.5708f + 6.2831853f * have, 40, rgba(1.0f, 0.76f, 0.28f, 0.75f));
+    pic_power(pw, c, 44, can ? GOLD : rgba(0.55f, 0.57f, 0.63f, 0.75f));
+    snprintf(b, sizeof b, "%d", (int)GS_POWER_PRICE[pw]);
+    text(h->sans, b, c.x, r.y + r.h + 6, 18, can ? GOLD : QUIET, CW_ALIGN_CENTER);
   }
   /* the modes */
   for (int i = HUD_MODE0; i <= HUD_MODE3; i++) {
@@ -154,8 +201,8 @@ static void bar(const hud_state *h) {
   }
   /* what the focus item is */
   if (h->bar_focus) {
-    const char *name = h->item <= HUD_POWER5 ? "A power for a later world" : ITEM_NAME[h->item];
-    const char *what = h->item <= HUD_POWER5 ? "not in this world yet"
+    const char *name = ITEM_NAME[h->item];
+    const char *what = h->item <= HUD_POWER5 ? GS_POWER_SAYS[h->item - HUD_POWER0]
                        : h->item == HUD_MODE0 ? "everyone finds flat ground to live on"
                        : h->item == HUD_MODE1 ? "walkers join into bigger bands, then settle"
                        : h->item == HUD_MODE2 ? "walkers seek out the rival's people"
@@ -201,7 +248,7 @@ static void counts(const hud_state *h) {
   text(h->sans, b, 216, 152, 24, QUIET, CW_ALIGN_LEFT);
   if (h->rival) {
     pic_hand(cw_v2(60, 202), 26, TEAM[1]);
-    text(h->sans, g->phase == GS_OVER ? "" : GS_INTENT_SAYS[h->rival->intent], 84, 186, 24, INK, CW_ALIGN_LEFT);
+    text(h->sans, g->phase == GS_OVER ? "" : h->rival->intent == GS_INTENT_POWER && h->rival->pw >= 0 ? GS_POWER_NAME[h->rival->pw] : GS_INTENT_SAYS[h->rival->intent], 84, 186, 24, INK, CW_ALIGN_LEFT);
   }
 }
 
@@ -381,7 +428,7 @@ void hud_map_pixels(const gs_world *g, uint8_t *px) {
 /* ── the controls, in a row ──────────────────────────────────────────── */
 /* each face button's glyph (the one to press solid) with what it does now; whichever is down turns gold */
 static void pad_row(const hud_state *h) {
-  const char *says[4] = { h->placing ? "plant" : h->levelling ? "level" : h->bar_focus ? "use" : "raise", h->placing ? "cancel" : h->levelling ? "done" : h->bar_focus ? "back" : "lower",
+  const char *says[4] = { h->power >= 0 && !h->bar_focus ? "cast" : h->placing ? "plant" : h->levelling ? "level" : h->bar_focus ? "use" : "raise", (h->power >= 0 && !h->bar_focus) || h->placing ? "cancel" : h->levelling ? "done" : h->bar_focus ? "back" : "lower",
                           h->bar_focus ? "back" : "bar", "next" };
   const float G = 46, T = 28, H = 112;
   float w = 28;
@@ -403,7 +450,9 @@ static void marks(const hud_state *h) {
   const gs_world *g = h->g;
   float sx, sy;
   if (h->rival && h->ui->hand && gv_project(h->rival->x, gv_ground(h->rival->x, h->rival->z) + 2.9f, h->rival->z, &sx, &sy) && sx > 60 && sx < 1860 && sy > 60 && sy < 920) {
+    char said[64];
     const char *s = GS_INTENT_SAYS[h->rival->intent];
+    if (h->rival->intent == GS_INTENT_POWER && h->rival->pw >= 0) snprintf(said, sizeof said, "gathering: %s", GS_POWER_NAME[h->rival->pw]), s = said;
     float w = cw_font_measure(h->sans, s, &(cw_text_style){ .size = 24 }).width + 62;
     cw_r2d_round_rect(cw_rect_make(sx - w * 0.5f, sy - 40, w, 40), 14, 0, rgba(0.22f, 0.05f, 0.04f, 0.82f));
     pic_hand(cw_v2(sx - w * 0.5f + 24, sy - 20), 26, TEAM[1]);

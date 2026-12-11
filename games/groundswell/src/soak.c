@@ -7,12 +7,17 @@
  *              rival's, to the end (or --seconds)
  *     channel  a channel is dug from the shore inland, a point at a time: how far the sea runs up it
  *     flag     the flag set on the island and the mode rally: how many walkers reach it
+ *     quake|mire|hero|mount|tide|call   both gods play to --at seconds; then the player's casts that power on the rival's most
+ *              crowded ground (the mana given it) and neither hand moves again. --answer: none (the control: no cast), poor
+ *              (a mana short), drain (the rival's god drains the bog), wall (a ring of raised ground about the mountain), up (its
+ *              low homes are stood a step up before a tide)
  * --profile: the slowest tick and the mean, in milliseconds */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include "god.h"
+#include "powers.h"
 
 static gs_world W;
 static gs_god P, R;
@@ -29,10 +34,64 @@ static int level_of(const char *s) {
   return -1;
 }
 
+/* the world by a place: the powers' scenarios */
+static void report(int t, int px, int pz) {
+  const gs_world *g = &W;
+  int homes[2] = { 0 }, pop[2] = { 0 }, mire = 0, lava = 0, rock = 0, fire = 0, wet = 0, low[2] = { 0 }, hero = -1, above = 0, slope = 0, wood = 0, beyond = 0;
+  float deep = 0, top = -9;
+  for (int i = 0; i < g->nst; i++) {
+    const gs_settle *s = &g->st[i];
+    if (!s->alive) continue;
+    if (s->h <= 1) low[s->faction]++;
+    if (abs(s->tx - px) <= 9 && abs(s->tz - pz) <= 9) homes[s->faction]++, pop[s->faction] += s->pop;
+  }
+  for (int i = 0; i < g->nwk; i++)
+    if (g->wk[i].alive && g->wk[i].hero && !g->wk[i].faction) hero = g->wk[i].str;
+  for (int z = pz - 20; z <= pz + 20; z++)
+    for (int x = px - 20; x <= px + 20; x++) {
+      if (x < 1 || z < 1 || x >= GS_W - 1 || z >= GS_W - 1) continue;
+      mire += g->mire[z][x] > 0, lava += g->lava[z][x] > 0.04f, rock += g->rock[z][x] == 2, beyond += g->rock[z][x] == 2 && (abs(x - px) > 12 || abs(z - pz) > 12), fire += g->fire[z][x] > 0, wood += g->wood[z][x];
+      if (g->lava[z][x] > deep) deep = g->lava[z][x];
+      if (g->gr[z][x] > top) top = g->gr[z][x];
+    }
+  for (int z = 0; z < GS_W; z++)
+    for (int x = 0; x < GS_W; x++) wet += g->w[z][x] >= GS_WET && g->gr[z][x] >= 0.9f, above += g->gr[z][x] >= 0.9f;
+  for (int z = 1; z < GS_P; z++)
+    for (int x = 1; x < GS_P; x++)
+      if (abs(g->h[z][x] - g->h[z][x - 1]) > 1 || abs(g->h[z][x] - g->h[z - 1][x]) > 1 || abs(g->h[z][x] - g->h[z - 1][x - 1]) > 1) slope++;
+  printf("{\"t\":%d,\"x\":%d,\"z\":%d,\"pop\":[%d,%d],\"homes\":[%d,%d],\"near_homes\":[%d,%d],\"near_pop\":[%d,%d],\"mire\":%d,\"lava\":%d,\"deep\":%.2f,\"rock\":%d,\"fire\":%d,\"wood\":%d,\"beyond\":%d,"
+         "\"land_wet\":%d,\"land\":%d,\"sea\":%.2f,\"low\":[%d,%d],\"drowned\":%d,\"swallowed\":%d,\"scorched\":%d,\"burned\":%d,\"hero\":%d,\"top\":%.1f,\"slope_bad\":%d,\"walkers\":[%d,%d],\"phase\":%d,\"left\":%d}\n",
+         t / GS_TPS, px, pz, g->pop[0], g->pop[1], g->settles[0], g->settles[1], homes[0], homes[1], pop[0], pop[1], mire, lava, deep, rock, fire, wood, beyond, wet, above, g->sea, low[0], low[1], g->drowned_total,
+         g->swallowed_total, g->scorched_total, g->burned_total, hero, top, slope, g->walkers[0], g->walkers[1], g->phase, gs_seconds_left(g));
+}
+static void answer_tick(gs_world *g, const char *how, int px, int pz, int age) {
+  if (!strcmp(how, "drain") && age > 5 * GS_TPS && age % 10 == 0)
+    for (int z = pz - 6; z <= pz + 6; z++)
+      for (int x = px - 6; x <= px + 6; x++)
+        if (g->mire[z][x] && gs_shape(g, 1, x, z, 0, false) > 0) return;
+  /* wall: a ring about the mountain; before a tide, the rival's low homes stood a step up */
+  if (!strcmp(how, "wall") && age == 11 * GS_TPS && g->sea == GS_SEA)
+    for (int z = pz - 11; z <= pz + 11; z++)
+      for (int x = px - 11; x <= px + 11; x++) {
+        int far = abs(x - px) > abs(z - pz) ? abs(x - px) : abs(z - pz);
+        if (far >= 10 && x > 2 && z > 2 && x < GS_P - 3 && z < GS_P - 3) gs_set_height(g, x, z, 7);
+      }
+  if (!strcmp(how, "up") && age == 10)
+    for (int i = 0; i < g->nst; i++) {
+      gs_settle *s = &g->st[i];
+      if (!s->alive || s->faction != 1 || s->h != 1) continue;
+      for (int z = s->tz - 2; z <= s->tz + 3; z++)
+        for (int x = s->tx - 2; x <= s->tx + 3; x++)
+          if (g->h[z][x] < 2) gs_set_height(g, x, z, 2);
+      s->h = 2;
+    }
+}
+
 int main(int argc, char **argv) {
   uint32_t seed = 1;
   int seconds = 1800, every = 30, profile = 0;
-  const char *player = "newcomer", *rival = "none", *scen = "match";
+  const char *player = "newcomer", *rival = "none", *scen = "match", *answer = "";
+  int at = 300;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (!strcmp(argv[i], "--seed")) seed = (uint32_t)strtoul(argv[i + 1], NULL, 10);
     else if (!strcmp(argv[i], "--seconds")) seconds = atoi(argv[i + 1]);
@@ -40,6 +99,8 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--rival")) rival = argv[i + 1];
     else if (!strcmp(argv[i], "--scenario")) scen = argv[i + 1];
     else if (!strcmp(argv[i], "--every")) every = atoi(argv[i + 1]);
+    else if (!strcmp(argv[i], "--at")) at = atoi(argv[i + 1]);
+    else if (!strcmp(argv[i], "--answer")) answer = argv[i + 1];
     else if (!strcmp(argv[i], "--profile")) profile = atoi(argv[i + 1]);
   }
   gs_world *g = &W;
@@ -48,7 +109,7 @@ int main(int argc, char **argv) {
   if (pl >= 0) gs_god_init(&P, g, 0, (gs_level)pl);
   if (rl >= 0) gs_god_init(&R, g, 1, (gs_level)rl);
   gs_hints hints = { 0 };
-  int max_tier = 0, first_tier[GS_TIERS + 1] = { 0 }, full_mana = 0, met = -1, live = 0, hint_s[16] = { 0 };
+  int max_tier = 0, first_tier[GS_TIERS + 1] = { 0 }, full_mana = 0, met = -1, live = 0, hint_s[GS_HINTS] = { 0 };
   int channel_x = -1, channel_z = g->start_z[0];
   if (!strcmp(scen, "channel")) {
     /* the shore west of the start, on its row: the first dry point from the sea going east. (Nobody shapes far from
@@ -58,6 +119,11 @@ int main(int argc, char **argv) {
     pl = -1;
   }
   if (!strcmp(scen, "flag")) gs_set_flag(g, 0, g->start_x[0] + 4, g->start_z[0] - 4), gs_set_mode(g, 0, GS_MODE_FLAG), pl = -1;
+  static const char *const PW[GS_POWERS] = { "quake", "mire", "hero", "mount", "tide", "call" };
+  int power = -1, px = 0, pz = 0;
+  for (int k = 0; k < GS_POWERS; k++)
+    if (!strcmp(scen, PW[k])) power = k;
+  if (power >= 0) P.pw_at = R.pw_at = 1 << 30, hints.taught = 0xff; /* (nobody casts but the test) */
   int dug = 0, t;
   double worst = 0, sum = 0;
   for (t = 0; t < seconds * GS_TPS && g->phase != GS_OVER; t++) {
@@ -73,6 +139,22 @@ int main(int argc, char **argv) {
         }
       dug++;
     }
+    if (power >= 0 && t == at * GS_TPS) {
+      /* the rival's most crowded ground */
+      int best = -1;
+      for (int i = 0; i < g->nst; i++) {
+        int n, p, o;
+        if (!g->st[i].alive || g->st[i].faction != 1) continue;
+        gs_power_hits(g, 0, GS_POWER_R[power] > 0 ? power : GS_P_QUAKE, (float)g->st[i].tx + 0.5f, (float)g->st[i].tz + 0.5f, &n, &p, &o);
+        if (p > best) best = p, px = g->st[i].tx, pz = g->st[i].tz;
+      }
+      report(t, px, pz);
+      g->mana[0] = !strcmp(answer, "poor") ? GS_POWER_PRICE[power] - 1 : GS_MANA_MAX;
+      if (strcmp(answer, "none")) { int r = gs_cast(g, 0, power, (float)px + 0.5f, (float)pz + 0.5f); printf("{\"cast\":%d,\"mana\":%.0f}\n", r, g->mana[0]); }
+      pl = rl = -1;
+      gs_set_mode(g, 0, GS_MODE_SETTLE), gs_set_mode(g, 1, GS_MODE_SETTLE);
+    }
+    if (power >= 0 && t > at * GS_TPS) answer_tick(g, answer, px, pz, t - at * GS_TPS);
     gs_tick(g);
     g->nev = 0;
     gs_hint hint = gs_hints_next(&hints, g);
@@ -90,6 +172,10 @@ int main(int argc, char **argv) {
     if (met < 0 && g->foe_steps[0] < GS_FAR) met = t / GS_TPS;
     for (int i = GS_TIERS; i > max_tier; i--)
       if (g->tiers[0][i]) max_tier = i, first_tier[i] = t / GS_TPS;
+    if (power >= 0) {
+      if (t > at * GS_TPS && (t - at * GS_TPS) % (GS_TPS * every) == 0) report(t, px, pz);
+      continue;
+    }
     if ((t + 1) % (GS_TPS * every) == 0) {
       int wet = 0;
       if (channel_x > 0)
@@ -109,10 +195,13 @@ int main(int argc, char **argv) {
              g->taken_by[0], g->taken_by[1], g->phase, wet, atflag, g->leader[0] >= 0, g->drowned_total, g->battles);
     }
   }
+#define C(f, p) g->casts[f][p]
+#define S(f, p) g->struck[f][p]
   printf("{\"end\":1,\"seed\":%u,\"player\":\"%s\",\"rival\":\"%s\",\"winner\":%d,\"seconds\":%d,\"over\":%d,\"peak\":[%d,%d],\"max_tier\":%d,\"first_tier\":[%d,%d,%d,%d,%d],"
-         "\"hash\":%u,\"mana_full\":%.2f,\"met\":%d,\"clash\":%d,\"hints\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d],\"worst_ms\":%.2f,\"mean_ms\":%.3f}\n",
+         "\"hash\":%u,\"mana_full\":%.2f,\"met\":%d,\"clash\":%d,\"hints\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d],\"casts\":[[%d,%d,%d,%d,%d,%d],[%d,%d,%d,%d,%d,%d]],\"struck\":[[%d,%d,%d,%d],[%d,%d,%d,%d]],\"worst_ms\":%.2f,\"mean_ms\":%.3f}\n",
          seed, player, rival, (int)g->winner, t / GS_TPS, g->phase == GS_OVER, (int)g->peak[0], (int)g->peak[1], max_tier, first_tier[1], first_tier[2], first_tier[3],
          first_tier[4], first_tier[5], gs_hash(g), live ? (double)full_mana / live : 0, met, t / GS_TPS >= GS_T_CLASH, hint_s[0], hint_s[1], hint_s[2], hint_s[3], hint_s[4],
-         hint_s[5], hint_s[6], hint_s[7], hint_s[8], hint_s[9], hint_s[10], worst, live ? sum / live : 0);
+         hint_s[5], hint_s[6], hint_s[7], hint_s[8], hint_s[9], hint_s[10],
+         C(0, 0), C(0, 1), C(0, 2), C(0, 3), C(0, 4), C(0, 5), C(1, 0), C(1, 1), C(1, 2), C(1, 3), C(1, 4), C(1, 5), S(0, 0), S(0, 1), S(0, 2), S(0, 3), S(1, 0), S(1, 1), S(1, 2), S(1, 3), worst, live ? sum / live : 0);
   return 0;
 }
