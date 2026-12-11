@@ -2,11 +2,12 @@
 // the Harding thresholds) by romdev's frame({op:'flash'}): one call a power, every frame of it. CONTROL, every time:
 // the same frames with a strobe over them must fail (romdev runs it with the check).
 //   node tests/groundswell-flash.mjs [--gpu gl|webgpu] [--only 0,3]
-import { openCart, call } from './lib/romdev.mjs';
+import { join } from 'node:path';
+import { openCart, call, ROOT } from './lib/romdev.mjs';
 const opt = (k, d) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : d);
 const gpu = opt('--gpu', 'webgpu');
-const POWERS = [['landbreak', 560], ['mire', 500], null, ['firemount', 1500], ['great tide', 1500]];
-const only = opt('--only', '0,1,3,4').split(',').map(Number);
+const POWERS = [['landbreak', 560], ['mire', 500], ['champion', 900], ['firemount', 1500], ['great tide', 1500], ['call', 2400]];
+const only = opt('--only', '0,1,2,3,4,5').split(',').map(Number);
 let failed = 0;
 for (const p of only) {
   const [name, frames] = POWERS[p];
@@ -14,9 +15,13 @@ for (const p of only) {
   try {
     await h.step(200);
     await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, { frame: h.frame + 40, buttons: ['west'], until: h.frame + 44 }, { frame: h.frame + 100, buttons: ['south'], until: h.frame + 104 }], h.frame + 140);
-    await h.command('showcase');
+    // the Call needs a match well under way; the champion is set down by the cursor (there is no dry way to walk yet)
+    if (p === 5) for (const c of ['seed 2', 'rival 1', 'warp 150', 'warp 150', 'warp 120', 'goto 128 128']) await h.command(c);
+    else await h.command('showcase');
     await h.step(200);
-    await h.command(`power ${p} 66 130 1`);
+    const did = await h.command(p === 2 ? 'hero -1.5 1.5' : p === 5 ? 'power 5 128 128 0' : `power ${p} 66 130 1`);
+    if (!(did.cast > 0 || did.walker >= 0)) { failed++; console.log(`FAIL ${name} on ${gpu}: not cast, so nothing was checked: ${JSON.stringify(did)}`); continue; }
+    if (process.argv.includes('--shots')) { await h.step(300); await h.shot(join(ROOT, 'out', `flash-${p}-${gpu}.png`)); }
     const r = await call('frame', { op: 'flash', frames, downscale: 8 }, h.session, { timeoutMs: 1500000 });
     const ok = r.pass === true || r.result?.pass === true;
     const control = !(r.control?.failsAsItMust === true);
