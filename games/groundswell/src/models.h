@@ -22,6 +22,7 @@ t3_geometry *gm_hoe(void);   /* gripped at the origin */
 t3_geometry *gm_sheaf(void); /* carried: stands on y 0 */
 t3_geometry *gm_pack(void);  /* on a person's back (the person's own space) */
 #define GM_HIP 0.44f
+#define GM_SOLE (-0.447f) /* a boot's, from the hip */
 #define GM_HIP_X 0.047f
 #define GM_SHOULDER 0.69f
 #define GM_SHOULDER_X 0.121f

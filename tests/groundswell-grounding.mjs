@@ -1,10 +1,12 @@
 // Nothing floats: the bot's game on romdev, swept over both peoples' islands (the view jumped across them) at three
-// moments, every drawn home, tree and walker measured against the land as shown, and every person's legs and arms
-// against its body. CONTROLS: everything lifted half a metre, and people bent at the feet instead of the hip, must fail.   node tests/groundswell-grounding.mjs [--gpu gl|webgpu]
+// moments, and in worlds of the campaign, every drawn home, tree and walker measured against the land as shown, and every person's legs and arms
+// against its body (a row where no person was measured fails). CONTROLS: everything lifted half a metre, and people bent at the feet instead of the hip, must fail.   node tests/groundswell-grounding.mjs [--gpu gl|webgpu]
 import { openCart } from './lib/romdev.mjs';
 const gpu = process.argv.includes('--gpu') ? process.argv[process.argv.indexOf('--gpu') + 1] : 'webgpu';
 const KINDS = { homes: 0.03, trees: 0.03, legs: 0.08, hips: 0.03, shoulders: 0.03 }; /* metres: a step's bob; a joint's give */
 const bad = (g) => Object.keys(KINDS).filter((k) => g[k] > KINDS[k]);
+/* a row whose people were never there to measure cannot pass on them */
+const unseen = (g) => !(g.people > 0) || !(g.hips >= 0) || !(g.shoulders >= 0) || !(g.legs > -1);
 const h = await openCart('groundswell_auto', { gpu, tag: 'gs-ground' });
 let failed = 0;
 try {
@@ -16,14 +18,14 @@ try {
       for (const z of [104, 128, 152]) {
         await h.command(`goto ${x} ${z}`);
         await h.step(12);
-        const g = { ...(await h.command('grounding')), ...(await h.command('joints')), checked: 0 };
-        worst.people = (worst.people ?? 0) + (await h.command('joints')).checked, g.checked = (await h.command('grounding')).checked;
+        const m = await h.command('grounding'), j = await h.command('joints'), g = { ...m, ...j, checked: m.checked };
+        worst.people = (worst.people ?? 0) + j.checked;
         for (const k of Object.keys(KINDS)) worst[k] = Math.max(worst[k] ?? -9, g[k]);
         worst.checked += g.checked;
       }
     const b = bad(worst);
-    console.log(`${b.length || worst.checked < 100 ? 'FAIL' : 'ok  '} grounding at frame ${h.frame}: ${JSON.stringify(worst)}${b.length ? ` floating: ${b}` : ''}`);
-    if (b.length || worst.checked < 100) failed++;
+    console.log(`${b.length || worst.checked < 100 || unseen(worst) ? 'FAIL' : 'ok  '} grounding at frame ${h.frame}: ${JSON.stringify(worst)}${b.length ? ` floating: ${b}` : ''}`);
+    if (b.length || worst.checked < 100 || unseen(worst)) failed++;
   }
   /* worlds of the campaign: cliffs, tables, fen, snow, the ring; and its map */
   for (const w of [4, 6, 8, 9, 10, 'map']) {
@@ -33,14 +35,17 @@ try {
     const c = (await h.state()), worst = { checked: 0 }, x0 = Math.round(c['cursor.x']), z0 = Math.round(c['cursor.z']);
     for (const [dx, dz] of w === 'map' ? [[0, 0]] : [[0, 0], [14, 0], [-14, 8], [0, -16]]) {
       if (w !== 'map') await h.command(`goto ${x0 + dx} ${z0 + dz}`), await h.step(12);
-      const g = { ...(await h.command('grounding')), checked: 0 };
-      worst.checked += (await h.command('grounding')).checked;
+      const m = await h.command('grounding'), j = await h.command('joints'), g = { ...m, ...j };
+      worst.checked += m.checked, worst.people = (worst.people ?? 0) + j.checked;
       for (const k of Object.keys(KINDS)) worst[k] = Math.max(worst[k] ?? -9, g[k] ?? -9);
     }
     const b = bad(worst);
-    console.log(`${b.length || worst.checked < 20 ? 'FAIL' : 'ok  '} grounding in world ${w}: ${JSON.stringify(worst)}${b.length ? ` floating: ${b}` : ''}`);
-    if (b.length || worst.checked < 20) failed++;
+    console.log(`${b.length || worst.checked < 20 || unseen(worst) ? 'FAIL' : 'ok  '} grounding in world ${w}: ${JSON.stringify(worst)}${b.length ? ` floating: ${b}` : ''}`);
+    if (b.length || worst.checked < 20 || unseen(worst)) failed++;
   }
+  const none = { checked: 900, homes: -1, trees: -0.1, legs: -1, hips: -9, shoulders: -9 };
+  console.log(`${unseen(none) ? 'ok   control fails as it must' : 'FAIL control passed'} (a row with nobody measured)`);
+  if (!unseen(none)) failed++;
   await h.command('world 1');
   await h.command('warp 60');
   await h.step(120);

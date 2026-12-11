@@ -214,6 +214,7 @@ float gv_ground(float x, float z) {
   return tall(field(x, z, NULL, NULL), x, z) * GV_UNIT;
 }
 
+static bool CARRIED[MAX_PEOPLE]; /* a person drawn in somebody's arms */
 /* how far the worst home's, tree's and walker's foot stands over the shown land (metres, above 0 floats), of all that
  * is drawn: each as its instance was put this frame (the matrices), at its base. lift is added (the gate's control) */
 static float base_gap(const t3_instanced_mesh *im, float hx, float hy, float hz, float lift) {
@@ -248,12 +249,16 @@ void gv_grounding(float lift, float *homes, float *trees, float *legs, int *chec
   *trees = -1;
   for (int k = 0; k < FIRST_LOW; k++) *trees = fmaxf(*trees, base_gap(GROW[k], 0.08f, -0.3f, 0.08f, lift));
   *trees = fmaxf(*trees, base_gap(V.rock, 0.08f, -0.10f, 0.08f, lift));
-  *legs = -1; /* a walking leg swings clear of the ground by design: the hip's height over the ground less the leg */
+  *legs = -1; /* a person's: the lower of the two boots' soles over the ground under it, as they are drawn (one leg of a stride is always in the air) */
   const float *l = (const float *)V.legs->instance_matrix->array;
-  for (int i = 0; i < V.legs->count; i++, l += 16) {
-    float sc = sqrtf(l[0] * l[0] + l[1] * l[1] + l[2] * l[2]);
-    float gapv = l[13] - GM_HIP * sc + lift - gv_ground(l[12] + OFF, l[14] + OFF);
-    if (gapv > *legs) *legs = gapv;
+  for (int i = 0; i + 1 < V.legs->count; i += 2) {
+    float low = 99;
+    for (int k = 0; k < 2; k++, l += 16)
+      for (int c = 0; c < 4; c++) {
+        float x = c & 1 ? 0.03f : -0.03f, y = GM_SOLE, z = c & 2 ? 0.086f : -0.038f;
+        low = fminf(low, l[1] * x + l[5] * y + l[9] * z + l[13] + lift - gv_ground(l[0] * x + l[4] * y + l[8] * z + l[12] + OFF, l[2] * x + l[6] * y + l[10] * z + l[14] + OFF));
+      }
+    if (!CARRIED[i / 2]) *legs = fmaxf(*legs, low);
   }
   *checked = V.c_bld + V.ntrees + V.legs->count / 2;
 }
@@ -890,6 +895,7 @@ static void person(const figure *f0) {
   if (f->work != 2 && !f->posed) elbow_room(&moved_.x, &moved_.z);
   if (f->work != 2 && f->lift >= 0) off_the_bank(&moved_.x, &moved_.z);
   int n = P_N++;
+  CARRIED[n] = f->lift > 0;
   uint32_t id = f->id;
   bool moving = f->step >= 0, fight = f->work == 2, hoe = f->work == 1;
   float y = gv_ground(f->x, f->z), s = f->s * PERSON * (0.95f + 0.1f * (float)(id % 7) / 7.0f);
@@ -900,9 +906,9 @@ static void person(const figure *f0) {
   int hair = woman ? (ha > 0.667f ? 2 : 1) : boy || hash2((int)id, 59) < 0.45f ? 0 : 4;
   int hk = f->gilt ? 1 : f->carry == CARRY_HOE || f->carry == CARRY_SHEAF ? (hb < 0.55f ? 3 : hair) : hb < 0.15f ? 3 : hair;
   bool gown = woman && hk != 3 && f->home && !fight && !hoe && f->carry != CARRY_FORK;
-  float swing = moving ? sinf(f->step) * (gown ? 0.42f : 0.70f) : 0, bob = moving ? fabsf(cosf(f->step)) * 0.045f * s : fight ? fabsf(sinf(t * 0.5f)) * 0.10f : 0;
+  float swing = moving ? sinf(f->step) * (gown ? 0.42f : 0.70f) : 0, bob = moving ? fabsf(cosf(f->step)) * 0.045f * s : fight ? -fabsf(sinf(t * 0.5f)) * 0.03f * s : 0; /* (a fighter's weight goes down into its knees: nobody's feet leave the ground) */
   float wild = fight ? 0 : f->scare > 0 ? f->scare : f->posed ? (f->work == 3 ? 1 : 0) : startled(f->x, f->z);
-  if (wild > 0) bob += fabsf(sinf(V.time * 11.0f + (float)id)) * 0.16f * wild * s, hoe = hoe && wild < 0.3f;
+  if (wild > 0) bob -= fabsf(sinf(V.time * 11.0f + (float)id)) * 0.05f * wild * s, hoe = hoe && wild < 0.3f;
   float dig = hoe ? 0.5f + 0.5f * sinf(t) : 0;
   float lean = f->mourn ? 0.30f : moving ? 0.12f : fight ? 0.18f + 0.18f * sinf(t) : hoe ? 0.18f + 0.40f * dig : 0, turn = f->yaw + (fight ? sinf(t * 0.5f) * 0.3f : 0);
   t3_quat up = t3_quat_from_euler((t3_euler){ 0, turn, 0, 0 }), q = t3_quat_multiply(up, t3_quat_from_euler((t3_euler){ lean, 0, 0, 0 }));

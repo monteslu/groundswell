@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- People stand on the ground: nobody's feet leave it when they are startled, or in a fight.
+
 ## 0.5.0
 
 - Every power is worth its price. The Mire and the Firemount reach further and leave fewer alive; the Great Tide leaves
