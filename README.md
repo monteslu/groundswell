@@ -5,18 +5,18 @@ anyone an order. You raise and lower the land, and your people find the flat gro
 fields, and spread. Plant the rally flag and they come to it. Across the sea another god is doing the same for its own
 people, and the world is not big enough for both.
 
-![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/dusk-1.jpg)
+![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/vale-1.jpg)
 
 | | |
 |---|---|
-| ![Close: the people of a homestead dance on their green](games/groundswell/art/dusk-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/dusk-3.jpg) |
-| ![The Groundswell: everyone left fights for the hill in the middle of the world](games/groundswell/art/dusk-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/dusk-5.jpg) |
+| ![Close: the people of a homestead dance on their green](games/groundswell/art/vale-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/vale-3.jpg) |
+| ![The Groundswell: everyone left fights for the hill in the middle of the world](games/groundswell/art/vale-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/vale-5.jpg) |
 
 | | |
 |---|---|
-| ![The Firemount: lava runs down a new mountain to the sea, and the woods burn](games/groundswell/art/dusk-power-3.jpg) | ![The Great Tide: the sea comes in over the low land and its homes](games/groundswell/art/dusk-power-4.jpg) |
-| ![The Landbreak: the ground torn open under a town](games/groundswell/art/dusk-power-1.jpg) | ![The Mire: homes going under in a bog](games/groundswell/art/dusk-power-2.jpg) |
-| ![The Champion: one of the enemy made a hero, sword alight, at a castle gate](games/groundswell/art/dusk-power-5.jpg) | ![The Call: the hill at the heart of the sea heaves up early](games/groundswell/art/dusk-power-6.jpg) |
+| ![The Firemount: lava runs down a new mountain to the sea, and the woods burn](games/groundswell/art/vale-power-3.jpg) | ![The Great Tide: the sea comes in over the low land and its homes](games/groundswell/art/vale-power-4.jpg) |
+| ![The Landbreak: the ground torn open under a town](games/groundswell/art/vale-power-1.jpg) | ![The Mire: homes going under in a bog](games/groundswell/art/vale-power-2.jpg) |
+| ![The Champion: one of the enemy made a hero, sword alight, at a castle gate](games/groundswell/art/vale-power-5.jpg) | ![The Call: the hill at the heart of the sea heaves up early](games/groundswell/art/vale-power-6.jpg) |
 
 It ships as one cart, `groundswell.wasc`: the same file runs on WebGPU where a host has it and on GL where it does
 not. It is played on a pad (a touch host draws one on screen).
@@ -45,14 +45,21 @@ land spends it; land raised out of the sea costs double. You shape only where yo
 Play opens a map of the sea and twenty islands, each a world to win; winning one opens the next, and the cart keeps
 what has been won. Six families sail from one to the next. They are the first to settle every world, and their homes are
 known by name; when a home of theirs is stormed, or burned, or swallowed, somebody may not get out, and from then on a
-stone for them goes wherever the others do. A world lost can be tried again at once, and costs nothing.
+stone for them goes wherever the others do. They remember who it was, and where. A world lost can be tried again at
+once, and costs nothing.
+
+![The voyage: the map of the sea, its islands and the six families](games/groundswell/art/voyage-map.jpg)
+
+| | |
+|---|---|
+| ![Sallow Fen: peat water and reeds, and a bog opening under the rival's homes](games/groundswell/art/voyage-fen.jpg) | ![White Shore: snow on the roofs and the pines, by a cold sea](games/groundswell/art/voyage-snow.jpg) |
 
 | Worlds | |
 |---|---|
 | Landfall, The Skerries | land, homes and mana, and a god who is slow to wake |
 | Long Valley, The Ring | the rally flag, and the four things your people can be told to do |
 | Narrow Neck, Broken Cliffs, Deepwood, White Shore | raiders, and land that helps or hinders them |
-| Table Rock, Sallow Fen, Hearthmoor, The Kettle, Low Country, Far Lights | the six powers, one at a time, each on land made for it |
+| Table Rock, Sallow Fen, Hearthmoor, The Kettle, Low Country, Far Lights | the six powers, one at a time, each on land that is hard to win without it |
 | Lantern Lakes, Winter Wall, The Dry Steps, Two Roads, The Last Wood, The Old Country | everything there is |
 
 They are played on cliffs, rings, fens, lakes and one long valley, by day, at dusk, by moonlight, in autumn and in snow.
@@ -67,10 +74,10 @@ whose homes), and A casts it.
 |---|---|---|---|
 | Landbreak | 150 | the ground tears open along a line and drops; homes on it fall | level the broken ground, and your people build again |
 | Mire | 300 | a bog, which swallows whoever walks in and whatever stands in it | drain it with the Level tool, or shape the ground |
-| Champion | 450 | your leader goes out to burn the rival's homes, one after another, alone | cut its road with water, bog it, or meet it all together |
-| Firemount | 600 | a mountain heaves up and pours out lava, which runs downhill and burns what it meets | raise ground in its way; clear the rock when it has cooled |
-| Great Tide | 800 | the sea rises over all the lowest land in the world, yours too | live a step up from the shore |
-| The Call | 1000 | the Groundswell comes now | have more people than the rival |
+| Champion | 400 | your leader goes out to burn the rival's homes, one after another, alone | cut its road with water, bog it, or meet it all together; it goes home when there are three homes left |
+| Firemount | 500 | a mountain heaves up and pours out lava, which runs downhill and burns what it meets | raise ground in its way; clear the rock when it has cooled |
+| Great Tide | 600 | the sea rises over all the lowest land in the world, yours too, and leaves wreckage on the fields | live a step up from the shore; clear the fields |
+| The Call | 800 | the Groundswell comes within a minute and a half | have more people than the rival by then |
 
 The rival has them too, at the same prices: its hand hovers over the place while it gathers one, the ground there is ringed
 in red, and Y takes you to it. People run from what they see coming. A people with three homes or fewer cannot be struck.
@@ -85,7 +92,7 @@ how clever the hand is, never in what it is given.
 |---|---|
 | gentle | a slow hand that rests often; crosses the sea after eight minutes and seldom fights; breaks the land, and lays bogs |
 | fair | a person's pace; crosses after six minutes, and fights when it is the stronger; champions and firemounts too |
-| fierce | a quick hand that hardly rests; builds for five and a half minutes, then crosses, and gathers its people before it strikes; every power there is |
+| fierce | a quick hand that hardly rests; builds for six minutes, then crosses, and gathers its people before it strikes; every power there is |
 
 Raise a bridge of land to reach it, or wait for its own. Set your people to Fight and they storm its homes; every band at
 a home's walls counts, so strike together. A home taken is yours, and some of its people with it. Leave the rival no people and you have won; lose all of yours and it has. A match cannot go on for

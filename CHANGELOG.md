@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0
+
+- Every power is worth its price. The Mire and the Firemount reach further and leave fewer alive; the Great Tide leaves
+  wreckage on the fields it takes; the champion goes faster. The champion costs 400, the Firemount 500, the Great Tide
+  600 and the Call 800.
+- A champion goes home when a people has three homes left, and the Call gives a minute and a half's warning.
+- The six worlds that bring a power need it: a smaller island of your own on three of them, the rival's homes down in a
+  bowl, or on land hardly above the sea, or far out of reach. The game tells you when to save for the power, and when
+  you have it.
+- The voyage climbs smoothly, from worlds that are all but sure to the Old Country, the hardest.
+- Fair and fierce set further apart. The rival weighs what each power would do before it casts one.
+- The people remember. What is said as a world begins and ends answers what happened: who was lost, where, to whose
+  people, and what took the world the last time.
+- A home of the families that is taken back is theirs again.
+- The sea and the pools are each world's own colour: peat water in the fens, cold blue by the snow.
+- Less work for the processor when the sea is nearly still.
+
 ## 0.4.0
 
 - The voyage: a campaign of twenty worlds, on a map of the sea. Win one and the next opens; a world lost can be tried

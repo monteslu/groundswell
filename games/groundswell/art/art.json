@@ -5,11 +5,11 @@
   "logo": "logo.png",
   "title": "title.jpg",
   "screenshots": [
-    { "path": "dusk-1.jpg", "label": "A town by the shore: castles, tiled houses and the people at work in their fields" },
-    { "path": "dusk-2.jpg", "label": "Close: the people of a homestead in a ring on their green, the wash on the line" },
-    { "path": "dusk-4.jpg", "label": "The Groundswell: a hill heaved up out of the sea, and everyone left in the world fighting for it" },
-    { "path": "dusk-power-3.jpg", "label": "The Firemount: a mountain heaves up under a town and lava runs down it to the sea" },
-    { "path": "dusk-power-4.jpg", "label": "The Great Tide: the sea over the low land" },
-    { "path": "dusk-power-1.jpg", "label": "The Landbreak: the ground torn open under a town" }
+    { "path": "vale-1.jpg", "label": "A town by the shore: castles, tiled houses and the people at work in their fields" },
+    { "path": "vale-2.jpg", "label": "Close: the people of a homestead in a ring on their green, the wash on the line" },
+    { "path": "vale-4.jpg", "label": "The Groundswell: a hill heaved up out of the sea, and everyone left in the world fighting for it" },
+    { "path": "vale-power-3.jpg", "label": "The Firemount: a mountain heaves up under a town and lava runs down it to the sea" },
+    { "path": "vale-power-4.jpg", "label": "The Great Tide: the sea over the low land" },
+    { "path": "vale-power-1.jpg", "label": "The Landbreak: the ground torn open under a town" }
   ]
 }
