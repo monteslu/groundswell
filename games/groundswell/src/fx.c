@@ -7,6 +7,7 @@
 
 #include "cartwheel/resource.h"
 #include "cartwheel/surface.h"
+#include "look.h"
 #include "powers.h"
 #include "three.h"
 
@@ -899,7 +900,8 @@ void fx_frame(const gs_world *g, const gv_ui *ui, const float at[3], float r, fl
   { /* a tide runs brown with the land it has been over, and is a while clearing */
     float t = fx_tide(g);
     F.silt += (t - F.silt) * fminf(1, dt * (t > F.silt ? 0.9f : 0.12f));
-    float k = fminf(1, F.silt * 1.15f), sh[4] = { 0.20f - 0.10f * k, 0.56f - 0.475f * k, 0.49f - 0.445f * k, 1 - k };
+    const float *w = gl_water(); /* (the world's own water, under the silt) */
+    float k = fminf(1, F.silt * 1.15f), sh[4] = { w[0] + (0.10f - w[0]) * k, w[1] + (0.085f - w[1]) * k, w[2] + (0.045f - w[2]) * k, w[3] * (1 - k) };
     cw_surface_set_global("gswater", "shallow", sh, 4);
     if (t > 0.02f) tide_fx(g, dt);
   }

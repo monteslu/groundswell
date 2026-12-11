@@ -9,4 +9,5 @@ void gl_init(cw_node root);
 void gl_set(int look, bool at_once); /* a gw_look: eased to, or there now */
 void gl_frame(float dt);             /* every rendered frame, before the view's */
 const float *gl_exposure(void);      /* the picture's, by colour */
+const float *gl_water(void);         /* the shallows' colour, and how clear they are */
 #endif

@@ -37,7 +37,7 @@ static const look LOOK[GW_LOOKS] = {
     .turf = { 0.260f, 0.215f, 0.120f, 0.92f }, .snow = 1.0f, .shallow = { 0.24f, 0.44f, 0.48f }, .deep = { 0.016f, 0.060f, 0.105f }, .air = { 0.92f, 0.96f, 1.06f }, .hour = 15.3f, .sky_e = 3.6f },
   /* a grey wet morning, reeds and pools, mist on the low ground */
   [GW_MARSH] = { .sun = { 1.0f, 0.92f, 0.76f }, .sun_e = 3.3f, .amb = { 0.86f, 0.94f, 0.94f }, .amb_e = 0.58f, .sky = { 0.74f, 0.84f, 0.90f }, .ground = { 0.44f, 0.44f, 0.30f }, .hemi = 2.3f, .expo = { 0.97f, 1.01f, 0.98f },
-    .turf = { 0.150f, 0.165f, 0.055f, 0.72f }, .mist = 0.75f, .shallow = { 0.085f, 0.130f, 0.070f }, .deep = { 0.018f, 0.052f, 0.046f }, .air = { 0.80f, 0.88f, 0.80f }, .murk = 0.9f, .hour = 14.2f, .sky_e = 3.8f },
+    .turf = { 0.150f, 0.165f, 0.055f, 0.72f }, .mist = 0.75f, .shallow = { 0.075f, 0.066f, 0.024f }, .deep = { 0.026f, 0.024f, 0.011f }, .air = { 0.66f, 0.62f, 0.46f }, .murk = 0.9f, .hour = 14.2f, .sky_e = 3.8f },
   /* ochre and dust under a white sun */
   [GW_DRY] = { .sun = { 1.0f, 0.88f, 0.66f }, .sun_e = 5.6f, .amb = { 1.0f, 0.90f, 0.76f }, .amb_e = 0.44f, .sky = { 0.74f, 0.82f, 1.0f }, .ground = { 0.80f, 0.58f, 0.36f }, .hemi = 1.9f, .expo = { 1.02f, 0.97f, 0.90f },
     .turf = { 0.400f, 0.270f, 0.115f, 0.86f }, .dry = 1, .shallow = { 0.24f, 0.60f, 0.54f }, .deep = { 0.010f, 0.135f, 0.215f }, .air = { 1.06f, 1.0f, 0.94f }, .hour = 14.2f, .sky_e = 4.6f },
@@ -60,9 +60,9 @@ static void lay(void) {
     cw_node_set(L.env, "sky_color", cw_val_color(k->sky[0], k->sky[1], k->sky[2], 1)), cw_node_set(L.env, "ground_color", cw_val_color(k->ground[0], k->ground[1], k->ground[2], 1));
     cw_node_set(L.env, "hemi_energy", cw_val_float(k->hemi));
   }
-  float cover[4] = { k->snow, k->dry, k->mist, 0 }, air[4] = { k->air[0], k->air[1], k->air[2], k->mist * 0.4f }, sh[4] = { k->shallow[0], k->shallow[1], k->shallow[2], 1 - k->murk }, dp[4] = { k->deep[0], k->deep[1], k->deep[2], 1 };
+  float cover[4] = { k->snow, k->dry, k->mist, 0 }, air[4] = { k->air[0], k->air[1], k->air[2], k->mist * 0.4f }, dp[4] = { k->deep[0], k->deep[1], k->deep[2], 1 };
   cw_surface_set_global("gsland", "turf", k->turf, 4), cw_surface_set_global("gsland", "cover", cover, 4);
-  cw_surface_set_global("gswater", "shallow", sh, 4), cw_surface_set_global("gswater", "deep", dp, 4), cw_surface_set_global("gswater", "air", air, 4);
+  cw_surface_set_global("gswater", "deep", dp, 4), cw_surface_set_global("gswater", "air", air, 4);
   cw_surface_set_global("gssway", "frost", &k->snow, 1), cw_surface_set_global("gsghost", "frost", &k->snow, 1);
   gv_season(L.at, k->lamps);
 }
@@ -92,5 +92,10 @@ void gl_frame(float dt) {
   }
   if (far < 0.004f) memcpy(a, b, sizeof(look)), L.moving = false;
   lay();
+}
+const float *gl_water(void) {
+  static float w[4];
+  w[0] = L.now.shallow[0], w[1] = L.now.shallow[1], w[2] = L.now.shallow[2], w[3] = 1 - L.now.murk;
+  return w;
 }
 const float *gl_exposure(void) { return L.now.expo; }
