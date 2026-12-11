@@ -164,7 +164,8 @@ static void bar(const hud_state *h) {
                        : h->item == HUD_LEVEL ? "makes the ground under the cursor level"
                                               : "the whole world at a glance";
     cw_rect r = item_rect(h->item);
-    float cx = r.x + r.w * 0.5f, tw = 380;
+    float w1 = cw_font_measure(h->serif, name, &(cw_text_style){ .size = 32 }).width, w2 = cw_font_measure(h->sans, what, &(cw_text_style){ .size = 22 }).width;
+    float cx = r.x + r.w * 0.5f, tw = fmaxf(380, fmaxf(w1, w2) + 56); /* (never narrower than what it says) */
     cx = fminf(fmaxf(cx, 24 + tw * 0.5f), 1896 - tw * 0.5f);
     panel(cx - tw * 0.5f, BAR_Y - 110, tw, 92, 16);
     text(h->serif, name, cx, BAR_Y - 102, 32, GOLD, CW_ALIGN_CENTER);
@@ -172,6 +173,16 @@ static void bar(const hud_state *h) {
   }
 }
 
+/* how many homes a people has; in the last battle, how many of them still have anybody in */
+static void homes_text(const gs_world *g, int f, char *b, size_t n) {
+  int k = g->settles[f];
+  if (g->phase == GS_CLASH) {
+    k = 0;
+    for (int i = 0; i < g->nst; i++) k += g->st[i].alive && g->st[i].faction == f && g->st[i].pop > 0;
+    if (!k) { snprintf(b, n, g->settles[f] ? "homes empty" : "no homes"); return; }
+  }
+  snprintf(b, n, k == 1 ? "%d home" : "%d homes", k);
+}
 static void counts(const hud_state *h) {
   const gs_world *g = h->g;
   char b[96];
@@ -179,14 +190,14 @@ static void counts(const hud_state *h) {
   text(h->sans, "YOUR PEOPLE", 46, 36, 24, TEAM[0], CW_ALIGN_LEFT);
   snprintf(b, sizeof b, "%d", g->pop[0]);
   text(h->serif, b, 46, 60, 60, INK, CW_ALIGN_LEFT);
-  snprintf(b, sizeof b, g->settles[0] == 1 ? "%d home" : "%d homes", g->settles[0]);
+  homes_text(g, 0, b, sizeof b);
   text(h->sans, b, 216, 70, 24, QUIET, CW_ALIGN_LEFT);
   snprintf(b, sizeof b, "%d walking", g->walkers[0]);
   text(h->sans, b, 216, 100, 24, QUIET, CW_ALIGN_LEFT);
   cw_r2d_rect(cw_rect_make(46, 142, 348, 1.5f), rgba(1, 1, 1, 0.14f));
   snprintf(b, sizeof b, "RIVAL  %d", g->pop[1]);
   text(h->sans, b, 46, 152, 24, TEAM[1], CW_ALIGN_LEFT);
-  snprintf(b, sizeof b, g->settles[1] == 1 ? "%d home" : "%d homes", g->settles[1]);
+  homes_text(g, 1, b, sizeof b);
   text(h->sans, b, 216, 152, 24, QUIET, CW_ALIGN_LEFT);
   if (h->rival) {
     pic_hand(cw_v2(60, 202), 26, TEAM[1]);
@@ -213,11 +224,14 @@ static void balance(const hud_state *h) {
   } else text(h->sans, g->phase == GS_RISING ? "The hill is rising" : g->phase == GS_CLASH ? "The last battle" : "", 960, y + 26, 34, GOLD, CW_ALIGN_CENTER);
 }
 
+static float HINT_LEFT = 1920; /* the hint's left edge on the line over the bar, 1920 when there is none there */
 static void hint(const hud_state *h) {
+  HINT_LEFT = 1920;
   if (h->overview) return;
   if (h->hint) {
     cw_vec2 sz = cw_prompt_text_size(h->sans, h->hint, -1, 34);
     float w = sz.x + 64, x = 960 - w * 0.5f, y = BAR_Y - (h->bar_focus ? 214 : 88);
+    HINT_LEFT = x;
     cw_r2d_round_rect(cw_rect_make(x, y, w, 64), 20, 0, rgba(0.05f, 0.06f, 0.09f, 0.80f));
     cw_prompt_text(h->sans, h->hint, -1, cw_v2(960, y + 14), 34, INK, CW_ALIGN_CENTER);
   }
@@ -236,6 +250,7 @@ static void tooltip(const hud_state *h) {
   float w1 = cw_font_measure(h->serif, h->tip1, &(cw_text_style){ .size = 30 }).width;
   float w2 = h->tip2 ? cw_font_measure(h->sans, h->tip2, &(cw_text_style){ .size = 24 }).width : 0;
   float w = fmaxf(w1, w2) + 44, hh = h->tip2 ? 92 : 58, x = 24, y = BAR_Y - 18 - hh;
+  if (HINT_LEFT < x + w + 14) y -= 82; /* (a long hint comes this far: over it) */
   panel(x, y, w, hh, 16);
   text(h->serif, h->tip1, x + 22, y + 10, 30, INK, CW_ALIGN_LEFT);
   if (h->tip2) text(h->sans, h->tip2, x + 22, y + 52, 24, QUIET, CW_ALIGN_LEFT);

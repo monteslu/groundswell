@@ -4,11 +4,13 @@
 //   wd (per vertex)  x depth (m), y and z the flow (tiles a tick), w its speed
 //   shallow, deep    the tints
 //   sun              xyz toward the sun (unit), w the time in seconds
-//   noise, reach, unit: as the land's (gsland.mjs)
+//   sea              two fields of soft noise (red, green) whose lattices are turned every way (view.c), read at two scales
+//                    and slants of no common measure: no grid and no repeat to it
+//   reach, unit: as the land's (gsland.mjs)
 export const name = 'gswater';
 export const params = {
   shallow: 'color', deep: 'color', sun: 'vec4',
-  noise: { texture: true, wrap: 'repeat', filter: 'linear', mipmaps: true },
+  sea: { texture: true, wrap: 'repeat', filter: 'linear', mipmaps: true },
   ripples: { texture: true, wrap: 'repeat', filter: 'linear', mipmaps: true },
   reach: { texture: true, wrap: 'clamp', filter: 'linear' },
   unit: 'vec4',
@@ -19,37 +21,52 @@ export function surface({ TSL, p, base, caster }) {
   const { attribute, smoothstep, mix, vec2, vec3, vec4, float, normalize, dot, max, pow, reflect, positionView, positionWorld,
     cameraWorldMatrix, cameraViewMatrix, texture, clamp, fract, abs, sin } = TSL;
   const wd = attribute('wd', 'vec4');
-  const depth = wd.x;
+  const depth = wd.x.min(2.4).toVar(); // (the world's bed lies shallower than the open sea's: from here down they look alike)
   const t = p.sun.w;
   const xz = positionWorld.xz;
+  // what it all wanders by: soft noise at two scales, slanted apart, the one bending the other
+  const turned = (ang, k) => vec2(xz.x.mul(Math.cos(ang) * k).sub(xz.y.mul(Math.sin(ang) * k)), xz.x.mul(Math.sin(ang) * k).add(xz.y.mul(Math.cos(ang) * k)));
+  const nA = texture(p.sea, turned(0.6155, 0.0117).add(vec2(t.mul(0.0011), t.mul(-0.0007)))).xy.toVar();
+  const nB = texture(p.sea, turned(2.2137, 0.0233).add(nA.mul(0.11)).add(vec2(t.mul(-0.0016), t.mul(0.0021)))).xy.toVar();
+  const bend = vec2(nB.x.add(nA.y), nB.y.add(nA.x)).sub(1).toVar();
   // ripples: two layers drifting across each other. Running water carries its own ripples along in two overlapping
   // phases (each slides a short way, then restarts while the other shows), so the pattern never stretches
   const flow = vec2(wd.y, wd.z);
   const ph1 = fract(t.mul(0.6)), ph2 = fract(t.mul(0.6).add(0.5));
   const wph = abs(ph1.mul(2).sub(1));
   const drift = vec2(t.mul(0.014), t.mul(0.009));
-  const uv2 = vec2(xz.x.mul(0.8).sub(xz.y.mul(0.6)), xz.x.mul(0.6).add(xz.y.mul(0.8))).mul(0.31).sub(drift.mul(1.4));
-  const fine = texture(p.ripples, uv2).xy.toVar(); // (the finer layer only drifts)
+  const fine = texture(p.ripples, turned(0.93, 0.283).sub(drift.mul(1.4)).add(bend.mul(0.55))).xy.toVar(); // (the finer layer only drifts)
   const rip = (shift) => {
-    const uv1 = xz.mul(0.13).add(drift).sub(shift.mul(0.13));
+    const uv1 = turned(2.67, 0.119).add(drift).add(bend.mul(0.40)).sub(shift.mul(0.13));
     return texture(p.ripples, uv1).xy.add(fine).mul(2).sub(2);
   };
   const reachF = float(6.0);
-  const r = mix(rip(flow.mul(ph1.mul(reachF))), rip(flow.mul(ph2.mul(reachF))), wph).toVar();
+  const gust = smoothstep(0.30, 0.70, nB.x.mul(0.6).add(nA.y.mul(0.4))).toVar(); // (rough under a gust, slick between)
+  const r = mix(rip(flow.mul(ph1.mul(reachF))), rip(flow.mul(ph2.mul(reachF))), wph).mul(gust.mul(0.7).add(0.65)).toVar();
   const fast = smoothstep(0.05, 0.20, wd.w);
-  // the swell: two long waves running in across each other, under the ripples
-  const s1 = sin(xz.x.mul(0.62).add(xz.y.mul(0.95)).add(t.mul(0.9))), s2 = sin(xz.x.mul(1.35).sub(xz.y.mul(0.55)).add(t.mul(1.25)));
-  const heave = s1.mul(0.6).add(s2.mul(0.4)).toVar();
-  const slope = r.mul(mix(float(0.17), float(0.30), fast)).add(vec2(s1.mul(0.030).add(s2.mul(0.035)), s1.mul(0.045).sub(s2.mul(0.015))));
+  // the sea's own waves: trains that all run more or less down the wind, no two of a length or quite of a way, their
+  // fronts bent, each coming in sets of its own
+  let heave = float(0), sl = vec2(0, 0);
+  const TRAINS = [[0.31, 9.7, 0.34], [1.27, 6.1, 0.27], [0.78, 4.03, 0.22], [1.69, 2.83, 0.13], [0.07, 2.11, 0.10], [1.02, 1.47, 0.06]]; // way, length (m), height
+  const SETS = [nA.x, nB.y, nB.x, nA.y, nA.x, nB.x];
+  TRAINS.forEach(([ang, len, amp], i) => {
+    const k = (2 * Math.PI) / len, kx = Math.cos(ang) * k, kz = Math.sin(ang) * k;
+    const ph = xz.x.mul(kx).add(xz.y.mul(kz)).add(t.mul(0.42 * Math.sqrt(9.8 * k))).add(bend.x.mul(i & 1 ? 9 : -7)).add(bend.y.mul(i & 2 ? 6 : -8)).toVar();
+    const h = SETS[i].sub(0.22).mul(2.0).max(0).mul(amp).toVar();
+    heave = heave.add(sin(ph).mul(h));
+    sl = sl.add(vec2(kx, kz).mul(sin(ph.add(Math.PI / 2)).mul(h)));
+  });
+  heave = heave.toVar();
+  const slope = r.mul(mix(float(0.17), float(0.30), fast)).add(sl.mul(0.055));
   const nW = normalize(vec3(slope.x, float(1), slope.y));
   const n = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz).toVar();
   // the tint by depth
   const k = float(1).sub(pow(float(2.718), depth.mul(-0.62)));
-  // further out the water deepens and its colour drifts; each swell is dark in its trough and clear along its back
-  const drifts = texture(p.noise, xz.mul(0.025).add(vec2(t.mul(0.002), 0.4))).x.toVar();
-  const deeper = p.deep.rgb.mul(mix(vec3(0.55, 0.62, 0.72), vec3(1.25, 1.30, 1.15), smoothstep(0.32, 0.68, drifts)));
-  const swell = smoothstep(-0.6, 0.95, heave).mul(0.55).add(0.72);
-  const tint = mix(p.shallow.rgb, deeper, k).mul(r.x.add(r.y).mul(0.46).add(1)).mul(mix(float(1), swell, k.mul(0.8).add(0.1)));
+  // its colour drifts, broad and slow; each swell a little darker in its trough and clearer along its back
+  const drifts = nA.x.mul(0.65).add(nB.y.mul(0.35)).toVar();
+  const deeper = p.deep.rgb.mul(mix(vec3(0.58, 0.68, 0.80), vec3(1.16, 1.20, 1.12), smoothstep(0.25, 0.75, drifts)));
+  const swell = heave.mul(0.55).add(1);
+  const tint = mix(p.shallow.rgb, deeper, k).mul(r.x.add(r.y).mul(0.22).add(1)).mul(mix(float(1), swell, k.mul(0.8).add(0.1)));
   // the sky mirrored, by fresnel
   const V = normalize(positionView.negate());
   const ndv = clamp(dot(n, V), 0, 1);
@@ -57,10 +74,10 @@ export function surface({ TSL, p, base, caster }) {
   const R = normalize(cameraWorldMatrix.mul(vec4(reflect(V.negate(), n), 0)).xyz);
   const g = max(dot(R, p.sun.xyz), 0);
   const sky = mix(vec3(0.40, 0.52, 0.60), vec3(0.14, 0.28, 0.44), smoothstep(0.0, 0.8, R.y));
-  const glint = vec3(1.0, 0.88, 0.66).mul(pow(g, 48).mul(0.55).add(pow(g, 220).mul(2.0)));
+  const glint = vec3(1.0, 0.88, 0.66).mul(pow(g, 48).mul(0.55).add(pow(g, 220).mul(1.2)));
   // the swell rolling in: crests that run up toward the shore, a line of foam on each, and the wash at the edge
-  const fn = texture(p.noise, xz.mul(0.55).sub(flow.mul(ph1.mul(reachF).mul(0.55))).add(vec2(t.mul(0.02), t.mul(0.015)))).x.toVar();
-  const fm = texture(p.noise, xz.mul(0.07)).x;
+  const fn = texture(p.sea, xz.mul(0.55).sub(flow.mul(ph1.mul(reachF).mul(0.55))).add(vec2(t.mul(0.02), t.mul(0.015)))).x.toVar();
+  const fm = texture(p.sea, xz.mul(0.07)).x;
   const roll = sin(depth.mul(9.0).add(t.mul(1.15)).add(fm.mul(9.0)));
   const near = smoothstep(0.85, 0.15, depth);
   const crest = smoothstep(0.80, 0.99, roll).mul(near).mul(smoothstep(0.25, 0.6, fn));
@@ -68,8 +85,8 @@ export function surface({ TSL, p, base, caster }) {
   const foam = clamp(crest.mul(0.38).add(wash.mul(fn.mul(0.9).add(0.25))).add(fast.mul(smoothstep(0.35, 0.7, fn)).mul(0.8)), 0, 1).mul(smoothstep(0.0, 0.01, depth)).toVar();
   // the sun's sparkle: specks that come and go
   const spark = texture(p.ripples, vec2(xz.x.add(xz.y).mul(0.28), xz.x.sub(xz.y).mul(0.95)).add(vec2(t.mul(0.031), t.mul(0.017)))).x.add(fine.y);
-  // (in a broad swathe down the water where the sun lies on it, streaked along the waves; nowhere else)
-  const road = smoothstep(0.35, 0.85, sin(xz.x.sub(xz.y).mul(0.085).add(1.1)).mul(0.5).add(0.5)).mul(smoothstep(0.30, 0.65, drifts));
+  // (in a broad swathe down the water where the sun lies on it, and in patches; nowhere else)
+  const road = smoothstep(0.46, 0.66, nA.y).mul(smoothstep(0.30, 0.60, drifts));
   const glitter = smoothstep(1.14, 1.34, spark.add(heave.mul(0.10))).mul(smoothstep(0.15, 0.8, depth)).mul(road);
   let col = mix(tint.add(sky.mul(fres)), vec3(0.88, 0.94, 0.97), foam);
   const rt = texture(p.reach, xz.mul(0.00390625).add(0.5)).toVar();

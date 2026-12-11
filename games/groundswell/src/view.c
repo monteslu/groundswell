@@ -1,10 +1,12 @@
 /* Groundswell's 3D view (view.h).
  *
- *   the land     GS_CHUNKS x GS_CHUNKS meshes, each a chunk of the world three quads a tile. The lattice is shown as
- *                terraces: a tile between two levels is flat, a steep bank, flat again, so every level is a step you
- *                can see. The shown heights ease toward the lattice's, so a raised point swells up out of the ground;
- *                only the part of a mesh that moved is written and sent. Drawn by shaders/gsland.mjs; the `gs`
- *                attribute carries crop, how open to the sky, flat and the owner a vertex.
+ *   the land     GS_CHUNKS x GS_CHUNKS meshes, each a chunk of the world. The lattice, softened, is a smooth field of
+ *                levels (RH), and the ground is that field cut as terraces (cut()): a tile between two levels is flat, a
+ *                steep bank, flat again, so every level is a step you can see. The mesh's vertices slide to the banks'
+ *                feet and lips, so those run in clean lines whichever way they go. The field eases toward the lattice's,
+ *                so a raised point swells up out of the ground; only the part of a mesh that moved is written and sent.
+ *                Drawn by shaders/gsland.mjs; the `gs` attribute carries the field and the way it climbs, and how open
+ *                to the sky a vertex is.
  *   the water    a mesh a chunk over the lattice points, its surface each wet tile's level, the land cutting the
  *                shore; shaders/gswater.mjs tints it by depth, moves its ripples with the flow, rolls swells in to
  *                the shore. The open sea round the world is four sheets of the same water.
@@ -33,19 +35,22 @@
 
 #define PI 3.14159265f
 #define SUB 3
-#define RP (GS_W * SUB + 1)        /* shown height samples a side */
-#define CV (GS_CHUNK * SUB + 1)    /* vertices a land chunk side */
+#define RP (GS_W * SUB + 1)        /* shown field samples a side */
+#define MS 4                       /* the land's vertices a tile */
+#define CV (GS_CHUNK * MS + 1)     /* vertices a land chunk side */
 #define WV (GS_CHUNK + 1)          /* vertices a water chunk side */
 #define OFF (GS_W * 0.5f)          /* tile units to world metres: x - OFF */
 static float Z = 1; /* the eye's distance against the normal view's: 0.40 close to 1.8 wide */
 #define VIEW_R (31.0f * (Z > 0.75f ? Z : 0.75f))               /* instances are kept within this many tiles of the view's middle */
 #define MAX_TREES 10000            /* of everything that grows, drawn at once */
 /* what grows: each kind's shapes */
-static const struct { int kind, seed; const char *name; } GROWS[] = { { GM_OAK, 0, "Oak" }, { GM_OAK, 1, "Oak2" }, { GM_OAK, 2, "Oak3" }, { GM_BIRCH, 0, "Birch" }, { GM_BIRCH, 1, "Birch2" }, { GM_APPLE, 0, "Apple" }, { GM_APPLE, 1, "Apple2" }, { GM_SPRUCE, 0, "Spruce" }, { GM_SPRUCE, 1, "Spruce2" }, { GM_PINE, 0, "Pine" }, { GM_PINE, 1, "Pine2" }, { GM_WILLOW, 0, "Willow" }, { GM_BUSH, 0, "Bush" }, { GM_BUSH, 1, "Bush2" }, { GM_TUFT, 0, "Tuft" }, { GM_TUFT, 1, "Tuft2" }, { GM_LONG, 0, "LongGrass" }, { GM_FERN, 0, "Fern" }, { GM_STUMP, 0, "Stump" }, { GM_WHEAT, 0, "Wheat" }, { GM_VEG, 0, "Greens" }, { GM_FENCE, 0, "Fences" } };
+static const struct { int kind, seed; const char *name; } GROWS[] = { { GM_OAK, 0, "Oak" }, { GM_OAK, 1, "Oak2" }, { GM_OAK, 2, "Oak3" }, { GM_BIRCH, 0, "Birch" }, { GM_BIRCH, 1, "Birch2" }, { GM_APPLE, 0, "Apple" }, { GM_APPLE, 1, "Apple2" }, { GM_SPRUCE, 0, "Spruce" }, { GM_SPRUCE, 1, "Spruce2" }, { GM_PINE, 0, "Pine" }, { GM_PINE, 1, "Pine2" }, { GM_WILLOW, 0, "Willow" }, { GM_BUSH, 0, "Bush" }, { GM_BUSH, 1, "Bush2" }, { GM_TUFT, 0, "Tuft" }, { GM_TUFT, 1, "Tuft2" }, { GM_LONG, 0, "LongGrass" }, { GM_FERN, 0, "Fern" }, { GM_STUMP, 0, "Stump" }, { GM_WHEAT, 0, "Wheat" }, { GM_VEG, 0, "Greens" }, { GM_FENCE, 0, "Fences" }, { GM_HEDGE, 0, "Hedges" } };
 enum { GROWN = (int)(sizeof GROWS / sizeof GROWS[0]), FIRST_LOW = 12, FIRST_GRASS = 14 };
 static t3_instanced_mesh *GROW[GROWN];
+static t3_geometry *GROW_GEO[GROWN][2]; /* for near, and for further off */
+static bool low_of(int k) { return k == 12 || k == 13 || k == 22; }
 static t3_material *LEAVES; /* what they are all painted with */
-static int grow_cap(int k) { return k < FIRST_LOW ? 900 : k < FIRST_GRASS ? 1500 : k < 18 ? 3000 : k == 18 ? 200 : k < 21 ? 4200 : 900; }
+static int grow_cap(int k) { return k == 22 ? 700 : k < FIRST_LOW ? 900 : k < FIRST_GRASS ? 1500 : k < 18 ? 3000 : k == 18 ? 200 : k < 21 ? 4200 : 900; }
 #define MAX_PEOPLE 1400            /* drawn at once */
 #define PT 512                      /* the paths' texture, texels a side: a window on the world round the view, */
 #define PT_TILES 128                /* this many tiles wide, wrapping (what is further is out of sight) */
@@ -83,13 +88,13 @@ static struct {
   t3_geometry *land_geo[GS_CHUNKS][GS_CHUNKS], *water_geo[GS_CHUNKS][GS_CHUNKS];
   t3_mesh *land[GS_CHUNKS][GS_CHUNKS], *water[GS_CHUNKS][GS_CHUNKS];
   t3_material *land_mat, *water_mat;
-  t3_texture *noise, *ripples, *soft, *reach, *paths;
+  t3_texture *noise, *sea, *ripples, *soft, *reach, *paths;
   uint8_t reach_px[GS_W * GS_W * 4];
   int reach_wait;
   float reach_show;
   bool first;
   /* instanced things */
-  t3_instanced_mesh *body, *smock, *sash, *head, *arms, *sleeve, *legs, *hair[4], *spear, *hoe, *sheaf, *pack, *bucket, *blob, *fork, *dog, *tail, *washing, *bell, *bellpost, *doorway, *sheep, *hen, *stick, *grave, *flowers, *gull, *wing, *boat;
+  t3_instanced_mesh *body, *smock, *sash, *head, *arms, *sleeve, *legs, *gown, *hair[5], *spear, *hoe, *sheaf, *pack, *bucket, *blob, *fork, *dog, *tail, *washing, *wash, *bell, *bellpost, *doorway, *sheep, *hen, *stick, *grave, *flowers, *gull, *wing, *boat;
   t3_instanced_mesh *pole, *cloth;
   t3_instanced_mesh *rock;
   t3_instanced_mesh *dots, *rings_im, *puff_add, *puff_dust;
@@ -140,21 +145,49 @@ static float vnoise(float x, float z) {
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 /* ── the shown ground ────────────────────────────────────────────────── */
+#define FOOT 0.32f /* a bank's foot and lip: how far through the climb from one level to the next */
+#define LIP 0.66f
+/* the terrace's height (levels) at a field's value */
+static float cut(float b) {
+  float f = floorf(b), t = (b - f - FOOT) / (LIP - FOOT);
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return f + t * t * (3 - 2 * t);
+}
+/* the field at a place, and the way it climbs (levels a tile): the samples' quadratic B-spline, and a little wander, so
+ * a bank's edge is no ruled line (level ground is far enough from a bank's foot for it to stay level) */
+static float field(float x, float z, float *gx, float *gz) {
+  float fx = x * SUB, fz = z * SUB;
+  fx = fx < 0 ? 0 : fx > RP - 1 ? RP - 1 : fx, fz = fz < 0 ? 0 : fz > RP - 1 ? RP - 1 : fz;
+  int ix = (int)(fx + 0.5f), iz = (int)(fz + 0.5f);
+  float tx = fx - (float)ix, tz = fz - (float)iz;
+  float wx[3] = { 0.5f * (0.5f - tx) * (0.5f - tx), 0.75f - tx * tx, 0.5f * (0.5f + tx) * (0.5f + tx) }, wz[3] = { 0.5f * (0.5f - tz) * (0.5f - tz), 0.75f - tz * tz, 0.5f * (0.5f + tz) * (0.5f + tz) };
+  float dx[3] = { tx - 0.5f, -2 * tx, tx + 0.5f }, dz[3] = { tz - 0.5f, -2 * tz, tz + 0.5f }, b = 0, bx = 0, bz = 0;
+  for (int q = 0; q < 3; q++) {
+    int j = iz + q - 1;
+    const float *row = V.RH[j < 0 ? 0 : j > RP - 1 ? RP - 1 : j];
+    float s = 0, d = 0;
+    for (int k = 0; k < 3; k++) {
+      int i = ix + k - 1;
+      float h = row[i < 0 ? 0 : i > RP - 1 ? RP - 1 : i];
+      s += h * wx[k], d += h * dx[k];
+    }
+    b += s * wz[q], bx += d * wz[q], bz += s * dz[q];
+  }
+  if (gx) *gx = bx * SUB, *gz = bz * SUB;
+  return b + (vnoise(x * 1.7f + 31, z * 1.7f + 17) - 0.5f) * 0.13f;
+}
 float gv_ground(float x, float z) {
   float fx = x * SUB, fz = z * SUB;
   if (fx < 0) fx = 0;
   if (fz < 0) fz = 0;
   if (fx > RP - 1.001f) fx = RP - 1.001f;
   if (fz > RP - 1.001f) fz = RP - 1.001f;
-  int ix = (int)fx, iz = (int)fz;
-  float tx = fx - (float)ix, tz = fz - (float)iz;
-  /* the mesh's own triangles (grid(): two a quad, the diagonal alternating), so what stands here stands on the picture */
-  float h00 = V.RH[iz][ix], h10 = V.RH[iz][ix + 1], h01 = V.RH[iz + 1][ix], h11 = V.RH[iz + 1][ix + 1];
-  if (((ix + iz) & 1) == 0) /* the diagonal from (1, 0) to (0, 1) */
-    return tx + tz <= 1 ? h00 + (h10 - h00) * tx + (h01 - h00) * tz : h11 + (h01 - h11) * (1 - tx) + (h10 - h11) * (1 - tz);
-  return tz >= tx ? h00 + (h11 - h01) * tx + (h01 - h00) * tz : h00 + (h10 - h00) * tx + (h11 - h10) * tz; /* (0, 0) to (1, 1) */
+  /* level ground, as most is: no more to work out */
+  const float *q = &V.RH[(int)fz][(int)fx];
+  float near = floorf(q[0] + 0.5f);
+  if (fabsf(q[0] - near) < 0.10f && fabsf(q[1] - near) < 0.10f && fabsf(q[RP] - near) < 0.10f && fabsf(q[RP + 1] - near) < 0.10f) return near * GV_UNIT;
+  return cut(field(x, z, NULL, NULL)) * GV_UNIT;
 }
-
 
 /* how far the worst home's, tree's and walker's foot stands over the shown land (metres, above 0 floats), of all that
  * is drawn: each as its instance was put this frame (the matrices), at its base. lift is added (the gate's control) */
@@ -207,17 +240,12 @@ static float bil(const gs_world *g, int i, int j) {
   float fx = (float)rx / SUB, fz = (float)rz / SUB;
   return (float)g->h[z0][x0] * (1 - fx) * (1 - fz) + (float)g->h[z0][x1] * fx * (1 - fz) + (float)g->h[z1][x0] * (1 - fx) * fz + (float)g->h[z1][x1] * fx * fz;
 }
-/* softened over the samples round it (a bank that runs across the lattice's grain is no staircase), then cut as a
- * terrace: flat a third of the way, the bank, flat again. A level tile stays level to its edges: the softening never
- * lifts those past the first third */
-static float terrace(const gs_world *g, int i, int j) {
+/* softened over the samples round it: a bank that runs across the lattice's grain is no staircase */
+static float soft(const gs_world *g, int i, int j) {
   float b = 0;
   for (int dj = -1; dj <= 1; dj++)
     for (int di = -1; di <= 1; di++) b += bil(g, i + di, j + dj);
-  b /= 9;
-  float f = floorf(b + 1e-4f), t = (b - f) * 3 - 1;
-  t = t < 0 ? 0 : t > 1 ? 1 : t;
-  return f + t * t * (3 - 2 * t);
+  return b / 9;
 }
 /* a chunk's new targets; the samples that must move */
 static void target_chunk(const gs_world *g, int cx, int cz) {
@@ -225,7 +253,7 @@ static void target_chunk(const gs_world *g, int cx, int cz) {
   int i0 = cx * GS_CHUNK * SUB, j0 = cz * GS_CHUNK * SUB;
   for (int j = j0; j <= j0 + GS_CHUNK * SUB; j++)
     for (int i = i0; i <= i0 + GS_CHUNK * SUB; i++) {
-      float y = terrace(g, i, j) * GV_UNIT;
+      float y = soft(g, i, j);
       V.TH[j][i] = y;
       if (y == V.RH[j][i]) continue;
       if (!r->on) *r = (rect){ i, i, j, j, true };
@@ -259,68 +287,37 @@ static t3_geometry *grid(int n, bool land) {
   return geo;
 }
 
-/* the tiles touching a shown sample (1, 2 or 4) */
-static int sample_tiles(int i, int j, int *tx, int *tz) {
-  int xs[2], zs[2], nx = 0, nz = 0, n = 0;
-  if (i % SUB == 0) {
-    if (i / SUB - 1 >= 0) xs[nx++] = i / SUB - 1;
-    if (i / SUB < GS_W) xs[nx++] = i / SUB;
-  } else xs[nx++] = i / SUB;
-  if (j % SUB == 0) {
-    if (j / SUB - 1 >= 0) zs[nz++] = j / SUB - 1;
-    if (j / SUB < GS_W) zs[nz++] = j / SUB;
-  } else zs[nz++] = j / SUB;
-  for (int a = 0; a < nx; a++)
-    for (int b = 0; b < nz; b++) tx[n] = xs[a], tz[n] = zs[b], n++;
-  return n;
-}
-
-static float rh(int i, int j) { return V.RH[clampi(j, 0, RP - 1)][clampi(i, 0, RP - 1)]; }
-/* a chunk's vertices on samples i0..i1 x j0..j1 (the chunk's own cut of them): heights, normals, the sky each sees */
+static float rh(int i, int j) { return cut(V.RH[clampi(j, 0, RP - 1)][clampi(i, 0, RP - 1)]); }
+/* a chunk's vertices over samples i0..i1 x j0..j1 (the chunk's own cut of them): places, normals, the sky each sees */
 static void land_verts(int cx, int cz, int i0, int i1, int j0, int j1) {
-  int ci = cx * GS_CHUNK * SUB, cj = cz * GS_CHUNK * SUB;
-  i0 = clampi(i0, ci, ci + CV - 1), i1 = clampi(i1, ci, ci + CV - 1), j0 = clampi(j0, cj, cj + CV - 1), j1 = clampi(j1, cj, cj + CV - 1);
+  int ci = cx * GS_CHUNK * MS, cj = cz * GS_CHUNK * MS;
+  i0 = clampi(i0 * MS / SUB - 1, ci, ci + CV - 1), i1 = clampi(i1 * MS / SUB + 1, ci, ci + CV - 1), j0 = clampi(j0 * MS / SUB - 1, cj, cj + CV - 1), j1 = clampi(j1 * MS / SUB + 1, cj, cj + CV - 1);
   t3_geometry *geo = V.land_geo[cz][cx];
   t3_attribute *pa = geo->attributes[T3_ATTR_POSITION], *na = geo->attributes[T3_ATTR_NORMAL], *ga = t3_geometry_get_named_attribute(geo, "gs");
   float *pos = t3_attribute_f32(pa), *nor = t3_attribute_f32(na), *gs = t3_attribute_f32(ga);
-  const float step = 1.0f / SUB;
+  const float step = 1.0f / MS;
   for (int j = j0; j <= j1; j++)
     for (int i = i0; i <= i1; i++) {
       int k = (j - cj) * CV + (i - ci);
-      float y = V.RH[j][i], xl = rh(i - 1, j), xr = rh(i + 1, j), zl = rh(i, j - 1), zr = rh(i, j + 1);
-      pos[k * 3] = (float)i * step - OFF, pos[k * 3 + 1] = y, pos[k * 3 + 2] = (float)j * step - OFF;
-      float dx = (xr - xl) / (2 * step), dz = (zr - zl) / (2 * step), l = sqrtf(dx * dx + 1 + dz * dz);
+      float x = (float)i * step, z = (float)j * step, gx, gz, b = field(x, z, &gx, &gz), l2 = gx * gx + gz * gz;
+      /* near a bank's foot or its lip the vertex slides onto it, up or down the climb */
+      if (l2 > 0.12f) {
+        float t = b - floorf(b), to = t < (FOOT + LIP) * 0.5f ? FOOT + 0.03f : LIP - 0.03f, s = (to - t) / l2, far = s * s * l2;
+        if (far < 0.14f * 0.14f) x += gx * s, z += gz * s, b = field(x, z, &gx, &gz);
+      }
+      float y = cut(b);
+      pos[k * 3] = x - OFF, pos[k * 3 + 1] = y * GV_UNIT, pos[k * 3 + 2] = z - OFF;
+      float t = (b - floorf(b) - FOOT) / (LIP - FOOT), st = t <= 0 || t >= 1 ? 0 : 6 * t * (1 - t) / (LIP - FOOT) * GV_UNIT, dx = gx * st, dz = gz * st, l = sqrtf(dx * dx + 1 + dz * dz);
       nor[k * 3] = -dx / l, nor[k * 3 + 1] = 1 / l, nor[k * 3 + 2] = -dz / l;
-      float round = (xl + xr + zl + zr + rh(i - 2, j) + rh(i + 2, j) + rh(i, j - 2) + rh(i, j + 2)) * 0.125f;
-      gs[k * 4 + 1] = 1.0f - (round - y) / GV_UNIT * 0.80f;
+      int ri = i * SUB / MS, rj = j * SUB / MS;
+      float round = (rh(ri - 1, rj) + rh(ri + 1, rj) + rh(ri, rj - 1) + rh(ri, rj + 1) + rh(ri - 2, rj) + rh(ri + 2, rj) + rh(ri, rj - 2) + rh(ri, rj + 2)) * 0.125f;
+      gs[k * 4] = gx, gs[k * 4 + 1] = 1.0f - (round - y) * 0.80f, gs[k * 4 + 2] = b, gs[k * 4 + 3] = gz;
     }
   int start = (j0 - cj) * CV, count = (j1 - j0 + 1) * CV;
   t3_attribute_add_update_range(pa, start, count), t3_attribute_add_update_range(na, start, count), t3_attribute_add_update_range(ga, start, count);
   pa->version++, na->version++, ga->version++;
   V.c_land++;
 }
-/* what stands on a chunk's ground, a vertex: crops, level ground, whose */
-static void land_marks(const gs_world *g, int cx, int cz) {
-  t3_attribute *ga = t3_geometry_get_named_attribute(V.land_geo[cz][cx], "gs");
-  float *gs = t3_attribute_f32(ga);
-  int i0 = cx * GS_CHUNK * SUB, j0 = cz * GS_CHUNK * SUB;
-  bool changed = false;
-  for (int b = 0; b < CV; b++)
-    for (int a = 0; a < CV; a++) {
-      int tx[4], tz[4], n = sample_tiles(i0 + a, j0 + b, tx, tz), k = b * CV + a;
-      float crop = 0, owner = 0;
-      for (int t = 0; t < n; t++) {
-        int c = g->claim[tz[t]][tx[t]], o = g->occ[tz[t]][tx[t]];
-        if (c) crop += 1, owner += (float)g->st[c - 1].faction;
-        else if (o) crop += 1, owner += (float)g->st[o - 1].faction;
-      }
-      float own = crop > 0 ? owner / crop : 0;
-      crop /= (float)n;
-      if (gs[k * 4] != crop || gs[k * 4 + 3] != own) gs[k * 4] = crop, gs[k * 4 + 3] = own, changed = true;
-    }
-  if (changed) t3_attribute_clear_update_ranges(ga), t3_attribute_add_update_range(ga, 0, CV * CV), ga->version++;
-}
-
 /* ── the water's meshes ──────────────────────────────────────────────── */
 static void build_water(const gs_world *g, int cx, int cz) {
   t3_geometry *geo = V.water_geo[cz][cx];
@@ -404,24 +401,56 @@ static t3_texture *noise_texture(void) {
   t->generate_mipmaps = true;
   return t;
 }
+/* gradient noise that tiles, its lattice turned and scaled by the whole numbers (a, b) so no two octaves' grids line up
+ * with each other or with the picture's sides; u and v 0..1 across the tile */
+static float turned_noise(float u, float v, int a, int b, int seed) {
+  float X = (float)a * u + (float)b * v, Y = -(float)b * u + (float)a * v, fx = floorf(X), fy = floorf(Y), tx = X - fx, ty = Y - fy, g[4];
+  int N = a * a + b * b;
+  for (int k = 0; k < 4; k++) {
+    int i = (int)fx + (k & 1), j = (int)fy + (k >> 1), p = ((a * i - b * j) % N + N) % N, q = ((b * i + a * j) % N + N) % N; /* (the same lattice point, whichever tile it is met in) */
+    float an = hash2(p * 7 + seed * 131, q * 3 + seed) * 2 * PI;
+    g[k] = cosf(an) * (tx - (float)(k & 1)) + sinf(an) * (ty - (float)(k >> 1));
+  }
+  float wx = tx * tx * tx * (tx * (tx * 6 - 15) + 10), wy = ty * ty * ty * (ty * (ty * 6 - 15) + 10);
+  return g[0] + (g[1] - g[0]) * wx + (g[2] - g[0]) * wy + (g[0] - g[1] - g[2] + g[3]) * wx * wy;
+}
+static t3_texture *tile_texture(int R, const uint8_t *px) {
+  t3_texture *t = t3_data_texture_new(R, R, px);
+  t->wrap_s = t->wrap_t = T3_REPEAT;
+  t->mag_filter = T3_LINEAR, t->min_filter = T3_LINEAR_MIPMAP_LINEAR;
+  t->generate_mipmaps = true;
+  return t;
+}
+/* two fields of soft noise (red, green): what the sea's colour, gusts and waves wander by */
+static t3_texture *sea_texture(void) {
+  enum { R = 256 };
+  static const int8_t O[5][2] = { { 3, 1 }, { 4, -5 }, { 11, 3 }, { 13, -17 }, { 31, 12 } };
+  uint8_t *px = malloc(R * R * 4);
+  for (int y = 0; y < R; y++)
+    for (int x = 0; x < R; x++) {
+      uint8_t *p = px + (y * R + x) * 4;
+      for (int c = 0; c < 2; c++) {
+        float f = 0, amp = 1;
+        for (int o = 0; o < 5; o++) f += turned_noise((float)x / R, (float)y / R, O[o][c], O[o][!c], o + 9 * c) * amp, amp *= 0.5f;
+        f = 0.5f + f * 0.55f;
+        p[c] = (uint8_t)lroundf((f < 0 ? 0 : f > 1 ? 1 : f) * 255);
+      }
+      p[2] = 0, p[3] = 255;
+    }
+  t3_texture *t = tile_texture(R, px);
+  free(px);
+  return t;
+}
 static t3_texture *ripple_texture(void) {
   enum { R = 128 };
+  static const int8_t O[4][2] = { { 5, 2 }, { 7, -8 }, { 18, 7 }, { 23, -29 } };
   uint8_t *px = malloc(R * R * 4);
   static float hgt[R][R];
   for (int y = 0; y < R; y++)
     for (int x = 0; x < R; x++) {
       float hv = 0, amp = 1;
-      for (int o = 0; o < 3; o++) {
-        int per = 6 << o;
-        float fx = (float)x / R * per, fy = (float)y / R * per;
-        int ix = (int)fx, iy = (int)fy;
-        float tx = fx - ix, ty = fy - iy;
-        tx = tx * tx * (3 - 2 * tx), ty = ty * ty * (3 - 2 * ty);
-        float a = hash2(ix % per + 50 * o, iy % per + 7), b = hash2((ix + 1) % per + 50 * o, iy % per + 7), c = hash2(ix % per + 50 * o, (iy + 1) % per + 7),
-              d = hash2((ix + 1) % per + 50 * o, (iy + 1) % per + 7);
-        hv += (a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty) * amp, amp *= 0.5f;
-      }
-      hgt[y][x] = hv * 1.6f;
+      for (int o = 0; o < 4; o++) hv += turned_noise((float)x / R, (float)y / R, O[o][0], O[o][1], 40 + o) * amp, amp *= 0.5f;
+      hgt[y][x] = hv * 2.6f;
     }
   for (int y = 0; y < R; y++)
     for (int x = 0; x < R; x++) {
@@ -431,11 +460,8 @@ static t3_texture *ripple_texture(void) {
       p[0] = (uint8_t)lroundf((nx / l * 0.5f + 0.5f) * 255), p[1] = (uint8_t)lroundf((ny / l * 0.5f + 0.5f) * 255);
       p[2] = (uint8_t)lroundf((nz / l * 0.5f + 0.5f) * 255), p[3] = 255;
     }
-  t3_texture *t = t3_data_texture_new(R, R, px);
+  t3_texture *t = tile_texture(R, px);
   free(px);
-  t->wrap_s = t->wrap_t = T3_REPEAT;
-  t->mag_filter = T3_LINEAR, t->min_filter = T3_LINEAR_MIPMAP_LINEAR;
-  t->generate_mipmaps = true;
   return t;
 }
 static t3_texture *soft_texture(void) {
@@ -528,6 +554,7 @@ static float home_turn(const gs_settle *s) { return (hash2(s->tx * 7, s->tz * 13
 static const char *const HMAT[] = { "plaster", "rubble", "dressed", "clay", "thatch", "slate", "timber", "glass", "trim", "plain" };
 enum { HMATS = 10 };
 static t3_material *HMATERIAL[HMATS];
+static t3_texture *cloth_texture(int k);
 static t3_texture *photo(const char *name, char k) {
   char path[64];
   snprintf(path, sizeof path, "tex/%s_%c.jpg", name, k);
@@ -546,11 +573,30 @@ static void home_materials(void) {
       m->roughness = 1.0f;
       m->normal_scale = (t3_vec2){ 1.2f, 1.2f };
     } else if (i == 7) m->roughness = 0.25f, m->emissive = rgb(0.20f, 0.11f, 0.035f);
+    if (i == 8) t3_material_set_map(m, cloth_texture(0)), t3_material_set_texture(m, T3_NORMAL_MAP, cloth_texture(1)), t3_material_set_texture(m, T3_ROUGHNESS_MAP, photo("plaster", 'p')), m->roughness = 1.0f;
     cw_surface_apply(m, "gsghost");
     static const t3_color LIME[HMATS] = { { 1.42f, 1.34f, 1.16f }, { 1.85f, 1.62f, 1.24f }, { 2.10f, 1.80f, 1.32f }, { 1.34f, 1.02f, 0.80f }, { 1.9f, 1.65f, 1.05f }, { 1.45f, 1.42f, 1.42f }, { 1.5f, 1.25f, 0.95f }, { 1, 1, 1 }, { 1, 1, 1 }, { 1.2f, 1.1f, 0.95f } };
     m->color = LIME[i]; /* sun-bleached: honey stone, clean limewash, warm tile */
     HMATERIAL[i] = m;
   }
+}
+/* dyed cloth that hangs in folds, for the homes' banners and awnings: its colour (k 0) or its normals */
+static t3_texture *cloth_texture(int k) {
+  enum { R = 128 };
+  uint8_t *px = malloc(R * R * 4);
+  for (int y = 0; y < R; y++)
+    for (int x = 0; x < R; x++) {
+      float u = (float)x / R * 2 * PI, v = (float)y / R * 2 * PI, f = cosf(u * 5 + 0.8f * sinf(v) + 1.1f * sinf(u)), df = -sinf(u * 5 + 0.8f * sinf(v) + 1.1f * sinf(u));
+      float weave = ((x ^ y) & 1 ? 1.0f : 0.94f) * (0.92f + 0.08f * hash2(x / 2, y));
+      uint8_t *p = px + (y * R + x) * 4;
+      p[3] = 255;
+      if (!k) p[0] = p[1] = p[2] = (uint8_t)(255 * weave * (0.80f + 0.18f * f));
+      else p[0] = (uint8_t)(127 - 70 * df), p[1] = 127, p[2] = 225;
+    }
+  t3_texture *t = t3_data_texture_new(R, R, px);
+  free(px);
+  t->wrap_s = t->wrap_t = T3_REPEAT, t->mag_filter = T3_LINEAR, t->min_filter = T3_LINEAR_MIPMAP_LINEAR, t->generate_mipmaps = true, t->anisotropy = 4;
+  return t;
 }
 static struct { int tier, kind; } HLOAD;
 static int kind_of(const gs_settle *s) {
@@ -631,9 +677,10 @@ static float startled(float x, float z) {
 /* a stride's phase (radians) for each metre walked, for one this tall: so a foot stays where it was set down */
 #define PACE(s_) (5.4f / (PERSON * (s_)))
 static bool OLD_POSE;
-static struct { t3_instanced_mesh *im; t3_geometry *geo[2]; } FOLK[11]; /* a person's parts, fine and coarse */
+static struct { t3_instanced_mesh *im; t3_geometry *geo[2]; } FOLK[13]; /* a person's parts, fine and coarse */
 static int P_BELL, P_DOORWAY, P_STICK, P_DOG, P_SHEEP, P_HEN;
-static int P_N, P_SPEAR, P_HOE, P_SHEAF, P_PACK, P_BUCKET, P_FORK, P_SMOCK, P_BLUE, P_HAIR[4];
+static int P_SASH;
+static int P_N, P_SPEAR, P_HOE, P_SHEAF, P_PACK, P_BUCKET, P_FORK, P_SMOCK, P_BLUE, P_GOWN, P_HAIR[5];
 /* nobody stands in anybody: each gives way a little to those already placed this frame (in the same order every frame,
  * so it is a smooth giving way) */
 #define SPOT_MAX 1600
@@ -670,7 +717,13 @@ static void person(const figure *f0) {
   bool moving = f->step >= 0, fight = f->work == 2, hoe = f->work == 1;
   float y = gv_ground(f->x, f->z), s = f->s * PERSON * (0.95f + 0.1f * (float)(id % 7) / 7.0f);
   float t = f->posed ? f->pose : V.time * (fight ? 11.0f : hoe ? 4.2f : 2.0f) + (float)(id % 97) * 0.7f;
-  float swing = moving ? sinf(f->step) * 0.70f : 0, bob = moving ? fabsf(cosf(f->step)) * 0.045f * s : fight ? fabsf(sinf(t * 0.5f)) * 0.10f : 0;
+  float ha = hash2((int)id, 11), hb = hash2((int)id, 23), hc = hash2((int)id, 37);
+  /* a man's hair is short, with a beard or not (no boy's); a woman's long or up, and at home she wears a gown */
+  bool woman = ha > 0.333f, boy = f->s < 0.8f;
+  int hair = woman ? (ha > 0.667f ? 2 : 1) : boy || hash2((int)id, 59) < 0.45f ? 0 : 4;
+  int hk = f->carry == CARRY_HOE || f->carry == CARRY_SHEAF ? (hb < 0.55f ? 3 : hair) : hb < 0.15f ? 3 : hair;
+  bool gown = woman && hk != 3 && f->home && !fight && !hoe && f->carry != CARRY_FORK;
+  float swing = moving ? sinf(f->step) * (gown ? 0.42f : 0.70f) : 0, bob = moving ? fabsf(cosf(f->step)) * 0.045f * s : fight ? fabsf(sinf(t * 0.5f)) * 0.10f : 0;
   float wild = fight ? 0 : f->scare > 0 ? f->scare : f->posed ? (f->work == 3 ? 1 : 0) : startled(f->x, f->z);
   if (wild > 0) bob += fabsf(sinf(V.time * 11.0f + (float)id)) * 0.16f * wild * s, hoe = hoe && wild < 0.3f;
   float dig = hoe ? 0.5f + 0.5f * sinf(t) : 0;
@@ -682,7 +735,6 @@ static void person(const figure *f0) {
   y += f->lift;
   float shade = 0.80f + 0.36f * (float)(id % 11) / 11.0f;
   /* no two quite alike: how broad and how tall, the skin, the hair or the hat, the dye of the clothes */
-  float ha = hash2((int)id, 11), hb = hash2((int)id, 23), hc = hash2((int)id, 37);
   float wide = s * (0.96f + 0.12f * ha), tall = s * (0.92f + 0.15f * hb);
   /* The hip is where a body bends: it stands a leg's length up, the legs hang from it, and all above it leans about it.
    * bx, by, bz is where a leaned part's own origin (the figure's feet) then comes to be; at() a point of the leaned
@@ -704,11 +756,12 @@ static void person(const figure *f0) {
   if (f->home && hash2((int)id, 53) < 0.58f) {
     t3_color k = CLOTH[(id >> 4) % 5];
     cloth = rgb(k.r * shade, k.g * shade, k.b * shade);
-    put_q(V.smock, P_SMOCK, bx, by, bz, q, wide, tall, wide, rgb(k.r * shade, k.g * shade, k.b * shade));
-    put_q(V.sash, P_SMOCK++, bx, by, bz, q, wide, tall, wide, DYE[f->faction]);
-  } else put_q(V.body, P_BLUE++, bx, by, bz, q, wide, tall, wide, fc);
+    if (gown) put_q(V.gown, P_GOWN++, bx, by, bz, q, wide * 0.95f, tall, wide * 0.95f, cloth);
+    else put_q(V.smock, P_SMOCK, bx, by, bz, q, wide, tall, wide, cloth), P_SMOCK++;
+    put_q(V.sash, P_SASH++, bx, by, bz, q, wide, tall, wide, DYE[f->faction]);
+  } else if (gown) put_q(V.gown, P_GOWN++, bx, by, bz, q, wide * 0.95f, tall, wide * 0.95f, fc);
+  else put_q(V.body, P_BLUE++, bx, by, bz, q, wide, tall, wide, fc);
   put_q(V.head, n, bx, by, bz, q, s, tall, s, skin);
-  int hk = f->carry == CARRY_HOE || f->carry == CARRY_SHEAF ? (hb < 0.55f ? 3 : (int)(ha * 2.99f)) : hb < 0.15f ? 3 : (int)(ha * 2.99f);
   put_q(V.hair[hk], P_HAIR[hk]++, bx, by, bz, q, s, tall, s, hk == 3 ? rgb(1, 1, 1) : HAIR[(id >> 2) % 6]);
   t3_vec3 hand[2];
   if (f->pipe && near_view(f->x, f->z, 16) && hash2((int)id, (int)(V.time * 60.0f) ) < 0.016f) { /* a pipe's small smoke */
@@ -801,7 +854,7 @@ static int crowd_of(int str) { return str < 2 ? 1 : str < 4 ? 2 : str < 8 ? 3 : 
 static void frame_walkers(const gs_world *g, float alpha) {
   /* a band's places: its first in front, the rest behind and beside */
   static const float PX[9] = { 0, -0.42f, 0.42f, 0, -0.80f, 0.80f, -0.38f, 0.40f, 0 }, PZ[9] = { 0, -0.36f, -0.42f, -0.80f, -0.78f, -0.72f, -1.20f, -1.24f, 0.5f };
-  P_N = P_SPEAR = P_HOE = P_SHEAF = P_PACK = P_BUCKET = P_FORK = P_SMOCK = P_BLUE = P_BELL = P_DOORWAY = P_STICK = P_DOG = P_SHEEP = P_HEN = 0, memset(P_HAIR, 0, sizeof P_HAIR), memset(SPOT_AT, 0xff, sizeof SPOT_AT), SPOT_N = 0;
+  P_N = P_SPEAR = P_HOE = P_SHEAF = P_PACK = P_BUCKET = P_FORK = P_SMOCK = P_SASH = P_BLUE = P_GOWN = P_BELL = P_DOORWAY = P_STICK = P_DOG = P_SHEEP = P_HEN = 0, memset(P_HAIR, 0, sizeof P_HAIR), memset(SPOT_AT, 0xff, sizeof SPOT_AT), SPOT_N = 0;
   int nb = 0, shown = 0;
   for (int i = 0; i < g->nwk; i++) {
     const gs_walker *w = &g->wk[i];
@@ -1304,11 +1357,11 @@ static void frame_villagers(const gs_world *g) {
   V.bell->count = V.bellpost->count = P_BELL, V.doorway->count = P_DOORWAY, upload(V.bell), upload(V.bellpost), upload(V.doorway);
   V.dog->count = P_DOG, V.sheep->count = P_SHEEP, V.hen->count = P_HEN, V.stick->count = P_STICK, V.fork->count = P_FORK;
   upload(V.dog), upload(V.sheep), upload(V.hen), upload(V.stick), upload(V.fork);
-  V.body->count = P_BLUE, V.smock->count = V.sash->count = P_SMOCK, V.head->count = P_N, V.arms->count = V.sleeve->count = V.legs->count = P_N * 2, V.spear->count = P_SPEAR, V.hoe->count = P_HOE, V.sheaf->count = P_SHEAF, V.pack->count = P_PACK, V.bucket->count = P_BUCKET;
-  for (int i = 0; i < 11; i++) FOLK[i].im->mesh.geometry = FOLK[i].geo[Z > 0.75f];
+  V.body->count = P_BLUE, V.smock->count = P_SMOCK, V.sash->count = P_SASH, V.gown->count = P_GOWN, V.head->count = P_N, V.arms->count = V.sleeve->count = V.legs->count = P_N * 2, V.spear->count = P_SPEAR, V.hoe->count = P_HOE, V.sheaf->count = P_SHEAF, V.pack->count = P_PACK, V.bucket->count = P_BUCKET;
+  for (int i = 0; i < 13; i++) FOLK[i].im->mesh.geometry = FOLK[i].geo[Z > 0.75f];
   V.blob->count = P_N, upload(V.blob);
-  upload(V.body), upload(V.smock), upload(V.sash), upload(V.head), upload(V.arms), upload(V.sleeve), upload(V.legs), upload(V.spear), upload(V.hoe), upload(V.sheaf), upload(V.pack), upload(V.bucket);
-  for (int k = 0; k < 4; k++) V.hair[k]->count = P_HAIR[k], upload(V.hair[k]);
+  upload(V.body), upload(V.smock), upload(V.gown), upload(V.sash), upload(V.head), upload(V.arms), upload(V.sleeve), upload(V.legs), upload(V.spear), upload(V.hoe), upload(V.sheaf), upload(V.pack), upload(V.bucket);
+  for (int k = 0; k < 5; k++) V.hair[k]->count = P_HAIR[k], upload(V.hair[k]);
 }
 
 /* ── the rest of the life of it: gulls, boats, fish ──────────────────── */
@@ -1451,6 +1504,8 @@ static bool screens_home(const gs_world *g, int x, int z) {
     }
   return false;
 }
+/* the lowest ground about a place: what stands on a bank is set in it */
+static float low_ground(float x, float z, float r) { return fminf(gv_ground(x, z), fminf(fminf(gv_ground(x - r, z - r), gv_ground(x + r, z - r)), fminf(gv_ground(x - r, z + r), gv_ground(x + r, z + r)))); }
 static uint8_t GREEN[GS_W][GS_W]; /* where the children play: nothing tall grows there */
 static void frame_trees(const gs_world *g) {
   float cx = V.at[0] + OFF, cz = V.at[2] + OFF;
@@ -1472,12 +1527,28 @@ static void frame_trees(const gs_world *g) {
   for (int i = 0; i < g->nst; i++) {
     float ga, gx, gz;
     if (!g->st[i].alive || g->st[i].tier < 2 || !near_view((float)g->st[i].tx, (float)g->st[i].tz, R + 4) || !green_of(g, i, gm_home_half(g->st[i].tier) * HOME_S + 0.12f, &ga, &gx, &gz)) continue;
-    if (nw < DOGS && Z < 1.4f) { float wx = gx + sinf(ga) * 2.1f - cosf(ga) * 0.5f, wz = gz - cosf(ga) * 2.1f - sinf(ga) * 0.5f; if (wx > 2 && wz > 2 && wx < GS_W - 2 && wz < GS_W - 2 && g->w[(int)wz][(int)wx] < 0.01f && fabsf(gv_ground(wx, wz) - gv_ground(gx, gz)) < 0.05f) put(V.washing, nw++, wx, gv_ground(wx, wz), wz, 0.82f, 0.82f, 0.82f, PI * 0.5f - ga + 0.3f, rgb(1, 1, 1)); }
+    if (nw < DOGS && Z < 1.4f) { /* (where its posts and its bench all stand on the level) */
+      for (int q = 0; q < 12; q++) {
+        static const float TURN[6] = { 0.3f, 0.0f, 0.6f, -0.4f, 1.0f, -0.8f };
+        float side = q & 1 ? -2.1f : 2.1f, wx = gx + sinf(ga) * side - cosf(ga) * 0.5f, wz = gz - cosf(ga) * side - sinf(ga) * 0.5f;
+        float ry = PI * 0.5f - ga + TURN[q / 2], ex = cosf(ry) * 0.82f, ez = -sinf(ry) * 0.82f, y = gv_ground(gx, gz);
+        bool level = true;
+        for (int k = 0; k < 5 && level; k++) {
+          static const float AT[5] = { -1.25f, -0.95f, 0, 0.95f, 1.8f };
+          float X = wx + ex * AT[k], ZZ = wz + ez * AT[k];
+          level = X > 2 && ZZ > 2 && X < GS_W - 2 && ZZ < GS_W - 2 && g->w[(int)ZZ][(int)X] < 0.01f && !g->occ[(int)ZZ][(int)X] && fabsf(gv_ground(X, ZZ) - y) < 0.03f;
+        }
+        if (!level) continue;
+        put(V.washing, nw, wx, y, wz, 0.82f, 0.82f, 0.82f, ry, rgb(1, 1, 1));
+        put(V.wash, nw++, wx, y + GM_LINE * 0.82f, wz, 0.82f, 0.82f, 0.82f, ry, rgb(1, 1, 1));
+        break;
+      } }
     for (int e = 0; e < 9; e++) GREEN[(int)gz - 1 + e / 3][(int)gx - 1 + e % 3] = 1;
   }
   int x0 = clampi((int)(V.tree_cx - R), 1, GS_W - 2), x1 = clampi((int)(V.tree_cx + R), 1, GS_W - 2);
   int z0 = clampi((int)(V.tree_cz - R), 1, GS_W - 2), z1 = clampi((int)(V.tree_cz + R), 1, GS_W - 2);
-#define GROWN_AT(k_, X, ZZ, S_, T_) do { int kk = (k_); if (n[kk] < grow_cap(kk) && total < MAX_TREES) { put(GROW[kk], n[kk]++, X, gv_ground(X, ZZ) - 0.04f, ZZ, S_, (S_) * (0.88f + 0.28f * b), S_, a * 6.28f, T_); total++; } } while (0)
+#define GROWN_AT(k_, X, ZZ, S_, T_) do { int kk = (k_); if (n[kk] < grow_cap(kk) && total < MAX_TREES) { put(GROW[kk], n[kk]++, X, (flat ? gv_ground(X, ZZ) : low_ground(X, ZZ, 0.10f)) - 0.04f, ZZ, S_, (S_) * (0.88f + 0.28f * b), S_, a * 6.28f, T_); total++; } } while (0)
+#define TUFT_AT(k_, X, ZZ, S_, T_) do { int kk = (k_); float tx_ = (X), tz_ = (ZZ); if (n[kk] < grow_cap(kk) && total < MAX_TREES) { float s_ = (S_); put(GROW[kk], n[kk]++, tx_, gv_ground(tx_, tz_) - 0.015f, tz_, s_, s_ * (0.8f + 0.4f * hash2((int)(tx_ * 31), (int)(tz_ * 37))), s_, tx_ * 7 + tz_ * 13, T_); total++; } } while (0)
   for (int z = z0; z <= z1; z++)
     for (int x = x0; x <= x1; x++) {
       if (GREEN[z][x] || g->occ[z][x] || g->w[z][x] > 0.01f || g->gr[z][x] < 0.9f) continue;
@@ -1493,10 +1564,22 @@ static void frame_trees(const gs_world *g) {
         for (int dz = -1; dz <= 1 && !yard; dz++)
           for (int dx = -1; dx <= 1; dx++)
             if (g->occ[z + dz][x + dx]) { yard = true; break; }
-        for (int q = 0; q < (yard ? 1 : 2); q++) {
-          float qx = (float)x + hash2(x * 5 + q, z * 9), qz = (float)z + hash2(x * 9, z * 5 + q);
-          if (hash2(x + q * 31, z * 3) < 0.62f) GROWN_AT(FIRST_GRASS + ((x + z + q) & 1), qx, qz, 0.55f + 0.35f * hash2(x * 7 + q, z), t);
+        /* (thick in patches, thin between them) */
+        float patch = vnoise((float)x * 0.45f + 7, (float)z * 0.45f);
+        int tufts = Z < 0.75f ? (d2 < 13 * 13 ? 8 : 0) : 4;
+        for (int q = 0; q < (yard ? tufts / 4 : tufts); q++) {
+          float qx = (float)x + hash2(x * 5 + q * 17, z * 9 + q), qz = (float)z + hash2(x * 9 + q, z * 5 + q * 13);
+          if (hash2(x + q * 31, z * 3 + q) < 0.16f + 0.72f * patch) TUFT_AT(FIRST_GRASS + ((x + z + q) & 1), qx, qz, 0.50f + 0.60f * hash2(x * 7 + q, z + q * 5), t);
         }
+        /* and along the lip of a bank, hanging over it */
+        if (!flat)
+          for (int q = 0; q < 6; q++) {
+            float qx = (float)x + hash2(x * 5 + q * 19, z * 7 + q), qz = (float)z + hash2(x * 3 + q, z * 11 + q * 5), gx, gz, fb = field(qx, qz, &gx, &gz), l2 = gx * gx + gz * gz;
+            if (l2 < 0.1f) continue;
+            float sh = (LIP + 0.03f - (fb - floorf(fb))) / l2;
+            if (sh * sh * l2 > 0.4f * 0.4f) continue;
+            TUFT_AT(FIRST_GRASS + (q & 1), qx + gx * sh, qz + gz * sh, 0.45f + 0.45f * hash2(x * 7 + q, z + q * 3), t);
+          }
       }
       if (claimed && g->st[g->claim[z][x] - 1].alive) {
         /* a hedge along a field's far side, in lengths; an orchard's trees in rows */
@@ -1525,7 +1608,7 @@ static void frame_trees(const gs_world *g) {
             if (g->claim[z + oz][x + ox] || g->w[z + oz][x + ox] > 0.01f) continue;
             float bx = (float)x + 0.5f + 0.46f * (float)ox, bz = (float)z + 0.5f + 0.46f * (float)oz;
             if (PATHS[((((int)(bz * 4)) & (PT - 1)) * PT + (((int)(bx * 4)) & (PT - 1))) * 4] > 90 || hash2(x * 7 + side, z * 5) < 0.12f) continue;
-            if (style < 0.40f) for (int q = 0; q < 2; q++) GROWN_AT(12 + q, bx + (oz ? 0.5f * (float)q - 0.25f : 0), bz + (ox ? 0.5f * (float)q - 0.25f : 0), 0.60f + 0.18f * b, t);
+            if (style < 0.40f) { if (n[22] < grow_cap(22)) put(GROW[22], n[22]++, bx, gv_ground(bx, bz) - 0.03f, bz, 1.04f, 0.95f + 0.25f * hash2(x * 3 + side, z), 1, ox ? PI * 0.5f : 0, t); }
             else put_row(GROW[21], &n[21], bx, bz, 1, ox ? PI * 0.5f : 0, rgb(1, 1, 1));
           }
         }
@@ -1536,7 +1619,7 @@ static void frame_trees(const gs_world *g) {
         continue;
       }
       if (!flat && hsh > 0.16f) { /* a bank: a fern or a bush in places, so the step still shows */
-        if (hsh > 0.16f && hsh < 0.30f && rocks < 900) { float rs = 0.22f + 0.5f * b * b; put(V.rock, rocks++, px, gv_ground(px, pz) - 0.13f, pz, rs, rs, rs, a * 6.28f, rgb(1.3f, 1.2f, 1.0f)); }
+        if (hsh > 0.16f && hsh < 0.30f && rocks < 900) { float rs = 0.22f + 0.5f * b * b; put(V.rock, rocks++, px, low_ground(px, pz, 0.12f) - 0.08f, pz, rs, rs, rs, a * 6.28f, rgb(1.3f, 1.2f, 1.0f)); }
         else if (hsh > 0.90f) GROWN_AT(17, px, pz, 0.7f, t);
         else if (hsh > 0.82f) GROWN_AT(12, px, pz, 0.6f, t);
         continue;
@@ -1556,8 +1639,8 @@ static void frame_trees(const gs_world *g) {
       else if (c < 0.90f) { if (rocks < 900) put(V.rock, rocks++, px, gv_ground(px, pz) - 0.14f, pz, 0.5f + 0.8f * b, 0.5f + 0.7f * b, 0.5f + 0.8f * b, a * 6.28f, rgb(0.9f + 0.15f * a, 0.9f + 0.15f * a, 0.88f + 0.14f * a)); }
       else if (c < 0.93f) GROWN_AT(18, px, pz, 1.0f, t);
     }
-  for (int k = 0; k < GROWN; k++) GROW[k]->count = n[k], upload(GROW[k]);
-  V.washing->count = nw, upload(V.washing);
+  for (int k = 0; k < GROWN; k++) GROW[k]->count = n[k], GROW[k]->mesh.geometry = GROW_GEO[k][Z > (k < FIRST_LOW ? 1.3f : 0.75f)], upload(GROW[k]);
+  V.washing->count = V.wash->count = nw, upload(V.washing), upload(V.wash);
   V.rock->count = rocks, upload(V.rock);
   upload(V.flowers);
   V.ntrees = V.c_trees = total;
@@ -1916,12 +1999,12 @@ void gv_reset(void) {
 int gv_villagers(void) { return V.c_villagers; }
 void gv_part(const char *what, bool on) {
   for (int k = 0; k < GROWN; k++) {
-    bool tree = k < FIRST_LOW, low = k >= FIRST_LOW && k < FIRST_GRASS;
-    if ((!strcmp(what, "trees") && tree) || (!strcmp(what, "bushes") && low) || (!strcmp(what, "grass") && k >= FIRST_GRASS)) GROW[k]->mesh.base.visible = on;
+    bool tree = k < FIRST_LOW, low = low_of(k);
+    if ((!strcmp(what, "trees") && tree) || (!strcmp(what, "bushes") && low) || (!strcmp(what, "grass") && k >= FIRST_GRASS && !low)) GROW[k]->mesh.base.visible = on;
     if (!strcmp(what, "leafshade") && (tree || low)) GROW[k]->mesh.base.cast_shadow = on;
   }
-  t3_instanced_mesh *const ALL[] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.head, V.arms, V.blob, V.hair[0], V.hair[1], V.hair[2], V.hair[3] };
-  for (int i = 0; i < 12; i++) if (!strcmp(what, "people")) ALL[i]->mesh.base.visible = on;
+  t3_instanced_mesh *const ALL[] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.head, V.arms, V.blob, V.hair[0], V.hair[1], V.hair[2], V.hair[3], V.hair[4], V.gown };
+  for (int i = 0; i < 14; i++) if (!strcmp(what, "people")) ALL[i]->mesh.base.visible = on;
   if (!strcmp(what, "shadow")) cw_node_set(V.sun, "shadow", cw_val_bool(on));
   if (!strcmp(what, "land")) V.land_mat->visible = on;
   if (!strcmp(what, "water")) V.water_mat->visible = on;
@@ -1940,7 +2023,6 @@ static void frame_land(const gs_world *g, float dt) {
       if (!gw->land_dirty[cz][cx] && !V.first) continue;
       gw->land_dirty[cz][cx] = 0;
       target_chunk(g, cx, cz);
-      land_marks(g, cx, cz);
     }
   if (V.first) {
     memcpy(V.RH, V.TH, sizeof V.RH);
@@ -1957,7 +2039,7 @@ static void frame_land(const gs_world *g, float dt) {
       for (int j = r->j0; j <= r->j1; j++)
         for (int i = r->i0; i <= r->i1; i++) {
           float d = V.TH[j][i] - V.RH[j][i];
-          if (fabsf(d) < 0.002f) V.RH[j][i] = V.TH[j][i];
+          if (fabsf(d) < 0.003f) V.RH[j][i] = V.TH[j][i];
           else V.RH[j][i] += d * k, still = false;
         }
       /* the vertices over those samples, and two round them (their normals and shade), in this chunk and the next */
@@ -2135,18 +2217,19 @@ void gv_init(cw_node root) {
   V.sun_dir[0] = 0.5f, V.sun_dir[1] = 0.7f, V.sun_dir[2] = 0.3f;
   V.noise = noise_texture();
   V.ripples = ripple_texture();
+  V.sea = sea_texture();
   V.soft = soft_texture();
   V.reach = t3_data_texture_new(GS_W, GS_W, V.reach_px);
   V.paths = t3_data_texture_new(PT, PT, PATHS);
   V.paths->mag_filter = V.paths->min_filter = T3_LINEAR, V.paths->wrap_s = V.paths->wrap_t = T3_REPEAT;
   V.reach->mag_filter = V.reach->min_filter = T3_LINEAR;
   {
-    static const cw_surface_param sp[] = { { "wind", CW_SURFACE_VEC4, .value = { 0.05f, 0.4f, 1, 0 } }, { "time", CW_SURFACE_FLOAT }, { "at", CW_SURFACE_VEC4 }, { "eye", CW_SURFACE_VEC4 } };
+    static const cw_surface_param sp[] = { { "wind", CW_SURFACE_VEC4, .value = { 0.05f, 0.4f, 1, 0 } }, { "time", CW_SURFACE_FLOAT }, { "at", CW_SURFACE_VEC4 }, { "eye", CW_SURFACE_VEC4 }, { "leaf", CW_SURFACE_TEXTURE } };
     static const cw_surface_param kp[] = { { "noise", CW_SURFACE_TEXTURE } };
     cw_surface_register(&(cw_surface_desc){ .name = "gscloth", .params = kp, .param_count = 1 });
     static const cw_surface_param gp[] = { { "at", CW_SURFACE_VEC4 }, { "eye", CW_SURFACE_VEC4 } };
     cw_surface_register(&(cw_surface_desc){ .name = "gsghost", .params = gp, .param_count = 2 });
-    cw_surface_register(&(cw_surface_desc){ .name = "gssway", .params = sp, .param_count = 4, .moves_vertices = true });
+    cw_surface_register(&(cw_surface_desc){ .name = "gssway", .params = sp, .param_count = 5, .moves_vertices = true });
   }
   /* the land */
   {
@@ -2173,7 +2256,7 @@ void gv_init(cw_node root) {
     t3_geometry_rotate_x(bed, -PI * 0.5f);
     t3_geometry_translate(bed, 0, (float)GS_HMIN * GV_UNIT - 0.2f, 0);
     float *zero = calloc(4 * 4, sizeof(float));
-    for (int i = 0; i < 4; i++) zero[i * 4 + 1] = 1; /* open sea bed */
+    for (int i = 0; i < 4; i++) zero[i * 4 + 1] = 1, zero[i * 4 + 2] = GS_HMIN; /* open sea bed */
     t3_geometry_set_named_attribute(bed, "gs", t3_attribute_new(T3_FLOAT32, zero, 4, 4));
     free(zero);
     t3_mesh *bm = mesh_in(n, bed, V.land_mat, false);
@@ -2188,16 +2271,18 @@ void gv_init(cw_node root) {
       { "sun", CW_SURFACE_VEC4, .value = { 0.5f, 0.7f, 0.3f, 0 } },
       { "noise", CW_SURFACE_TEXTURE },
       { "ripples", CW_SURFACE_TEXTURE },
+      { "sea", CW_SURFACE_TEXTURE },
       { "reach", CW_SURFACE_TEXTURE },
       { "unit", CW_SURFACE_VEC4, .value = { 0.78f, 0, 0, 0 } },
     };
-    cw_surface_register(&(cw_surface_desc){ .name = "gswater", .params = wp, .param_count = 7 });
+    cw_surface_register(&(cw_surface_desc){ .name = "gswater", .params = wp, .param_count = 8 });
     V.water_mat = t3_mesh_standard_material_new(0xffffff);
     V.water_mat->roughness = 0.42f, V.water_mat->metalness = 0;
     V.water_mat->transparent = true, V.water_mat->depth_write = true;
     cw_surface_apply(V.water_mat, "gswater");
     cw_surface_set_texture(V.water_mat, "gswater", "noise", V.noise);
     cw_surface_set_texture(V.water_mat, "gswater", "ripples", V.ripples);
+    cw_surface_set_texture(V.water_mat, "gswater", "sea", V.sea);
     cw_surface_set_texture(V.water_mat, "gswater", "reach", V.reach);
     cw_node n = holder("Water");
     for (int cz = 0; cz < GS_CHUNKS; cz++)
@@ -2235,20 +2320,21 @@ void gv_init(cw_node root) {
   V.arms = inst_lit("Arms", gm_arm(), 0.98f, MAX_PEOPLE * 2, true, true, NULL);
   V.sleeve = inst_lit("Sleeves", gm_sleeve(), 0.98f, MAX_PEOPLE * 2, true, true, NULL);
   V.legs = inst_lit("Legs", gm_leg(), 0.98f, MAX_PEOPLE * 2, true, true, NULL);
-  for (int k = 0; k < 4; k++) {
-    static const char *const HN[4] = { "HairShort", "HairLong", "HairBun", "Hats" };
+  V.gown = inst_lit("Gowns", gm_gown(), 0.98f, MAX_PEOPLE, true, true, NULL);
+  for (int k = 0; k < 5; k++) {
+    static const char *const HN[5] = { "HairShort", "HairLong", "HairBun", "Hats", "Beards" };
     V.hair[k] = inst_lit(HN[k], gm_hair(k), 0.98f, MAX_PEOPLE, true, true, NULL);
   }
   V.bucket = inst_lit("Buckets", gm_bucket(), 0.8f, MAX_PEOPLE, true, true, NULL);
   {
-    t3_instanced_mesh *const WOVEN[] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.head, V.arms };
-    for (int i = 0; i < 7; i++) cw_surface_apply(WOVEN[i]->mesh.materials[0], "gscloth"), cw_surface_set_texture(WOVEN[i]->mesh.materials[0], "gscloth", "noise", V.noise);
+    t3_instanced_mesh *const WOVEN[] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.gown };
+    for (int i = 0; i < 6; i++) cw_surface_apply(WOVEN[i]->mesh.materials[0], "gscloth"), cw_surface_set_texture(WOVEN[i]->mesh.materials[0], "gscloth", "noise", V.noise);
   }
   { /* people close to are drawn fine, from further off coarse; only what is big enough to tell casts */
-    static const struct { int hair; t3_geometry *(*make)(void); } F[12] = { { -1, gm_tunic }, { -1, gm_tunic }, { -1, gm_sash }, { -1, gm_sleeve }, { -1, gm_leg }, { -1, gm_head }, { -1, gm_arm }, { 0, NULL }, { 1, NULL }, { 2, NULL }, { 3, NULL }, { -1, NULL } };
-    t3_instanced_mesh *const IM[11] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.head, V.arms, V.hair[0], V.hair[1], V.hair[2], V.hair[3] };
+    static const struct { int hair; t3_geometry *(*make)(void); } F[13] = { { -1, gm_tunic }, { -1, gm_tunic }, { -1, gm_sash }, { -1, gm_sleeve }, { -1, gm_leg }, { -1, gm_head }, { -1, gm_arm }, { 0, NULL }, { 1, NULL }, { 2, NULL }, { 3, NULL }, { 4, NULL }, { -1, gm_gown } };
+    t3_instanced_mesh *const IM[13] = { V.body, V.smock, V.sash, V.sleeve, V.legs, V.head, V.arms, V.hair[0], V.hair[1], V.hair[2], V.hair[3], V.hair[4], V.gown };
     gm_coarse = true;
-    for (int i = 0; i < 11; i++) {
+    for (int i = 0; i < 13; i++) {
       FOLK[i].im = IM[i], FOLK[i].geo[0] = IM[i]->mesh.geometry, FOLK[i].geo[1] = F[i].make ? F[i].make() : gm_hair(F[i].hair);
       t3_retain(FOLK[i].geo[0]);
       IM[i]->mesh.base.cast_shadow = i == 0 || i == 1 || i == 4 || i >= 7;
@@ -2260,6 +2346,10 @@ void gv_init(cw_node root) {
   V.boat = inst_lit("Boats", gm_boat(), 0.8f, 6, true, true, NULL);
   V.tail = inst_lit("Tails", gm_tail(), 0.98f, DOGS, false, true, NULL);
   V.washing = inst_lit("Washing", gm_washing(), 0.95f, DOGS, true, true, NULL);
+  {
+    static const float HANG[4] = { 0.11f, 0.42f, -2.0f, 0 };
+    V.wash = inst_lit("Wash", gm_wash(), 0.97f, DOGS, true, true, HANG);
+  }
   V.bell = inst_lit("Bells", gm_bell(), 0.6f, DOGS, true, true, NULL);
   V.bellpost = inst_lit("BellPosts", gm_bellpost(), 0.95f, DOGS, true, true, NULL);
   V.doorway = inst_lit("Doorways", gm_doorway(), 0.95f, DOGS, false, true, NULL);
@@ -2283,15 +2373,16 @@ void gv_init(cw_node root) {
     if (lt) lt->anisotropy = 4;
     t3_material_set_map(LEAVES, lt);
     cw_surface_apply(LEAVES, "gssway"), cw_surface_set(LEAVES, "gssway", "wind", WIND, 4);
+    if (lt) cw_surface_set_texture(LEAVES, "gssway", "leaf", lt);
   }
   {
     static const float CLOTH[4] = { 0.16f, 0.75f, 0, 1 };
     V.pole = inst_lit("Poles", gm_pole(), 0.8f, GS_MAX_SETTLE + 128, false, true, NULL);
     V.cloth = inst_lit("Flags", gm_cloth(), 0.85f, GS_MAX_SETTLE + 128, true, true, CLOTH);
+    { uint8_t px[16]; memset(px, 255, sizeof px); t3_texture *solid = t3_data_texture_new(2, 2, px); cw_surface_set_texture(V.cloth->mesh.materials[0], "gssway", "leaf", solid), cw_surface_set_texture(V.wash->mesh.materials[0], "gssway", "leaf", solid); }
     for (int k = 0; k < GROWN; k++) {
-      t3_geometry *geo = gm_tree(GROWS[k].kind, GROWS[k].seed);
-      GROW[k] = inst(GROWS[k].name, geo, LEAVES, grow_cap(k), k < FIRST_GRASS);
-      t3_release(geo);
+      for (int q = 1; q >= 0; q--) gm_coarse = q, GROW_GEO[k][q] = gm_tree(GROWS[k].kind, GROWS[k].seed);
+      GROW[k] = inst(GROWS[k].name, GROW_GEO[k][0], LEAVES, grow_cap(k), k < FIRST_LOW || low_of(k));
     }
     t3_material *rm = t3_mesh_standard_material_new(0xffffff);
     rm->vertex_colors = true, rm->roughness = 1.0f;

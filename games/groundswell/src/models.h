@@ -9,7 +9,8 @@ extern bool gm_coarse; /* the next models built have fewer facets (people seen f
 t3_geometry *gm_tunic(void);
 t3_geometry *gm_sash(void); /* over a tunic of plain cloth: the people's colour */
 t3_geometry *gm_head(void);
-t3_geometry *gm_hair(int kind); /* 0 short, 1 long, 2 a bun: an instance's colour; 3 a straw hat */
+t3_geometry *gm_hair(int kind); /* 0 short, 1 long, 2 a bun, 4 short and a beard: an instance's colour; 3 a straw hat */
+t3_geometry *gm_gown(void);
 t3_geometry *gm_sleeve(void); /* the tunic's, over an arm */
 t3_geometry *gm_arm(void); /* hangs from the shoulder, at the origin */
 t3_geometry *gm_leg(void); /* hangs from the hip, at the origin */
@@ -20,14 +21,14 @@ t3_geometry *gm_pack(void);  /* on a person's back (the person's own space) */
 #define GM_HIP 0.44f
 #define GM_HIP_X 0.052f
 #define GM_SHOULDER 0.69f
-#define GM_SHOULDER_X 0.158f
+#define GM_SHOULDER_X 0.138f
 /* a home's model (view.c loads it): how high its flagpole stands from; half its width (its yard). Tiers 1 to 5 */
 float gm_home_top(int tier);
 float gm_home_half(int tier);
 /* the parts' feet, for the grounding check: corners (x, z) of what stands on the ground; the count */
 int gm_home_feet(int tier, float out[][2], int cap);
 /* what grows, on the foliage's picture: seed, another of the kind */
-enum { GM_OAK, GM_BIRCH, GM_APPLE, GM_SPRUCE, GM_PINE, GM_WILLOW, GM_BUSH, GM_TUFT, GM_LONG, GM_FERN, GM_STUMP, GM_WHEAT, GM_VEG, GM_FENCE, GM_KINDS };
+enum { GM_OAK, GM_BIRCH, GM_APPLE, GM_SPRUCE, GM_PINE, GM_WILLOW, GM_BUSH, GM_TUFT, GM_LONG, GM_FERN, GM_STUMP, GM_WHEAT, GM_VEG, GM_FENCE, GM_HEDGE, GM_KINDS };
 t3_geometry *gm_tree(int kind, int seed);
 t3_geometry *gm_rock(void);
 t3_geometry *gm_flowers(void);
@@ -42,6 +43,8 @@ t3_geometry *gm_tail(void);    /* the dog's, hung from where it grows (GM_TAIL) 
 #define GM_TAIL_Y 0.27f
 #define GM_TAIL_Z -0.17f
 t3_geometry *gm_washing(void);
+t3_geometry *gm_wash(void); /* the clothes on its line: their y 0 is at GM_LINE over the ground */
+#define GM_LINE 0.765f
 t3_geometry *gm_stick(void);
 t3_geometry *gm_bell(void);     /* hung from the origin */
 t3_geometry *gm_bellpost(void); /* a post with an arm, its bell hung at GM_BELL */

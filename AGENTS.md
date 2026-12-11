@@ -8,6 +8,7 @@ pinned in `scripts/deps.lock`, shipped as one dual GL + WebGPU cart (`build/cart
 | `games/groundswell/src/sim.c` | the rules (no engine calls): the land lattice and its slope rule, the water's flow, walkers, settlements and their fields, mana, the rally flag and the modes |
 | `games/groundswell/src/god.c` | a god that is not the player: the newcomer bot (the hints on the screen and nothing else), the hints, and the rival god, whose levels are the table `GOD`: a hand's speed, its rests, what it looks at, when it crosses the sea and when it fights; never anything the player does not have |
 | `tests/groundswell-matches.mjs` | whole matches, the newcomer bot against each rival: win rates and lengths |
+| `tests/groundswell-sea.mjs` | no grid or repeat in the sea, at every zoom (its picture against itself) |
 | `games/groundswell/src/models.c` | the people, beasts, trees, crops and flags, built in code |
 | `assets-src/` | what makes the assets: `homes.py` the homes (Blender, headless), `textures.sh` and `foliage.py` the photographed materials, `sounds.py` the sounds, `CREDITS.md` their sources (CC0 only) |
 | `games/groundswell/src/sound.c` | what is heard: the tune's layers, the alarm, the fight |
@@ -30,7 +31,7 @@ Rules for changes:
 - The look is real, and small: photographed stone, tile, thatch, leaf and turf in late golden sun, as a miniature seen
   through a long lens with a narrow band of focus. A place to want to live in; it darkens only when trouble comes.
   Steps in the land, the cursor and the people must read at a glance, whatever it costs the realism. Faction colour is on
-  clothes, flags and trim. Every picture in the README is refreshed with a change of the look (`scripts/make-art.sh`).
+  clothes, flags and trim. Every picture in the README is refreshed with a change of the look (`scripts/make-art.sh <set>`, a new set name each time).
   `showcase` (a debug command) sets the town the look is judged on.
 - No screen shake (the pad rumbles and the land moves); no strobe (every flash swells and fades).
 - Everything stands on the shown ground (`gv_ground`), never on the lattice's own height.

@@ -3,8 +3,10 @@
 //   wind   x how far it leans (m), y gusts a second, z the share its height counts, w the share its length (x) counts
 //   time   seconds
 //   at, eye  the ghosting: below
+//   wind.z under 0: cloth that hangs, swinging the more the lower it is; every cloth is shaded by its own ripples
+//   leaf   the leaves' picture, for the shape of their shadow (a cloth's is solid)
 export const name = 'gssway';
-export const params = { wind: 'vec4', time: 'float', at: 'vec4', eye: 'vec4' };
+export const params = { wind: 'vec4', time: 'float', at: 'vec4', eye: 'vec4', leaf: { texture: true, wrap: 'clamp', filter: 'linear', mipmaps: true } };
 
 // what stands between the eye and the cursor opens: at is the cursor's place and how wide round it, eye the way to the
 // eye and how far it is open (0: shut). How deep in the opening a place is: below 0 it is drawn
@@ -22,6 +24,10 @@ export function surface({ TSL, p, base, toLocal, worldPosition, caster }) {
   const run = positionGeometry.x.mul(p.wind.w).mul(5.0);
   const push = sin(p.time.mul(p.wind.y).mul(6.2832).sub(phase).sub(run)).add(sin(p.time.mul(p.wind.y).mul(15.3).add(phase.mul(2.3)).sub(run)).mul(0.35)).mul(p.wind.x).mul(free.mul(free));
   const position = base.position.add(toLocal(vec3(push, push.mul(0.12).mul(p.wind.w), push.mul(0.7))));
-  // (the sun through a leaf, and the sky all round it)
-  return caster ? { position } : { position, emissive: base.emissive.add(base.color.rgb.mul(TSL.vec3(0.60, 0.66, 0.30)).mul(p.wind.z)), mask: opening(TSL, p.at, p.eye).lessThan(0) };
+  // (a cloth's ripples, in light and shade: its normals stay as they hang)
+  const cloth = TSL.clamp(p.wind.w.add(p.wind.z.negate()), 0, 1);
+  const ripple = sin(p.time.mul(p.wind.y).mul(6.2832).sub(phase).sub(run).add(positionGeometry.y.mul(p.wind.w).mul(2.5)).add(0.9)).mul(0.22).mul(free.min(1)).add(0.94);
+  // (the sun through a leaf, and the sky all round it: the picture times the leaf's own colour, which the base's leaves out)
+  if (caster) return { position, mask: TSL.texture(p.leaf, TSL.uv()).a.greaterThan(0.36) };
+  return { position, emissive: base.emissive.add(base.color.rgb.mul(TSL.attribute('color', 'vec3')).mul(TSL.vec3(0.60, 0.66, 0.30)).mul(p.wind.z.max(0))), color: base.color.mul(TSL.vec4(vec3(TSL.mix(TSL.float(1), ripple, cloth)), 1)), mask: opening(TSL, p.at, p.eye).lessThan(0) };
 }

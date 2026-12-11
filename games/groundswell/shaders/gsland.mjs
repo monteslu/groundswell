@@ -1,7 +1,8 @@
 // Groundswell: the land, from photographs (assets/tex, CC0): meadow on the terraces, earth and rock where the ground
 // breaks into a bank, sand by the sea, and round the homes wheat at its different growths, ploughed strips and rows of
 // vegetables, hay meadow, paths worn from door to door. From world position and normal (no uv layout).
-//   gs (per vertex)  x a field's tile (0..1), y how open to the sky, z unused, w whose field
+//   gs (per vertex)  z the smooth field of levels the terraces are cut from (view.c), x and w the way it climbs (levels a
+//                    metre, along x and along z), y how open to the sky
 //   noise            a tiling noise (red); reach: the world seen from above, red the player's reach
 //   lay              a window on the world, 128 tiles wide and wrapping: red paths, green wheat (how ripe), blue tilled
 //                    ground, alpha hay
@@ -19,10 +20,19 @@ export const params = {
 
 export function surface({ TSL, p, base, caster }) {
   if (caster) return {};
-  const { positionWorld, normalWorld, attribute, texture, mix, smoothstep, vec2, vec3, vec4, float, sin, clamp, abs, max, normalize, cameraViewMatrix, dot } = TSL;
+  const { positionWorld, attribute, texture, mix, smoothstep, vec2, vec3, vec4, float, sin, clamp, abs, max, length, step, normalize, cameraViewMatrix, dot } = TSL;
   const P = positionWorld;
-  const up = normalWorld.y;
   const gs = attribute('gs', 'vec4');
+  // where on a step this is: the share of the way from one level to the next (a bank's foot at 0.32, its lip at 0.66), the
+  // way the bank faces, and how steep it is here, worked out to the pixel
+  const climb = vec2(gs.x, gs.w).toVar();
+  const rate = max(length(climb), 0.001).toVar();
+  const face = climb.div(rate).negate().toVar();
+  const way_ = gs.z.fract().toVar();
+  const u = clamp(way_.sub(0.32).div(0.34), 0, 1).toVar();
+  const tilt = u.mul(float(1).sub(u)).mul(17.6).mul(rate).mul(p.unit.x).toVar();
+  const nG = normalize(vec3(face.x.mul(tilt), 1, face.y.mul(tilt))).toVar();
+  const up = nG.y;
   const t = p.unit.w;
   const nA = texture(p.noise, P.xz.mul(0.031)).x.toVar();
   const nB = texture(p.noise, P.xz.mul(0.13).add(vec2(0.31, 0.17))).x.toVar();
@@ -41,28 +51,37 @@ export function surface({ TSL, p, base, caster }) {
   lush = mix(lush, vec3(0.300, 0.245, 0.135), smoothstep(6.4, 7.6, lv));
   lush = mix(lush, vec3(0.065, 0.200, 0.048), smoothstep(0.60, 0.36, nB.mul(0.55).add(nA.mul(0.45))).mul(0.55)); // clover in the hollows
   const turf = mix(ga.mul(vec3(0.62, 0.80, 0.34)), lush.mul(gl.mul(1.25).add(0.42)), 0.72);
-  // the banks: rock where it is steep, earth over and between, turf hanging over the lip
-  const side = vec2(P.x.add(P.z).mul(0.7071), P.y);
-  const wall = texture(p.rockc, side.mul(0.52)).rgb;
-  const soil = texture(p.soilc, mix(side.mul(0.7), P.xz.mul(0.62), smoothstep(0.80, 0.90, up))).rgb.toVar();
-  const earth = soil;
-  const fr = L.sub(0.02).fract().add(nB.sub(0.5).mul(0.26)).add(nC.sub(0.5).mul(0.28)).toVar();
-  let rock = mix(wall.mul(vec3(1.45, 1.30, 1.10)), earth.mul(vec3(1.45, 1.18, 0.88)), smoothstep(0.42, 0.66, fr));
-  rock = rock.mul(mix(float(0.62), float(1.06), smoothstep(0.0, 0.40, fr)));
-  // here and there the bank has slumped, and the turf has grown down over it
-  const slump = smoothstep(0.64, 0.80, nA.mul(0.35).add(nB.mul(0.65))).mul(0.60).toVar();
-  const bank = float(1).sub(smoothstep(0.80, 0.90, up.add(nC.sub(0.5).mul(0.06)))).toVar();
-  const hang = smoothstep(float(0.66).sub(slump), float(0.84).sub(slump), fr);
-  const bare = bank.mul(float(1).sub(hang)).toVar();
-  let col = mix(turf, rock, bare);
-  // each step is plain at a glance, grown over or not: the face in shade, the lip of it in the light
-  const lip = smoothstep(0.70, 0.86, L.sub(0.02).fract().add(nC.sub(0.5).mul(0.10))).toVar();
-  col = col.mul(mix(float(1), mix(float(0.66), float(1.0), lip), bank));
-  col = col.add(vec3(0.16, 0.17, 0.055).mul(bank.mul(lip)));
+  // the banks: earth and stone laid bare, the dark topsoil under the turf's lip, and the turf hanging ragged over it. The
+  // photograph goes on from the side the bank faces
+  const sx = smoothstep(0.35, 0.65, face.x.mul(face.x)).toVar();
+  const uvX = vec2(P.z, P.y).mul(0.62), uvZ = vec2(P.x.add(0.37), P.y).mul(0.62);
+  const wall = mix(texture(p.rockc, uvZ).rgb, texture(p.rockc, uvX).rgb, sx).toVar();
+  const along = mix(P.x, P.z, step(0.5, sx)).toVar();
+  const strand = texture(p.noise, vec2(along.mul(4.3), P.y.mul(0.9))).x.toVar();
+  const soil = texture(p.soilc, P.xz.mul(0.62)).rgb.toVar();
+  const h = u.toVar(); // up the face, 0 to 1
+  const lipAt = float(0.86).sub(strand.sub(0.35).mul(0.36)).sub(smoothstep(0.50, 0.75, nB).mul(0.30)).toVar();
+  const footAt = float(0.14).add(nC.sub(0.5).mul(0.26)).add(smoothstep(0.50, 0.25, nB).mul(0.18)).toVar();
+  const steep = smoothstep(0.35, 0.75, rate).toVar();
+  const bare = smoothstep(footAt.sub(0.05), footAt.add(0.07), h).mul(float(1).sub(smoothstep(lipAt.sub(0.025), lipAt.add(0.045), h))).mul(steep).toVar();
+  const bank = smoothstep(0.02, 0.2, h).mul(float(1).sub(smoothstep(0.80, 0.98, h))).mul(steep).toVar();
+  const wl = luma(wall).toVar();
+  const stony = smoothstep(0.10, 0.22, wl.add(nB.sub(0.5).mul(0.30))).toVar();
+  const clay = mix(vec3(0.150, 0.082, 0.040), vec3(0.265, 0.160, 0.085), smoothstep(0.1, 0.35, wl).mul(0.7).add(nC.mul(0.4)));
+  let rock = mix(clay, wall.mul(vec3(1.85, 1.70, 1.45)), stony);
+  rock = mix(rock, vec3(0.070, 0.044, 0.026).mul(strand.mul(1.1).add(0.6)), smoothstep(0.24, 0.0, lipAt.sub(h)).mul(0.62)); // (topsoil, in the lip's shade)
+  rock = rock.mul(mix(float(0.50), float(1.0), smoothstep(-0.05, 0.40, h)));
+  rock = mix(soil.mul(vec3(0.62, 0.60, 0.52)), rock, smoothstep(0.10, 0.34, h)); // (crumbled, where it runs out flat)
+  // the turf: in shade at a bank's foot, its lip in the light (the step, at a glance)
+  let sward = turf.mul(float(1).sub(smoothstep(-0.30, 0.02, way_.sub(0.32)).mul(steep).mul(0.30).mul(float(1).sub(smoothstep(0.30, 0.75, h)))));
+  const lip = smoothstep(0.62, 0.90, h).mul(float(1).sub(smoothstep(0.66, 0.86, way_))).mul(steep).toVar();
+  sward = sward.mul(lip.mul(0.28).add(1)).add(vec3(0.050, 0.050, 0.008).mul(lip));
+  sward = sward.mul(mix(float(1), strand.mul(0.9).add(0.45), bank.mul(0.7))); // (blades, where it hangs)
+  let col = mix(sward, rock, bare);
   // the shore
   const sand = texture(p.sandc, P.xz.mul(0.40)).rgb.mul(vec3(1.18, 1.06, 0.86));
   const shore = smoothstep(1.02, 0.70, L.add(nB.sub(0.5).mul(0.7))).toVar();
-  col = mix(col, sand.mul(mix(float(0.55), float(1.0), smoothstep(0.42, 0.70, L))), shore); // (wet by the water)
+  col = mix(col, sand.mul(mix(float(0.55), float(1.0), smoothstep(0.42, 0.70, L))), shore.mul(float(1).sub(bare.mul(0.75)))); // (wet by the water)
   col = mix(col, vec3(0.80, 0.83, 0.88), smoothstep(8.6, 9.6, L.add(nB.sub(0.5))).mul(smoothstep(0.6, 0.85, up)));
   // what is grown
   const lay = texture(p.lay, P.xz.mul(0.0078125)).toVar();
@@ -103,10 +122,10 @@ export function surface({ TSL, p, base, caster }) {
   const line = float(1).sub(smoothstep(0.0, 0.011, abs(rt.x.sub(0.502)))).mul(p.unit.y).mul(0.8);
   // the grain of it: turf's blades and the rock's faces, from the photographs' normals
   const gn = texture(p.grassn, P.xz.mul(0.43)).xy.mul(2).sub(1);
-  const rn = texture(p.rockn, side.mul(0.52)).xy.mul(2).sub(1);
+  const rn = texture(p.rockn, mix(uvZ, uvX, step(0.5, sx))).xy.mul(2).sub(1);
   const flatN = vec3(gn.x, float(0), gn.y).mul(mix(float(0.55), float(0.25), max(worn, shore)));
-  const sideN = vec3(rn.x.mul(0.7), rn.y, rn.x.mul(-0.7)).mul(0.9);
-  const nW = normalize(normalWorld.add(mix(flatN, sideN, bare)));
+  const sideN = vec3(face.y.mul(rn.x), rn.y, face.x.negate().mul(rn.x)).mul(0.95);
+  const nW = normalize(nG.add(mix(flatN, sideN, bare)));
   return {
     color: vec4(col.mul(base.color.rgb), 1),
     normal: normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz),

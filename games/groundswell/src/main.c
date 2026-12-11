@@ -575,6 +575,7 @@ static void tooltip(void) {
     snprintf(G.tip1, sizeof G.tip1, "%s%s", s->faction ? "Rival " : "", GS_TIER_NAME[s->tier]);
     if (G.tip1[0] >= 'a' && G.tip1[0] <= 'z') G.tip1[0] = (char)(G.tip1[0] - 32);
     if (!s->faction && gs_wants_room(g, o - 1)) snprintf(G.tip2, sizeof G.tip2, "full, and its people have nowhere to go");
+    else if (g->phase == GS_CLASH && s->pop <= 0) snprintf(G.tip2, sizeof G.tip2, "empty: its people have marched");
     else snprintf(G.tip2, sizeof G.tip2, "%d of %d people, %d of 24 fields", s->pop, gs_capacity(s->tier), s->fields);
     return;
   }
@@ -582,10 +583,10 @@ static void tooltip(void) {
     const gs_walker *w = &g->wk[G.ui.focus_walkers[i]];
     float dx = w->x - G.cur_x, dz = w->z - G.cur_z;
     if (dx * dx + dz * dz > 1.0f) continue;
-    static const char *const DOING[GS_W_STATES] = { "thinking", "going to settle", "looking for flat ground", "going to the flag", "leads your people", "joining another band",
+    static const char *const DOING[GS_W_STATES] = { "looking about", "going to settle", "looking for flat ground", "going to the flag", "leads your people", "joining another band",
                                                     "hunting the rival", "fighting", "storming a rival home" };
     snprintf(G.tip1, sizeof G.tip1, w->leader ? "The leader" : "%d %s", w->str, w->str == 1 ? "person" : "people");
-    snprintf(G.tip2, sizeof G.tip2, "%s", g->phase == GS_CLASH && w->state == GS_W_FLAG ? "marching to the hill" : g->phase != GS_CLASH && w->out > 85 * GS_TPS ? "weary: they need a home" : DOING[w->state]);
+    snprintf(G.tip2, sizeof G.tip2, "%s", g->phase == GS_CLASH && w->state == GS_W_FLAG ? "marching to the hill" : g->phase == GS_CLASH && w->state == GS_W_IDLE ? (fabsf(w->x - GS_MID) < 5 && fabsf(w->z - GS_MID) < 5 ? "holding the hill" : "looking for the rival") : g->phase != GS_CLASH && w->out > 85 * GS_TPS ? "weary: they need a home" : DOING[w->state]);
     return;
   }
   int fields, tier = gs_site(g, tx, tz, &fields);
