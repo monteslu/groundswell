@@ -345,7 +345,11 @@ static void build_water(const gs_world *g, int cx, int cz) {
       for (int dz = -1; dz <= 1; dz++)
         for (int dx = -1; dx <= 1; dx++)
           ground += (float)g->h[clampi(pz + dz, 0, GS_P - 1)][clampi(px + dx, 0, GS_P - 1)] * (float)((dx ? 1 : 2) * (dz ? 1 : 2)) / 16.0f;
-      float y, dep;
+      /* and over a wider round, for the water's colour: no step of the bed shows in it */
+      static const uint8_t G5[5] = { 1, 4, 6, 4, 1 };
+      float broad = 0, y, dep;
+      for (int dz = -2; dz <= 2; dz++)
+        for (int dx = -2; dx <= 2; dx++) broad += (float)g->h[clampi(pz + dz * 2, 0, GS_P - 1)][clampi(px + dx * 2, 0, GS_P - 1)] * (float)(G5[dz + 2] * G5[dx + 2]) / 256.0f;
       if (n > 0) {
         y = s / n * GV_UNIT, dep = y - ground * GV_UNIT, any = true;
         vx /= n, vz /= n;
@@ -354,7 +358,7 @@ static void build_water(const gs_world *g, int cx, int cz) {
       pos[k * 3] = (float)px - OFF, pos[k * 3 + 1] = y, pos[k * 3 + 2] = (float)pz - OFF;
       float sp = sqrtf(vx * vx + vz * vz);
       if (sp > 0.25f) vx *= 0.25f / sp, vz *= 0.25f / sp, sp = 0.25f;
-      wd[k * 4] = dep, wd[k * 4 + 1] = vx, wd[k * 4 + 2] = vz, wd[k * 4 + 3] = sp;
+      wd[k * 4] = dep, wd[k * 4 + 1] = vx, wd[k * 4 + 2] = vz, wd[k * 4 + 3] = n > 0 ? fmaxf(dep * 0.25f, y - broad * GV_UNIT) : 0;
     }
   for (int b = 0; b < WV; b++)
     for (int a = 0; a < WV; a++) {
@@ -2269,18 +2273,16 @@ void gv_init(cw_node root) {
       { "shallow", CW_SURFACE_COLOR, .value = { 0.20f, 0.56f, 0.49f, 1 } },
       { "deep", CW_SURFACE_COLOR, .value = { 0.010f, 0.120f, 0.215f, 1 } },
       { "sun", CW_SURFACE_VEC4, .value = { 0.5f, 0.7f, 0.3f, 0 } },
-      { "noise", CW_SURFACE_TEXTURE },
       { "ripples", CW_SURFACE_TEXTURE },
       { "sea", CW_SURFACE_TEXTURE },
       { "reach", CW_SURFACE_TEXTURE },
       { "unit", CW_SURFACE_VEC4, .value = { 0.78f, 0, 0, 0 } },
     };
-    cw_surface_register(&(cw_surface_desc){ .name = "gswater", .params = wp, .param_count = 8 });
+    cw_surface_register(&(cw_surface_desc){ .name = "gswater", .params = wp, .param_count = 7 });
     V.water_mat = t3_mesh_standard_material_new(0xffffff);
     V.water_mat->roughness = 0.42f, V.water_mat->metalness = 0;
     V.water_mat->transparent = true, V.water_mat->depth_write = true;
     cw_surface_apply(V.water_mat, "gswater");
-    cw_surface_set_texture(V.water_mat, "gswater", "noise", V.noise);
     cw_surface_set_texture(V.water_mat, "gswater", "ripples", V.ripples);
     cw_surface_set_texture(V.water_mat, "gswater", "sea", V.sea);
     cw_surface_set_texture(V.water_mat, "gswater", "reach", V.reach);
@@ -2301,7 +2303,7 @@ void gv_init(cw_node root) {
       t3_geometry *geo = t3_geometry_new();
       float p[12] = { rects[r][0], S, rects[r][1], rects[r][2], S, rects[r][1], rects[r][0], S, rects[r][3], rects[r][2], S, rects[r][3] };
       float nrm[12] = { 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0 };
-      float wd[16] = { 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0 };
+      float wd[16] = { 4, 0, 0, 4, 4, 0, 0, 4, 4, 0, 0, 4, 4, 0, 0, 4 };
       uint16_t idx[6] = { 0, 2, 1, 1, 2, 3 };
       t3_geometry_set_attribute(geo, T3_ATTR_POSITION, t3_attribute_new(T3_FLOAT32, p, 4, 3));
       t3_geometry_set_attribute(geo, T3_ATTR_NORMAL, t3_attribute_new(T3_FLOAT32, nrm, 4, 3));

@@ -20,7 +20,7 @@ export const params = {
 
 export function surface({ TSL, p, base, caster }) {
   if (caster) return {};
-  const { positionWorld, attribute, texture, mix, smoothstep, vec2, vec3, vec4, float, sin, clamp, abs, max, length, step, normalize, cameraViewMatrix, dot } = TSL;
+  const { positionWorld, attribute, texture, mix, smoothstep, vec2, vec3, vec4, float, sin, clamp, abs, max, min, length, step, normalize, cameraViewMatrix, dot } = TSL;
   const P = positionWorld;
   const gs = attribute('gs', 'vec4');
   // where on a step this is: the share of the way from one level to the next (a bank's foot at 0.32, its lip at 0.66), the
@@ -62,7 +62,8 @@ export function surface({ TSL, p, base, caster }) {
   const h = u.toVar(); // up the face, 0 to 1
   const lipAt = float(0.86).sub(strand.sub(0.35).mul(0.36)).sub(smoothstep(0.50, 0.75, nB).mul(0.30)).toVar();
   const footAt = float(0.14).add(nC.sub(0.5).mul(0.26)).add(smoothstep(0.50, 0.25, nB).mul(0.18)).toVar();
-  const steep = smoothstep(0.35, 0.75, rate).toVar();
+  const steep = smoothstep(0.35, 0.75, rate).mul(smoothstep(0.30, 0.55, L)).toVar(); // (none of it under the sea)
+  const deep = min(gs.z.add(0.30), L.add(0.4)).toVar(); // (the sea's bed shows as one soft slope, not its steps)
   const bare = smoothstep(footAt.sub(0.05), footAt.add(0.07), h).mul(float(1).sub(smoothstep(lipAt.sub(0.025), lipAt.add(0.045), h))).mul(steep).toVar();
   const bank = smoothstep(0.02, 0.2, h).mul(float(1).sub(smoothstep(0.80, 0.98, h))).mul(steep).toVar();
   const wl = luma(wall).toVar();
@@ -81,7 +82,7 @@ export function surface({ TSL, p, base, caster }) {
   // the shore
   const sand = texture(p.sandc, P.xz.mul(0.40)).rgb.mul(vec3(1.18, 1.06, 0.86));
   const shore = smoothstep(1.02, 0.70, L.add(nB.sub(0.5).mul(0.7))).toVar();
-  col = mix(col, sand.mul(mix(float(0.55), float(1.0), smoothstep(0.42, 0.70, L))), shore.mul(float(1).sub(bare.mul(0.75)))); // (wet by the water)
+  col = mix(col, sand.mul(mix(float(0.55), float(1.0), smoothstep(0.42, 0.70, deep))), shore.mul(float(1).sub(bare.mul(0.75)))); // (wet by the water)
   col = mix(col, vec3(0.80, 0.83, 0.88), smoothstep(8.6, 9.6, L.add(nB.sub(0.5))).mul(smoothstep(0.6, 0.85, up)));
   // what is grown
   const lay = texture(p.lay, P.xz.mul(0.0078125)).toVar();
@@ -106,14 +107,15 @@ export function surface({ TSL, p, base, caster }) {
   col = mix(col, wheat, wheatk.mul(0.95));
   // paths, yards and trodden corners
   const worn = smoothstep(0.30, 0.60, lay.x.add(rag.mul(0.8))).mul(smoothstep(0.6, 0.9, L)).toVar();
-  col = mix(col, soil.mul(vec3(1.75, 1.45, 1.10)), worn.mul(0.86));
+  col = mix(col, mix(soil.mul(vec3(1.75, 1.45, 1.10)), clay.mul(1.15), bank), worn.mul(0.86));
   // under the sea
   const web = texture(p.noise, P.xz.mul(0.31).add(vec2(t.mul(0.021), t.mul(0.013)))).x.sub(nB.mul(0.5).add(nC.mul(0.5)));
   const under = smoothstep(0.50, 0.25, L);
-  col = col.add(vec3(0.30, 0.30, 0.22).mul(smoothstep(0.10, 0.0, abs(web))).mul(under).mul(smoothstep(-2.6, 0.2, L)).mul(0.5));
-  col = mix(col, vec3(0.055, 0.105, 0.105), smoothstep(0.4, -2.6, L).mul(0.8));
+  col = mix(col, sand.mul(0.62), smoothstep(0.50, 0.30, L).mul(0.85));
+  col = col.add(vec3(0.30, 0.30, 0.22).mul(smoothstep(0.10, 0.0, abs(web))).mul(under).mul(smoothstep(-2.6, 0.2, deep)).mul(0.5));
+  col = mix(col, vec3(0.055, 0.105, 0.105), smoothstep(0.4, -2.2, deep).mul(0.85));
   // the light the ground sees of the sky
-  col = col.mul(clamp(gs.y, 0.60, 1.18));
+  col = col.mul(mix(float(1), clamp(gs.y, 0.60, 1.18), smoothstep(0.30, 0.55, L)));
   // the reach
   const rt = texture(p.reach, P.xz.mul(0.00390625).add(0.5)).toVar();
   const far = smoothstep(0.52, 0.44, rt.x).mul(p.unit.z).mul(p.unit.y);
@@ -125,7 +127,7 @@ export function surface({ TSL, p, base, caster }) {
   const rn = texture(p.rockn, mix(uvZ, uvX, step(0.5, sx))).xy.mul(2).sub(1);
   const flatN = vec3(gn.x, float(0), gn.y).mul(mix(float(0.55), float(0.25), max(worn, shore)));
   const sideN = vec3(face.y.mul(rn.x), rn.y, face.x.negate().mul(rn.x)).mul(0.95);
-  const nW = normalize(nG.add(mix(flatN, sideN, bare)));
+  const nW = normalize(mix(vec3(0, 1, 0), nG, smoothstep(0.25, 0.50, L)).add(mix(flatN, sideN, bare)));
   return {
     color: vec4(col.mul(base.color.rgb), 1),
     normal: normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz),

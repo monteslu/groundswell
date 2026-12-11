@@ -17,6 +17,11 @@ const opening = (TSL, at, eye) => {
   return at.w.mul(eye.w).mul(smoothstep(0.7, 1.1, near)).sub(d.sub(eye.xyz.mul(near)).length()).toVar();
 };
 
+// the caster's program draws two things: the sun's shadow map (its camera orthographic), where all of it counts, and the
+// view's own depth before the picture, where what is opened must be left out, or nothing behind it is drawn and the
+// opening is black
+const casts = (TSL, at, eye) => TSL.cameraProjectionMatrix.element(2).w.greaterThan(-0.5).or(opening(TSL, at, eye).lessThan(0));
+
 export function surface({ TSL, p, base, toLocal, worldPosition, caster }) {
   const { vec3, sin, positionGeometry, clamp } = TSL;
   const free = clamp(positionGeometry.y.mul(p.wind.z).add(positionGeometry.x.mul(p.wind.w)), 0, 1.4);
@@ -28,6 +33,6 @@ export function surface({ TSL, p, base, toLocal, worldPosition, caster }) {
   const cloth = TSL.clamp(p.wind.w.add(p.wind.z.negate()), 0, 1);
   const ripple = sin(p.time.mul(p.wind.y).mul(6.2832).sub(phase).sub(run).add(positionGeometry.y.mul(p.wind.w).mul(2.5)).add(0.9)).mul(0.22).mul(free.min(1)).add(0.94);
   // (the sun through a leaf, and the sky all round it: the picture times the leaf's own colour, which the base's leaves out)
-  if (caster) return { position, mask: TSL.texture(p.leaf, TSL.uv()).a.greaterThan(0.36) };
-  return { position, emissive: base.emissive.add(base.color.rgb.mul(TSL.attribute('color', 'vec3')).mul(TSL.vec3(0.60, 0.66, 0.30)).mul(p.wind.z.max(0))), color: base.color.mul(TSL.vec4(vec3(TSL.mix(TSL.float(1), ripple, cloth)), 1)), mask: opening(TSL, p.at, p.eye).lessThan(0) };
+  if (caster) return { position, mask: TSL.texture(p.leaf, TSL.uv()).a.greaterThan(0.36).and(casts(TSL, p.at, p.eye)) };
+  return { position, emissive: base.emissive.add(base.color.rgb.mul(TSL.attribute('color', 'vec3')).mul(TSL.vec3(0.60, 0.66, 0.30)).mul(p.wind.z.max(0))), color: base.color.mul(TSL.vec4(vec3(TSL.mix(TSL.float(1), ripple, cloth)), 1)), mask: opening(TSL, p.at, p.eye).lessThan(0).and(TSL.texture(p.leaf, TSL.uv()).a.greaterThan(0.02)) };
 }

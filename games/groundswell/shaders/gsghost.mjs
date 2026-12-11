@@ -11,8 +11,13 @@ const opening = (TSL, at, eye) => {
   return at.w.mul(eye.w).mul(smoothstep(0.7, 1.1, near)).sub(d.sub(eye.xyz.mul(near)).length()).toVar();
 };
 
+// the caster's program draws two things: the sun's shadow map (its camera orthographic), where all of it counts, and the
+// view's own depth before the picture, where what is opened must be left out, or nothing behind it is drawn and the
+// opening is black
+const casts = (TSL, at, eye) => TSL.cameraProjectionMatrix.element(2).w.greaterThan(-0.5).or(opening(TSL, at, eye).lessThan(0));
+
 export function surface({ TSL, p, base, caster }) {
-  if (caster) return {};
+  if (caster) return { mask: casts(TSL, p.at, p.eye) };
   const o = opening(TSL, p.at, p.eye);
   // (its rim is lit, so it reads as the god's own lens and not as a hole in the roof)
   return { mask: o.lessThan(0), emissive: base.emissive.add(TSL.vec3(0.9, 0.8, 0.55).mul(TSL.smoothstep(-0.07, -0.02, o)).mul(p.eye.w)) };
