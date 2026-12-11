@@ -5,12 +5,12 @@ anyone an order. You raise and lower the land, and your people find the flat gro
 fields, and spread. Plant the rally flag and they come to it. Across the sea another god is doing the same for its own
 people, and the world is not big enough for both.
 
-![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/vale-1.jpg)
+![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/hearth-1.jpg)
 
 | | |
 |---|---|
-| ![Close: the people of a homestead and their children](games/groundswell/art/vale-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/vale-3.jpg) |
-| ![The Groundswell: everyone left fights for the hill in the middle of the world](games/groundswell/art/vale-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/vale-5.jpg) |
+| ![Close: the people of a homestead and their children](games/groundswell/art/hearth-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/hearth-3.jpg) |
+| ![The Groundswell: everyone left fights for the hill in the middle of the world](games/groundswell/art/hearth-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/hearth-5.jpg) |
 
 It ships as one cart, `groundswell.wasc`: the same file runs on WebGPU where a host has it and on GL where it does
 not. It is played on a pad (a touch host draws one on screen).

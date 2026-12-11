@@ -51,3 +51,16 @@ models/home4b.glb
 models/home4c.glb
 models/home5b.glb
 models/home5c.glb
+sound/bark.ogg
+sound/bell.ogg
+sound/birds.ogg
+sound/clash0.ogg
+sound/clash1.ogg
+sound/clash2.ogg
+sound/door.ogg
+sound/earth.ogg
+sound/horn.ogg
+sound/sea.ogg
+sound/tune_base.ogg
+sound/tune_dread.ogg
+sound/tune_lead.ogg

@@ -38,6 +38,10 @@ t3_geometry *gm_bucket(void);
 t3_geometry *gm_dog(void); /* the beasts stand on y 0 beside a person one tall, looking along +z */
 t3_geometry *gm_sheep(void);
 t3_geometry *gm_hen(void);
+t3_geometry *gm_tail(void);    /* the dog's, hung from where it grows (GM_TAIL) */
+#define GM_TAIL_Y 0.27f
+#define GM_TAIL_Z -0.17f
+t3_geometry *gm_washing(void);
 t3_geometry *gm_stick(void);
 t3_geometry *gm_bell(void);     /* hung from the origin */
 t3_geometry *gm_bellpost(void); /* a post with an arm, its bell hung at GM_BELL */

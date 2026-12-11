@@ -54,6 +54,7 @@ void gv_joints(int old, float *hips, float *shoulders, int *checked);
 void gv_poses(bool on, float x, float z); /* every pose, held still (debug) */
 void gv_scale(int which); /* people against buildings, trees and land (debug): 0, 1, 2 */
 void gv_zoom(float z);                     /* the eye this much nearer (debug: 1 the game's own) */
+void gv_trouble(bool *alarm, bool *fight); /* in view: a home has just taken fright; blows are being struck */
 float gv_mood(void); /* how much trouble is in view, 0..1 (the picture cools with it) */
 int gv_villagers(void);
 void gv_part(const char *what, bool on); /* a part of the picture on or off, to see what it costs (tests) */ /* people at home shown out in their fields (the last frame) */

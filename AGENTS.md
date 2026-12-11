@@ -9,7 +9,8 @@ pinned in `scripts/deps.lock`, shipped as one dual GL + WebGPU cart (`build/cart
 | `games/groundswell/src/god.c` | a god that is not the player: the newcomer bot (the hints on the screen and nothing else), the hints, and the rival god, whose levels are the table `GOD`: a hand's speed, its rests, what it looks at, when it crosses the sea and when it fights; never anything the player does not have |
 | `tests/groundswell-matches.mjs` | whole matches, the newcomer bot against each rival: win rates and lengths |
 | `games/groundswell/src/models.c` | the people, beasts, trees, crops and flags, built in code |
-| `assets-src/` | what makes the assets: `homes.py` the homes (Blender, headless), `textures.sh` and `foliage.py` the photographed materials, `CREDITS.md` their sources (CC0 only) |
+| `assets-src/` | what makes the assets: `homes.py` the homes (Blender, headless), `textures.sh` and `foliage.py` the photographed materials, `sounds.py` the sounds, `CREDITS.md` their sources (CC0 only) |
+| `games/groundswell/src/sound.c` | what is heard: the tune's layers, the alarm, the fight |
 | `games/groundswell/src/miniature.c` | the miniature blur: a pass of the engine's post chain |
 | `games/groundswell/src/soak.c` | `groundswell_soak`: the rules with no window (native), what `tests/groundswell-rules.mjs` runs |
 | `games/groundswell/src/view.c` | the 3D view: the land's chunks easing to the lattice, the water, people, homes, trees, the cursor, the settle preview, the walkers' ways |

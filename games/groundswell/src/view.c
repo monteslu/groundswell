@@ -89,7 +89,7 @@ static struct {
   float reach_show;
   bool first;
   /* instanced things */
-  t3_instanced_mesh *body, *smock, *sash, *head, *arms, *sleeve, *legs, *hair[4], *spear, *hoe, *sheaf, *pack, *bucket, *blob, *fork, *dog, *bell, *bellpost, *doorway, *sheep, *hen, *stick, *grave, *flowers, *gull, *wing, *boat;
+  t3_instanced_mesh *body, *smock, *sash, *head, *arms, *sleeve, *legs, *hair[4], *spear, *hoe, *sheaf, *pack, *bucket, *blob, *fork, *dog, *tail, *washing, *bell, *bellpost, *doorway, *sheep, *hen, *stick, *grave, *flowers, *gull, *wing, *boat;
   t3_instanced_mesh *pole, *cloth;
   t3_instanced_mesh *rock;
   t3_instanced_mesh *dots, *rings_im, *puff_add, *puff_dust;
@@ -699,7 +699,7 @@ static void person(const figure *f0) {
   static const t3_color TROUSERS[4] = { { 1, 1, 1 }, { 0.45f, 0.50f, 0.65f }, { 1.2f, 1.25f, 1.3f }, { 0.55f, 0.45f, 0.40f } };
   t3_color skin = SKIN[(id >> 3) % 5];
   /* at home a good half wear undyed cloth, cream, linen, olive or grey, with a sash of the people's colour; whoever marches wears it all */
-  static const t3_color CLOTH[5] = { { 0.90f, 0.82f, 0.62f }, { 0.86f, 0.62f, 0.24f }, { 0.80f, 0.70f, 0.54f }, { 0.72f, 0.72f, 0.72f }, { 0.96f, 0.93f, 0.86f } }; /* (none of it near a skin's colour) */
+  static const t3_color CLOTH[5] = { { 0.20f, 0.30f, 0.11f }, { 0.70f, 0.50f, 0.05f }, { 0.28f, 0.33f, 0.40f }, { 0.34f, 0.20f, 0.36f }, { 0.80f, 0.83f, 0.84f } }; /* (none of it near a skin's colour) */
   t3_color cloth = fc;
   if (f->home && hash2((int)id, 53) < 0.58f) {
     t3_color k = CLOTH[(id >> 4) % 5];
@@ -801,9 +801,9 @@ static void frame_walkers(const gs_world *g, float alpha) {
     }
     /* a band of many carries its people's banner; the leader's is gold */
     if ((w->leader || w->str >= 14) && nb < 96) {
-      float y = gv_ground(wx, wz), hgt = w->leader ? 2.9f : 2.3f;
+      float y = gv_ground(wx, wz), hgt = w->leader ? 1.7f : 1.35f;
       put(V.pole, GS_MAX_SETTLE + 8 + nb, wx, y, wz, 1, hgt, 1, 0, rgb(1, 1, 1));
-      float cl = w->leader ? 1.05f : 0.70f;
+      float cl = w->leader ? 0.62f : 0.46f;
       put(V.cloth, GS_MAX_SETTLE + 8 + nb, wx, y + hgt - 0.26f * cl, wz, cl, cl, cl, V.yaw + PI * 0.12f, w->leader ? rgb(1.0f, 0.62f, 0.06f) : FACTION[w->faction]);
       nb++;
     }
@@ -859,7 +859,8 @@ static int crop_of(const gs_world *g, int x, int z) {
   int dx = x - s->tx, dz = z - s->tz, quarter = (dx > 0 || (dx == 0 && dz > 0)) + 2 * (dz > 0 || (dz == 0 && dx < 0));
   for (int q = -1; q <= 1; q++)
     for (int e = -1; e <= 1; e++)
-      if (g->occ[z + q][x + e]) return hash2(x * 5 + 1, z * 3) < 0.30f ? 2 : -1;
+      if (g->occ[z + q][x + e]) return dx + dz > 0 ? -1 : hash2(x * 5 + 1, z * 3) < 0.40f ? 2 : -1;
+  if (dx + dz >= 2 && dx >= 0 && dz >= 0) return -1; /* the lawn, on the side that faces the eye */
   float kind = hash2(s->tx * 4 + quarter, s->tz * 4 + quarter * 3);
   return kind < 0.46f ? 1 : kind < 0.72f ? 2 : kind < 0.86f ? 3 : 0;
 }
@@ -928,6 +929,7 @@ static int NLEFT, LEFT_I;
  * folk take up pitchforks and stand before the door. It lifts some seconds after the last of them has gone. */
 #define ALARM_R 9.0f
 static struct { bool on; float t0, t1, seen, ex, ez, taken; int32_t born; } AL[GS_MAX_SETTLE]; /* taken: when it last changed hands */
+static bool FRIGHT, BLOWS;
 static float MOOD; /* how much trouble is in view, 0..1 */
 static void frame_alarms(const gs_world *g, float dt) {
   static float next;
@@ -960,11 +962,15 @@ static void frame_alarms(const gs_world *g, float dt) {
       } else if (AL[i].on && V.time - AL[i].seen > 4) AL[i].on = false, AL[i].t1 = V.time;
     }
   }
+  FRIGHT = BLOWS = false;
   for (int i = 0; i < g->nst; i++)
-    if (g->st[i].alive && AL[i].on && near_view((float)g->st[i].tx, (float)g->st[i].tz, 14)) most = 1;
+    if (g->st[i].alive && AL[i].on && near_view((float)g->st[i].tx, (float)g->st[i].tz, 14)) most = 1, FRIGHT = FRIGHT || V.time - AL[i].t0 < 12, BLOWS = BLOWS || g->st[i].siege > 0;
+  for (int k = 0; k < g->nwk && !BLOWS; k++)
+    if (g->wk[k].alive && (g->wk[k].state == GS_W_BATTLE || g->wk[k].state == GS_W_SIEGE) && near_view(g->wk[k].x, g->wk[k].z, 14)) BLOWS = true;
   MOOD += (most - MOOD) * fminf(1, dt * (most > MOOD ? 1.2f : 0.35f));
 }
 float gv_mood(void) { return MOOD; }
+void gv_trouble(bool *alarm, bool *fight) { *alarm = FRIGHT, *fight = BLOWS; }
 /* what an alarm makes of a figure that was at its ease at t0: its fright, then the door, or a stand before it. false: it
  * is indoors. k: which of the home's it is */
 static bool alarmed(const gs_settle *s, int i, figure *f, int k, bool child, float edge) {
@@ -995,6 +1001,10 @@ static bool alarmed(const gs_settle *s, int i, figure *f, int k, bool child, flo
   return true;
 }
 static void beast(t3_instanced_mesh *im, int *n, int cap, float x, float z, float yaw, float s, float hop, t3_color c) {
+  if (*n < cap && im == V.dog) {
+    float cs = cosf(yaw), sn = sinf(yaw);
+    put_q(V.tail, *n, x + sn * GM_TAIL_Z * s, gv_ground(x, z) + hop + GM_TAIL_Y * s, z + cs * GM_TAIL_Z * s, t3_quat_from_euler((t3_euler){ 0, yaw + (hop < -0.01f ? 0.05f : 0.55f) * sinf(V.time * (hop < -0.01f ? 1.5f : 15.0f) + x * 3), 0, 0 }), s, s, s, c);
+  }
   if (*n < cap) put_q(im, (*n)++, x, gv_ground(x, z) + hop, z, t3_quat_from_euler((t3_euler){ 0, yaw, 0, 0 }), s, s, s, c);
 }
 #define DOGS 200
@@ -1004,7 +1014,7 @@ static bool green_of(const gs_world *g, int i, float edge, float *a, float *cx, 
   const gs_settle *s = &g->st[i];
   for (int q = 0; q < 21; q++) {
     *a = PI * 0.25f + SIDE[q % 7] + (hash2(s->tx * 3, s->tz) - 0.5f) * 0.4f;
-    float d = edge + 1.7f + 0.9f * (float)(q / 7);
+    float d = edge + 1.15f + 0.8f * (float)(q / 7);
     *cx = (float)s->tx + 0.5f + cosf(*a) * d, *cz = (float)s->tz + 0.5f + sinf(*a) * d;
     if (*cx < 4 || *cz < 4 || *cx > GS_W - 4 || *cz > GS_W - 4) continue;
     bool room = true;
@@ -1030,8 +1040,8 @@ static void home_scene(const gs_world *g, int i, float edge, int kids) {
   if (AL[i].taken > 0 && V.time - AL[i].taken < 45) { /* it has fallen: the stick lies where it dropped, and the dog waits */
     if (room) {
       float px = cx + tx_ * 0.4f, pz = cz + tz_ * 0.4f;
-      beast(V.dog, &P_DOG, DOGS, px, pz, atan2f(hx - px, hz - pz), PERSON, 0, rgb(1, 1, 1));
-      put_q(V.stick, P_STICK++, px + 0.4f, gv_ground(px + 0.4f, pz + 0.2f) + 0.03f, pz + 0.2f, t3_quat_from_euler((t3_euler){ 1.57f, 0.7f, 0, T3_YXZ }), 1, 1, 1, rgb(1, 1, 1));
+      beast(V.dog, &P_DOG, DOGS, px, pz, atan2f(hx - px, hz - pz) + 0.5f, PERSON, V.time - AL[i].taken > 9 ? -0.085f : 0, rgb(1, 1, 1)); /* (it lies down) */
+      put_q(V.stick, P_STICK++, px + 0.22f, gv_ground(px + 0.22f, pz + 0.1f) + 0.02f, pz + 0.1f, t3_quat_from_euler((t3_euler){ 1.57f, 0.7f, 0, T3_YXZ }), 1, 1, 1, rgb(1, 1, 1));
     }
     return;
   }
@@ -1255,7 +1265,7 @@ static void frame_villagers(const gs_world *g) {
     if (!near_view(GRAVE[k].x, GRAVE[k].z, VIEW_R - 4)) continue;
     int gx = (int)GRAVE[k].x, gz = (int)GRAVE[k].z;
     if (g->w[gz][gx] > 0.02f || g->occ[gz][gx]) continue;
-    put(V.grave, ng++, GRAVE[k].x, gv_ground(GRAVE[k].x, GRAVE[k].z), GRAVE[k].z, 0.9f, 0.9f, 0.9f, GRAVE[k].yaw, rgb(1, 1, 1));
+    put(V.grave, ng++, GRAVE[k].x, gv_ground(GRAVE[k].x, GRAVE[k].z), GRAVE[k].z, 0.75f, 0.75f, 0.75f, GRAVE[k].yaw, rgb(1, 1, 1));
     float age = V.time - GRAVE[k].t;
     if (age > 6 && age < 150 && MOOD < 0.3f) {
       figure f = { GRAVE[k].x + sinf(GRAVE[k].yaw) * 0.75f, GRAVE[k].z + cosf(GRAVE[k].yaw) * 0.75f, GRAVE[k].yaw + PI, -1, GRAVE[k].faction, CARRY_NONE, 0, 1, (uint32_t)(k * 53 + 11), true };
@@ -1268,6 +1278,7 @@ static void frame_villagers(const gs_world *g) {
   /* what the fallen left lying: a cap, for a while */
   for (int k = 0; k < NLEFT; k++)
     if (V.time - LEFT[k].t < 90 && near_view(LEFT[k].x, LEFT[k].z, 18) && P_HAIR[3] < MAX_PEOPLE) put_q(V.hair[3], P_HAIR[3]++, LEFT[k].x, gv_ground(LEFT[k].x, LEFT[k].z) - 0.50f, LEFT[k].z, t3_quat_from_euler((t3_euler){ 0, LEFT[k].yaw, 0, 0 }), PERSON, PERSON, PERSON, rgb(1, 1, 1));
+  V.tail->count = P_DOG, upload(V.tail);
   V.bell->count = V.bellpost->count = P_BELL, V.doorway->count = P_DOORWAY, upload(V.bell), upload(V.bellpost), upload(V.doorway);
   V.dog->count = P_DOG, V.sheep->count = P_SHEEP, V.hen->count = P_HEN, V.stick->count = P_STICK, V.fork->count = P_FORK;
   upload(V.dog), upload(V.sheep), upload(V.hen), upload(V.stick), upload(V.fork);
@@ -1352,7 +1363,7 @@ static void frame_buildings(const gs_world *g, const gv_ui *ui, float dt) {
     const gs_settle *s = &g->st[i];
     if (!s->alive) { V.bscale[i] = 0; continue; }
     /* a new settlement rises; a new tier swells and settles */
-    if (V.bborn[i] != s->born) V.bborn[i] = s->born, V.bscale[i] = V.first ? 1 : 0.05f;
+    if (V.bborn[i] != s->born) V.bborn[i] = s->born, V.bscale[i] = V.first || (AL[i].taken > 0 && V.time - AL[i].taken < 2) ? 1 : 0.05f; /* (one that was stormed still stands) */
     V.bscale[i] = fminf(1, V.bscale[i] + dt * 1.6f);
     float age = (float)((int32_t)g->tick - s->tier_t) / GS_TPS;
     float swell = age < 0.9f ? 1 + 0.10f * sinf(age / 0.9f * PI) : 1;
@@ -1435,9 +1446,11 @@ static void frame_trees(const gs_world *g) {
   V.flowers->count = 0;
   float R = VIEW_R + 2;
   memset(GREEN, 0, sizeof GREEN);
+  int nw = 0;
   for (int i = 0; i < g->nst; i++) {
     float ga, gx, gz;
     if (!g->st[i].alive || g->st[i].tier < 2 || !near_view((float)g->st[i].tx, (float)g->st[i].tz, R + 4) || !green_of(g, i, gm_home_half(g->st[i].tier) * HOME_S + 0.12f, &ga, &gx, &gz)) continue;
+    if (nw < DOGS && Z < 1.4f) { float wx = gx + sinf(ga) * 2.1f - cosf(ga) * 0.5f, wz = gz - cosf(ga) * 2.1f - sinf(ga) * 0.5f; if (wx > 2 && wz > 2 && wx < GS_W - 2 && wz < GS_W - 2 && g->w[(int)wz][(int)wx] < 0.01f && fabsf(gv_ground(wx, wz) - gv_ground(gx, gz)) < 0.05f) put(V.washing, nw++, wx, gv_ground(wx, wz), wz, 0.82f, 0.82f, 0.82f, PI * 0.5f - ga + 0.3f, rgb(1, 1, 1)); }
     for (int e = 0; e < 9; e++) GREEN[(int)gz - 1 + e / 3][(int)gx - 1 + e % 3] = 1;
   }
   int x0 = clampi((int)(V.tree_cx - R), 1, GS_W - 2), x1 = clampi((int)(V.tree_cx + R), 1, GS_W - 2);
@@ -1484,7 +1497,7 @@ static void frame_trees(const gs_world *g) {
           if (crop == 2 && Z < 1.25f)
             for (int q = 0; q < 6; q++) put_row(GROW[20], &n[20], (float)x + 0.25f + 0.5f * (float)(q & 1), (float)z + 0.17f + 0.33f * (float)(q >> 1), 0.6f + 0.4f * how, 0, t);
           /* its bounds: a hedge, or rails, with a gap left for the lane */
-          float style = hash2(s->tx, s->tz * 3);
+          float style = crop < 0 ? 0.6f : hash2(s->tx, s->tz * 3); /* (rails about a lawn) */
           for (int side = 0; side < 4 && style < 0.85f && s->tier >= 2 && !beside; side++) {
             int ox = side == 0 ? -1 : side == 1 ? 1 : 0, oz = side == 2 ? -1 : side == 3 ? 1 : 0;
             if (g->claim[z + oz][x + ox] || g->w[z + oz][x + ox] > 0.01f) continue;
@@ -1522,6 +1535,7 @@ static void frame_trees(const gs_world *g) {
       else if (c < 0.93f) GROWN_AT(18, px, pz, 1.0f, t);
     }
   for (int k = 0; k < GROWN; k++) GROW[k]->count = n[k], upload(GROW[k]);
+  V.washing->count = nw, upload(V.washing);
   V.rock->count = rocks, upload(V.rock);
   upload(V.flowers);
   V.ntrees = V.c_trees = total;
@@ -2222,6 +2236,8 @@ void gv_init(cw_node root) {
   V.flowers = inst_lit("Flowers", gm_flowers(), 0.9f, 600, false, true, NULL);
   V.gull = inst_lit("Gulls", gm_gull(), 0.8f, 8, true, true, NULL), V.wing = inst_lit("Wings", gm_wing(), 0.8f, 16, true, true, NULL);
   V.boat = inst_lit("Boats", gm_boat(), 0.8f, 6, true, true, NULL);
+  V.tail = inst_lit("Tails", gm_tail(), 0.98f, DOGS, false, true, NULL);
+  V.washing = inst_lit("Washing", gm_washing(), 0.95f, DOGS, true, true, NULL);
   V.bell = inst_lit("Bells", gm_bell(), 0.6f, DOGS, true, true, NULL);
   V.bellpost = inst_lit("BellPosts", gm_bellpost(), 0.95f, DOGS, true, true, NULL);
   V.doorway = inst_lit("Doorways", gm_doorway(), 0.95f, DOGS, false, true, NULL);

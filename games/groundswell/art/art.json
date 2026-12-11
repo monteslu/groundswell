@@ -5,10 +5,10 @@
   "logo": "logo.png",
   "title": "title.jpg",
   "screenshots": [
-    { "path": "vale-1.jpg", "label": "A town by the shore: castles, tiled houses and the people at work in their fields" },
-    { "path": "vale-2.jpg", "label": "Close: the people of a homestead, their children and their dog" },
-    { "path": "vale-3.jpg", "label": "Wide: the whole shore and its villages" },
-    { "path": "vale-4.jpg", "label": "The Groundswell: a hill heaved up out of the sea, and everyone left in the world fighting for it" },
-    { "path": "vale-5.jpg", "label": "The overview map of the world: two islands, two peoples" }
+    { "path": "hearth-1.jpg", "label": "A town by the shore: castles, tiled houses and the people at work in their fields" },
+    { "path": "hearth-2.jpg", "label": "Close: the people of a homestead, their children and their dog" },
+    { "path": "hearth-3.jpg", "label": "Wide: the whole shore and its villages" },
+    { "path": "hearth-4.jpg", "label": "The Groundswell: a hill heaved up out of the sea, and everyone left in the world fighting for it" },
+    { "path": "hearth-5.jpg", "label": "The overview map of the world: two islands, two peoples" }
   ]
 }

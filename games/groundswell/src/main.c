@@ -32,6 +32,7 @@
 #include "hud.h"
 #include "pad_prompts.h"
 #include "sim.h"
+#include "sound.h"
 #include "view.h"
 
 #ifndef GROUNDSWELL_AUTOPILOT
@@ -620,6 +621,9 @@ static void render(void *u, double alpha) {
     const char *mt = cw_test_env("GROUNDSWELL_MINI");
     bool mini = (mt ? *mt != '0' : G.mini) && (int)cw_quality_get() >= (int)CW_QUALITY_MEDIUM && G.focus != F_OVERVIEW;
     float mood = gv_mood();
+    bool alarm, fight;
+    gv_trouble(&alarm, &fight);
+    gm_sound(G.in_match ? mood : 0, alarm && G.in_match, fight && G.in_match, G.d_shaped, G.d_taken1, dt);
     cw_pipeline_set_scene_exposure(cw_pipeline_of(cw_scene_app_tree()), (float[3]){ 1.0f - 0.26f * mood, 1.0f - 0.17f * mood, 1.0f - 0.02f * mood });
     gm_miniature(mini, gv_focus(&G.ui, dt), 1.0f + 0.55f * (1.0f - G.zoom) * (G.zoom < 1 ? 0.4f : 0.6f), fmaxf(mood, fminf(1, (1 - G.zoom) * 1.67f)), dt);
   }
@@ -925,6 +929,7 @@ static void init(void *u) {
   cw_shell_init(&(cw_shell_desc){ .title = "GROUNDSWELL", .subtitle = "shape the land, and they will come", .max_players = 1, .prompts_setting = true, .start = start,
                                   .quit = shell_quit, .draw_background = draw_background, .pause_items = { PAUSE_ITEMS[0], PAUSE_ITEMS[1] },
                                   .pause_item = pause_item, .settings_items = SETTINGS, .settings_item_count = 2, .menu_update = menu_update, .font = serif, .accent = (cw_color){ 1.0f, 0.80f, 0.42f, 1 } });
+  gm_sound_init();
   cw_quality_full_resolution(true);
   cw_post_settings *ps = cw_pipeline_settings(cw_pipeline_of(cw_scene_app_tree()));
   gm_miniature_init(cw_pipeline_of(cw_scene_app_tree()));

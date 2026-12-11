@@ -21,3 +21,5 @@ All of it is CC0 (public domain), from [Poly Haven](https://polyhaven.com).
 The files under `games/groundswell/assets/tex` are made from these by `textures.sh` and `foliage.py`. The homes under
 `games/groundswell/assets/models` are this game's own, built by `homes.py`; the people, the beasts and the trees are
 its own too, built in code (`games/groundswell/src/models.c`).
+
+The sounds under `games/groundswell/assets/sound` are the game's own: `sounds.py` makes every one of them, the tune too.

@@ -202,8 +202,8 @@ t3_geometry *gm_sheaf(void) {
   return done();
 }
 t3_geometry *gm_pack(void) {
-  ball(0, 0.60f, -0.115f, 0.085f, 0.115f, 0.060f, 8, 0, 0, 0, rgb(0.26f, 0.14f, 0.06f), rgb(0.55f, 0.34f, 0.15f));
-  box(0, 0.70f, -0.115f, 0.24f, 0.065f, 0.070f, 0, rgb(0.72f, 0.62f, 0.44f)); /* a bedroll */
+  ball(0, 0.60f, -0.115f, 0.085f, 0.115f, 0.060f, 8, 0, 0, 0, rgb(0.14f, 0.08f, 0.04f), rgb(0.26f, 0.16f, 0.08f));
+  box(0, 0.70f, -0.115f, 0.24f, 0.065f, 0.070f, 0, rgb(0.20f, 0.23f, 0.16f)); /* a bedroll */
   return done();
 }
 t3_geometry *gm_spear(void) {
@@ -456,16 +456,35 @@ t3_geometry *gm_hair(int kind) {
   return done();
 }
 /* a person's own scale (one tall) for these, so they keep beside one */
-t3_geometry *gm_dog(void) {
-  col c = rgb(0.34f, 0.19f, 0.08f), w = rgb(0.72f, 0.66f, 0.56f);
-  ball(0, 0.30f, 0, 0.085f, 0.095f, 0.21f, 9, 0, 0, 0, dim(w, 0.9f), c);
-  ball(0, 0.42f, 0.22f, 0.065f, 0.07f, 0.08f, 8, 0, 0, 0, w, c);
-  ball(0, 0.40f, 0.31f, 0.035f, 0.035f, 0.055f, 6, 0, 0, 0, w, w);
+t3_geometry *gm_dog(void) { /* a black and white sheepdog, long in the coat, low on its legs */
+  col k = rgb(0.035f, 0.032f, 0.032f), w = rgb(0.80f, 0.78f, 0.72f), tan = rgb(0.30f, 0.15f, 0.06f);
+  ball(0, 0.235f, -0.02f, 0.085f, 0.095f, 0.185f, 9, 0.12f, 51, 0, w, k);      /* the body, pale beneath */
+  ball(0, 0.245f, 0.125f, 0.082f, 0.100f, 0.085f, 9, 0.10f, 52, 0, w, w);       /* the ruff */
+  ball(0, 0.360f, 0.195f, 0.062f, 0.060f, 0.070f, 9, 0, 0, 0, k, k);            /* the head */
+  ball(0, 0.348f, 0.262f, 0.030f, 0.028f, 0.052f, 7, 0, 0, 0, w, w);            /* the muzzle, and a blaze up from it */
+  ball(0, 0.385f, 0.232f, 0.016f, 0.036f, 0.030f, 5, 0, 0, 0, w, w);
+  ball(0, 0.355f, 0.312f, 0.013f, 0.012f, 0.010f, 5, 0, 0, 0, k, k);
   for (int i = -1; i <= 1; i += 2) {
-    ball((float)i * 0.06f, 0.45f, 0.20f, 0.022f, 0.05f, 0.03f, 5, 0, 0, 0, dim(c, 0.7f), dim(c, 0.7f));
-    for (int k = -1; k <= 1; k += 2) round_((float)i * 0.055f, 0, (float)k * 0.13f, 0.020f, 0.032f, 0.28f, 6, 0, w, c);
+    ball((float)i * 0.050f, 0.415f, 0.185f, 0.020f, 0.038f, 0.016f, 5, 0, 0, 0, k, k);  /* ears, pricked */
+    ball((float)i * 0.062f, 0.405f, 0.205f, 0.014f, 0.016f, 0.018f, 5, 0, 0, 0, k, k);  /* their tips, folded */
+    for (int j = -1; j <= 1; j += 2) round_((float)i * 0.050f, 0, (float)j * 0.120f, 0.018f, 0.030f, 0.20f, 6, 0, w, j < 0 ? k : tan);
   }
-  box(0, 0.36f, -0.24f, 0.028f, 0.16f, 0.03f, 0.5f, c);
+  return done();
+}
+t3_geometry *gm_tail(void) { /* hung from the origin, back along -z */
+  col k = rgb(0.035f, 0.032f, 0.032f), w = rgb(0.80f, 0.78f, 0.72f);
+  for (int i = 0; i < 5; i++) { float t = (float)i / 4; ball(0, 0.02f + 0.10f * t * t, -0.03f - 0.15f * t, 0.026f + 0.010f * sinf(t * PI), 0.028f, 0.034f, 6, 0, 0, 0, i == 4 ? w : k, i == 4 ? w : k); }
+  return done();
+}
+t3_geometry *gm_washing(void) { /* along x: two posts, a line, and the wash on it; a bench at one end, a ball and a hoop left out */
+  col wood = rgb(0.28f, 0.18f, 0.10f);
+  static const col C[4] = { { 0.80f, 0.80f, 0.78f }, { 0.16f, 0.28f, 0.52f }, { 0.74f, 0.73f, 0.70f }, { 0.52f, 0.16f, 0.12f } };
+  for (int i = -1; i <= 1; i += 2) box((float)i * 0.95f, -0.3f, 0, 0.05f, 1.12f, 0.05f, 0, wood), box((float)i * 0.95f, 0.74f, 0, 0.05f, 0.04f, 0.26f, 0, wood);
+  box(0, 0.765f, 0, 1.90f, 0.012f, 0.012f, 0, rgb(0.55f, 0.50f, 0.40f));
+  for (int i = 0; i < 4; i++) box(-0.66f + 0.43f * (float)i, i & 1 ? 0.42f : 0.36f, 0.012f * (float)(i & 1), i & 1 ? 0.22f : 0.34f, i & 1 ? 0.34f : 0.40f, 0.014f, 0, C[i]);
+  box(1.45f, 0.17f, 0, 0.62f, 0.035f, 0.20f, 0.2f, dim(wood, 1.5f));
+  for (int i = -1; i <= 1; i += 2) box(1.45f + 0.22f * (float)i, -0.2f, -0.04f * (float)i, 0.05f, 0.38f, 0.16f, 0.2f, wood);
+  ball(1.15f, 0.06f, 0.5f, 0.06f, 0.06f, 0.06f, 8, 0, 0, 0, rgb(0.45f, 0.10f, 0.08f), rgb(0.60f, 0.16f, 0.12f));
   return done();
 }
 t3_geometry *gm_sheep(void) {
@@ -503,7 +522,7 @@ t3_geometry *gm_doorway(void) {
   return done();
 }
 t3_geometry *gm_stick(void) {
-  round_(0, -0.16f, 0, 0.018f, 0.014f, 0.32f, 5, 0, rgb(0.42f, 0.28f, 0.15f), rgb(0.52f, 0.36f, 0.20f));
+  round_(0, -0.09f, 0, 0.012f, 0.009f, 0.18f, 5, 0, rgb(0.30f, 0.19f, 0.10f), rgb(0.40f, 0.26f, 0.14f));
   return done();
 }
 t3_geometry *gm_fork(void) {
@@ -512,12 +531,12 @@ t3_geometry *gm_fork(void) {
   for (int i = -1; i <= 1; i++) round_((float)i * 0.065f, 0.72f, 0, 0.011f, 0.004f, 0.22f, 4, 0, rgb(0.35f, 0.36f, 0.38f), rgb(0.5f, 0.5f, 0.52f));
   return done();
 }
-t3_geometry *gm_grave(void) {
-  col s = rgb(0.42f, 0.41f, 0.38f);
-  box(0, -0.2f, 0, 0.30f, 0.50f, 0.07f, 0.06f, s);
-  round_(0, 0.26f, 0, 0.15f, 0.08f, 0.08f, 8, 0, s, dim(s, 1.15f));
-  ball(0, 0.0f, 0.30f, 0.20f, 0.07f, 0.34f, 8, 0.1f, 41, 0, rgb(0.14f, 0.09f, 0.05f), rgb(0.24f, 0.17f, 0.09f));
-  for (int i = 0; i < 6; i++) ball(-0.14f + 0.055f * (float)i, 0.10f + 0.02f * (float)(i & 1), 0.12f + 0.04f * (float)(i % 3), 0.035f, 0.03f, 0.035f, 5, 0, 0, 0, rgb(0.75f, 0.72f, 0.68f), i & 1 ? rgb(0.95f, 0.93f, 0.88f) : rgb(0.75f, 0.55f, 0.75f));
+t3_geometry *gm_grave(void) { /* a wooden marker at the head of a low mound, wild flowers laid on it */
+  col w = rgb(0.24f, 0.16f, 0.09f);
+  box(0, -0.2f, 0, 0.055f, 0.62f, 0.045f, 0.05f, w);
+  box(0, 0.24f, 0, 0.24f, 0.05f, 0.045f, 0.05f, dim(w, 1.2f));
+  ball(0, -0.03f, 0.30f, 0.16f, 0.07f, 0.30f, 9, 0.1f, 41, 0, rgb(0.12f, 0.08f, 0.045f), rgb(0.20f, 0.14f, 0.07f));
+  for (int i = 0; i < 7; i++) ball(-0.05f + 0.10f * hashf(i, 5), 0.045f, 0.16f + 0.14f * hashf(i, 9), 0.020f, 0.016f, 0.020f, 5, 0, 0, 0, i % 3 ? rgb(0.60f, 0.58f, 0.50f) : rgb(0.45f, 0.22f, 0.50f), i % 3 ? rgb(0.72f, 0.70f, 0.62f) : rgb(0.55f, 0.28f, 0.60f));
   return done();
 }
 t3_geometry *gm_bucket(void) {
