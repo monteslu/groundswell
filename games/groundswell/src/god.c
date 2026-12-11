@@ -16,7 +16,7 @@ const char *const GS_INTENT_SAYS[GS_INTENTS] = { "resting", "making fields", "ma
 static const struct { float speed; int press, rest, look, bridge, war; float odds; int fight, peace; bool rallies; } GOD[GS_LEVELS + 1] = {
   [GS_GENTLE] = { 8, 25, 300, 2, 460, 560, 1.25f, 58, 140, false },
   [GS_FAIR] = { 8, 20, 170, 5, 365, 510, 1.2f, 65, 120, true },
-  [GS_FIERCE] = { 20, 6, 8, 16, 295, 360, 1.0f, 110, 42, true },
+  [GS_FIERCE] = { 26, 5, 4, 20, 310, 395, 1.08f, 100, 50, true },
   [GS_NEWCOMER] = { 8, 12, 60, 3, 0, 0, 1, 60, 60, false },
 };
 
@@ -24,8 +24,8 @@ static const struct { float speed; int press, rest, look, bridge, war; float odd
  * the player's warning) */
 static const struct { uint8_t has; int from, gap, gather, thrift; } ARTS[GS_LEVELS + 1] = {
   [GS_GENTLE] = { 1 << GS_P_QUAKE | 1 << GS_P_MIRE, 510, 110, 7 * GS_TPS, 0 },
-  [GS_FAIR] = { 1 << GS_P_QUAKE | 1 << GS_P_MIRE | 1 << GS_P_HERO | 1 << GS_P_MOUNT, 400, 105, 5 * GS_TPS, 18 },
-  [GS_FIERCE] = { 0x3f, 300, 15, 4 * GS_TPS, 50 },
+  [GS_FAIR] = { 1 << GS_P_QUAKE | 1 << GS_P_MIRE | 1 << GS_P_HERO | 1 << GS_P_MOUNT, 430, 150, 5 * GS_TPS, 18 },
+  [GS_FIERCE] = { 0x3f, 380, 30, 4 * GS_TPS, 14 },
   [GS_NEWCOMER] = { 0x1f, 0, 30, 1 * GS_TPS, 0 },
 };
 float gs_god_gathers(const gs_god *d) { return d->pw < 0 || d->pw_t <= 0 ? 0 : fminf(1, (float)d->pw_t / (float)ARTS[d->level].gather); }

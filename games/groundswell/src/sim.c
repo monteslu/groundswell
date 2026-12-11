@@ -1270,7 +1270,6 @@ static void water(gs_world *g) {
             g->wet_was[z][x] = wet;
             g->claims_dirty = true;
             if (wet && g->gr[z][x] >= GS_SEA - 0.01f && g->nev < GS_MAX_EV / 2) push_ev(g, GS_EV_FLOOD, x, z, 0, 0, 0);
-            g->land_dirty[cz][cx] = 1; /* the land's wet shading */
           }
         }
       if (moved) g->water_dirty[cz][cx] = 1, g->water_ver++;

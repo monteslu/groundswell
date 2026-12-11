@@ -56,11 +56,13 @@ for (const gpu of gpus) {
       continue;
     }
     if (argv.includes('--powers')) {
-      for (const [p, name, wait, n] of [[0, 'landbreak', 150, 300], [1, 'mire', 200, 240], [3, 'firemount', 240, 480], [3, 'lava', 900, 480], [4, 'tide', 470, 420], [2, 'champion', 60, 300], [5, 'call', 2000, 480]]) {
+      for (const [p, name, wait, n] of [[0, 'landbreak', 150, 300], [1, 'mire', 200, 240], [3, 'firemount', 240, 480], [3, 'lava', 900, 480], [4, 'tide', 470, 420], [2, 'champion', 60, 300], [5, 'call', 1780, 600]]) {
         await h.command('showcase');
         await h.step(240);
-        if (p === 5) await h.command('goto 128 128');
-        await h.command(p === 2 ? 'hero -1.5 1.5' : `power ${p} 66 130 1`);
+        if (p === 5) { // a match far enough on, and the hill as it rises
+          for (const c of ['seed 2', 'rival 1', 'warp 150', 'warp 150', 'warp 120', 'goto 128 128']) await h.command(c);
+          console.log('  the Call:', JSON.stringify(await h.command('power 5 128 128 0')));
+        } else await h.command(p === 2 ? 'hero -1.5 1.5' : `power ${p} 66 130 1`);
         await h.step(wait);
         await measure(h, gpu, name, [], n);
       }

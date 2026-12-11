@@ -374,6 +374,30 @@ static void build_water(const gs_world *g, int cx, int cz) {
   bool any = false;
   static float S[FV][FV];
   float run = fx_tide(g);
+  /* what is whole to a tile's corner is worked out once for it, though the water is drawn finer: the bed broadly, the bore */
+  static float BROAD[GS_CHUNK + 1][GS_CHUNK + 1], UP[GS_CHUNK + 1][GS_CHUNK + 1];
+  {
+    static const float G5[5] = { 1 / 16.0f, 4 / 16.0f, 6 / 16.0f, 4 / 16.0f, 1 / 16.0f };
+    static float ROW[GS_CHUNK + 9][GS_CHUNK + 1];
+    for (int b = -4; b <= GS_CHUNK + 4; b++)
+      for (int a = 0; a <= GS_CHUNK; a++) {
+        int pz = clampi(cz * GS_CHUNK + b, 0, GS_P - 1);
+        float v = 0;
+        for (int d = -2; d <= 2; d++) v += (float)g->h[pz][clampi(cx * GS_CHUNK + a + d * 2, 0, GS_P - 1)] * G5[d + 2];
+        ROW[b + 4][a] = v;
+      }
+    for (int b = 0; b <= GS_CHUNK; b++)
+      for (int a = 0; a <= GS_CHUNK; a++) {
+        float v = 0;
+        for (int d = -2; d <= 2; d++) v += ROW[b + 4 + d * 2][a] * G5[d + 2];
+        BROAD[b][a] = v, UP[b][a] = 0;
+        if (run <= 0) continue;
+        int px = cx * GS_CHUNK + a, pz = cz * GS_CHUNK + b;
+        bool bank = false;
+        for (int q = 0; q < 4; q++) bank = bank || g->gr[clampi(pz - (q >> 1), 0, GS_W - 1)][clampi(px - (q & 1), 0, GS_W - 1)] > GS_TIDE_H - 0.1f; /* (none of it over ground it does not reach) */
+        if (!bank) UP[b][a] = fmaxf(fmaxf(fx_bore(g, px, pz), fx_bore(g, px - 1, pz)), fmaxf(fx_bore(g, px, pz - 1), fx_bore(g, px - 1, pz - 1)));
+      }
+  }
   for (int b = 0; b < W; b++)
     for (int a = 0; a < W; a++) {
       float X_ = (float)(cx * GS_CHUNK) + (float)a * unit, Z_ = (float)(cz * GS_CHUNK) + (float)b * unit;
@@ -397,10 +421,7 @@ static void build_water(const gs_world *g, int cx, int cz) {
         if (n2 > 0 && s2 / n2 < lo - 0.05f) s = s2, n = n2, under = true;
       }
       /* and over a wider round, for the water's colour: no step of the bed shows in it */
-      static const uint8_t G5[5] = { 1, 4, 6, 4, 1 };
-      float broad = 0, y, dep;
-      for (int dz = -2; dz <= 2; dz++)
-        for (int dx = -2; dx <= 2; dx++) broad += (float)g->h[clampi(pz + dz * 2, 0, GS_P - 1)][clampi(px + dx * 2, 0, GS_P - 1)] * (float)(G5[dz + 2] * G5[dx + 2]) / 256.0f;
+      float broad = BROAD[pz - cz * GS_CHUNK][px - cx * GS_CHUNK], y, dep;
       if (n > 0) {
         y = s / n * GV_UNIT, dep = y - ground * GV_UNIT, any = any || !under;
         if (!under && fabsf(s / n - GS_SEA) > 0.1f) dep = fmaxf(dep, wet / n * 0.6f * GV_UNIT); /* (a pond's, or a stream's) */
@@ -409,16 +430,14 @@ static void build_water(const gs_world *g, int cx, int cz) {
       {
         float bl = n > 0 ? fx_boil(g, (float)px, (float)pz) : 0; /* the sea boils where the hill will come */
         if (bl > 0.01f) {
-          float na = vnoise((float)px * 0.7f + V.time * 1.9f, (float)pz * 0.7f - V.time * 1.4f), nb = vnoise((float)px * 0.5f - V.time * 1.2f, (float)pz * 0.6f + 40);
-          y += bl * (na - 0.35f) * 0.75f, dep += 0.03f * bl, vx += bl * (nb - 0.5f) * 0.32f, vz += bl * (na - 0.5f) * 0.32f;
+          /* long streaks that wheel about where it will rise, few and far between */
+          float qx = X_ - GS_MID, qz = Z_ - GS_MID, r = sqrtf(qx * qx + qz * qz) + 0.01f, an = atan2f(qz, qx), k1 = fabsf(an) / PI * 9, st = vnoise(k1 + r * 0.30f + (an < 0 ? 40 : 0), r * 0.42f - V.time * 0.22f);
+          st = fmaxf(0, st - 0.60f) * 4.5f * fminf(1, (PI - fabsf(an)) * 4) * fminf(1, fabsf(an) * 4);
+          y += bl * (vnoise(X_ * 0.55f + V.time * 1.3f, Z_ * 0.55f - V.time) - 0.4f) * 0.55f, vx += -qz / r * bl * st * 0.30f, vz += qx / r * bl * st * 0.30f;
         }
       }
       if (run > 0 && n > 0 && !under) {
-        float up = fmaxf(fmaxf(fx_bore(g, px, pz), fx_bore(g, px - 1, pz)), fmaxf(fx_bore(g, px, pz - 1), fx_bore(g, px - 1, pz - 1)));
-        /* (none of it over ground it does not reach) */
-        bool bank = false;
-        for (int q = 0; q < 4; q++) { int X = clampi(px - (q & 1), 0, GS_W - 1), ZZ = clampi(pz - (q >> 1), 0, GS_W - 1); bank = bank || g->gr[ZZ][X] > GS_TIDE_H - 0.1f; }
-        if (bank) up = 0;
+        float up = UP[pz - cz * GS_CHUNK][px - cx * GS_CHUNK];
         if (up > 0.02f) y += up * 0.30f, dep += up * 0.3f, up *= 0.35f + 1.1f * vnoise((float)px * 0.8f, (float)pz * 0.8f), vx += up * 0.13f, vz += up * 0.10f;
       }
       if (run > 0 && n > 0) y += run * (0.10f * sinf((float)px * 0.9f + (float)pz * 0.55f - V.time * 2.6f) + 0.06f * sinf((float)pz * 1.4f - (float)px * 0.5f - V.time * 3.4f));
@@ -810,6 +829,7 @@ enum { CARRY_NONE, CARRY_SPEAR, CARRY_HOE, CARRY_SHEAF, CARRY_PACK, CARRY_BUCKET
 typedef struct { float x, z, yaw, step; /* how far through a stride (radians); < 0 standing */ int faction, carry, work; /* work: 1 hoeing, 2 fighting */ float s; uint32_t id; bool home; /* one of a home's, not a walker */ bool posed; float pose; /* held still for a look: its clock */ float scare; /* 0..1: hands thrown up */ bool pipe, mourn, hold, point, hammer, join, hug; /* join: arms out to either side; hug: round another */ /* at what it looks at */ float lift; /* carried, this high */ bool gilt; /* a champion, in gold */ } figure;
 #define STARTS 6
 static struct { float x, z, t; } START[STARTS]; /* where the land has just moved, and how long ago: those near throw up their hands */
+static const gs_world *WG; /* the world being drawn */
 static int START_I;
 static float startled(float x, float z) {
   float a = 0;
@@ -1054,7 +1074,7 @@ static void frame_walkers(const gs_world *g, float alpha) {
       uint32_t id = w->id * 7 + (uint32_t)m * 31;
       float ox = PX[m] + (hash2((int)id, 5) - 0.5f) * 0.34f, oz = PZ[m] + (hash2(5, (int)id) - 0.5f) * 0.34f; /* (no drill square) */
       figure fg = { wx + cs * ox + sn * oz, wz - sn * ox + cs * oz, yaw, moving ? V.time * (flee ? 2.0f : 1.45f) * PACE(m == 0 && w->leader ? 1.4f : 1.0f) + (float)(id % 97) * 0.7f : -1, w->faction,
-                    armed ? CARRY_SPEAR : flee ? CARRY_NONE : CARRY_PACK, fight ? 2 : 0, w->hero ? 2.9f : m == 0 && w->leader ? 1.25f : 1.0f, id, false, .scare = flee ? (w->sink ? 1.0f : 0.55f) : 0, .lift = w->sink ? -0.22f : 0, .gilt = w->hero };
+                    armed ? CARRY_SPEAR : flee ? CARRY_NONE : CARRY_PACK, fight ? 2 : 0, w->hero ? 3.3f : m == 0 && w->leader ? 1.25f : 1.0f, id, false, .scare = flee ? (w->sink ? 1.0f : 0.55f) : 0, .lift = w->sink ? -0.22f : 0, .gilt = w->hero };
       if (w->state == GS_W_SIEGE && !w->hero && w->foe >= 0 && w->foe < g->nst) { /* all about the walls, each at a bit of it */
         const gs_settle *t = &g->st[w->foe];
         float tx = (float)t->tx + 0.5f, tz = (float)t->tz + 0.5f, r = gm_home_half(t->tier) * HOME_S + 0.22f + 0.22f * hash2((int)id, 8), a = atan2f(wz - tz, wx - tx) + ((float)m - (float)(crowd - 1) * 0.5f) * 0.36f + (hash2((int)w->id, 4) - 0.5f) * 0.9f;
@@ -1073,10 +1093,10 @@ static void frame_walkers(const gs_world *g, float alpha) {
     }
     /* a band of many carries its people's banner; the leader's is gold */
     if ((w->leader || w->hero || w->str >= 14) && nb < 96) {
-      float y = gv_ground(wx, wz), hgt = w->hero ? 3.6f : w->leader ? 1.7f : 1.35f;
+      float y = gv_ground(wx, wz), hgt = w->hero ? 4.8f : w->leader ? 1.7f : 1.35f;
       if (w->hero) wx -= sinf(yaw) * 0.55f, wz -= cosf(yaw) * 0.55f; /* (at its back) */
       put(V.pole, GS_MAX_SETTLE + 8 + nb, wx, y, wz, 1, hgt, 1, 0, rgb(1, 1, 1));
-      float cl = w->hero ? 1.15f : w->leader ? 0.62f : 0.46f;
+      float cl = w->hero ? 1.9f : w->leader ? 0.62f : 0.46f;
       put(V.cloth, GS_MAX_SETTLE + 8 + nb, wx, y + hgt - 0.26f * cl, wz, cl, cl, cl, V.yaw + PI * 0.12f, w->leader || (w->hero && !w->faction) ? rgb(1.0f, 0.62f, 0.06f) : FACTION[w->faction]);
       nb++;
     }
@@ -1227,10 +1247,12 @@ static void frame_alarms(const gs_world *g, float dt) {
       float hx = (float)s->tx + 0.5f, hz = (float)s->tz + 0.5f;
       if (!near_view(hx, hz, VIEW_R)) { AL[i].on = false; continue; }
       float bd = ALARM_R * ALARM_R, ox = AL[i].ex, oz = AL[i].ez;
+      const gs_walker *hero = NULL; /* an enemy's champion near: no one stands up to that */
       for (int k = 0; k < g->nwk; k++) {
         const gs_walker *w = &g->wk[k];
         if (!w->alive || w->faction == s->faction) continue;
         float dx = w->x - hx, dz = w->z - hz, d = dx * dx + dz * dz;
+        if (w->hero && d < 11 * 11) hero = w;
         if (d < bd) bd = d, AL[i].ex = w->x, AL[i].ez = w->z;
       }
       if (AL[i].on) AL[i].ex = ox + (AL[i].ex - ox) * 0.4f, AL[i].ez = oz + (AL[i].ez - oz) * 0.4f;
@@ -1238,14 +1260,16 @@ static void frame_alarms(const gs_world *g, float dt) {
       if (!th && s->h <= 2) /* (a step or two up from a tide is near enough to be afraid of) */
         for (int q = 0; q < GS_ACTS; q++)
           if (g->act[q].on && g->act[q].power == GS_P_TIDE && gs_act_age(g, &g->act[q]) < GS_TIDE_RISE + GS_TIDE_HOLD) th = &g->act[q];
-      if (th) {
-        AL[i].ex = (float)th->x, AL[i].ez = (float)th->z;
+      if (hero) th = NULL;
+      if (th || hero) {
+        float tx_ = hero ? hero->x : (float)th->x, tz_ = hero ? hero->z : (float)th->z;
+        AL[i].ex = tx_, AL[i].ez = tz_;
         if (!AL[i].on || !AL[i].run) { /* they run: uphill from the sea, away from the rest */
           float bs = -1e9f;
           for (int q = 0; q < 24; q++) {
             float a = (float)q / 12 * PI, r = q < 12 ? 5.0f : 8.5f, x = hx + cosf(a) * r, z = hz + sinf(a) * r;
             if (x < 3 || z < 3 || x > GS_W - 3 || z > GS_W - 3 || g->w[(int)z][(int)x] > 0.01f) continue;
-            float dx = x - (float)th->x, dz = z - (float)th->z, sc = th->power == GS_P_TIDE ? gv_ground(x, z) * 3 - r * 0.2f : sqrtf(dx * dx + dz * dz) - fabsf(gv_ground(x, z) - gv_ground(hx, hz)) * 0.5f;
+            float dx = x - tx_, dz = z - tz_, sc = th && th->power == GS_P_TIDE ? gv_ground(x, z) * 3 - r * 0.2f : sqrtf(dx * dx + dz * dz) - fabsf(gv_ground(x, z) - gv_ground(hx, hz)) * 0.5f;
             if (sc > bs) bs = sc, AL[i].sx = x, AL[i].sz = z;
           }
           AL[i].run = bs > -1e8f;
@@ -1253,7 +1277,7 @@ static void frame_alarms(const gs_world *g, float dt) {
       } else if (!AL[i].on) AL[i].run = AL[i].run && V.time - AL[i].t1 < 14;
       /* further off, but in sight of it: they stop and stare, and the small ones are called in */
       bool sight = false;
-      if (!th && bd >= ALARM_R * ALARM_R)
+      if (!th && !hero && bd >= ALARM_R * ALARM_R)
         for (int q = 0; q < GS_ACTS && !sight; q++) {
           const gs_act *a = &g->act[q];
           if (!a->on || (a->power != GS_P_QUAKE && a->power != GS_P_MOUNT && a->power != GS_P_TIDE)) continue;
@@ -1267,7 +1291,7 @@ static void frame_alarms(const gs_world *g, float dt) {
           }
         }
       AL[i].stare = sight || (AL[i].stare && !th && s->siege <= 0 && (AL[i].on || V.time - AL[i].t1 < 10));
-      bool near = sight || bd < ALARM_R * ALARM_R || s->siege > 0 || th || s->sink > 0 || s->burn > 0;
+      bool near = sight || bd < ALARM_R * ALARM_R || s->siege > 0 || th || hero || s->sink > 0 || s->burn > 0;
       if (near) {
         AL[i].seen = V.time;
         if (!AL[i].on) AL[i].on = true, AL[i].t0 = V.time;
@@ -1961,7 +1985,7 @@ static void wrecks(int n[GS_TIERS + 1][KINDS], float dt) {
       if (frand() < dt * 7) fx_smoke(x + (frand() - 0.5f) * hw, g + tall * (0.4f + 0.4f * frand()), z + (frand() - 0.5f) * hw, 1.5f, 1.2f, 3.2f, 0.12f, 0.85f);
     } else if (WRECK[i].why == 2 || WRECK[i].why == 0) {
       for (int q = 0; q < 2; q++)
-        if (frand() < dt * 18) fx_dust(x + (frand() - 0.5f) * hw * 2.4f, z + (frand() - 0.5f) * hw * 2.4f, frand() * tall * 0.5f * (1 - k), 1.1f);
+        if (frand() < dt * (WG && WG->phase == GS_RISING ? 3 : 18)) fx_dust(x + (frand() - 0.5f) * hw * 2.4f, z + (frand() - 0.5f) * hw * 2.4f, frand() * tall * 0.5f * (1 - k), 1.1f);
       if (frand() < dt * 9) fx_rubble(x + (frand() - 0.5f) * hw * 2, z + (frand() - 0.5f) * hw * 2, tall * 0.4f * (1 - k));
     } else if (WRECK[i].why == 1) {
       if (t < 6 && frand() < dt * 2.5f) fx_plank(x + (frand() - 0.5f) * hw * 2, z + (frand() - 0.5f) * hw * 2);
@@ -2501,6 +2525,8 @@ static void frame_effects(float dt) {
   float shx, shz, sh = fx_shaft(&shx, &shz);
   t3_quat pq = t3_quat_from_euler((t3_euler){ -PITCH, gv_yaw(), 0, T3_YXZ });
   pillar(&na, GS_MID, BEACON_Y, GS_MID, 5.0f, BEACON_A, pq);
+  for (int i = 0, n = 0; i < WG->nwk && n < HEROES; i++) /* a champion goes in a light of its own */
+    if (WG->wk[i].alive && WG->wk[i].hero && near_view(WG->wk[i].x, WG->wk[i].z, VIEW_R)) n++, pillar(&na, WG->wk[i].x, gv_ground(WG->wk[i].x, WG->wk[i].z), WG->wk[i].z, 2.6f, 0.75f, pq);
   pillar(&na, shx, sh > 0 ? gv_ground(shx, shz) : 0, shz, 2.4f, sh * 0.9f, pq);
   float yaw = gv_yaw(), pitch = PITCH;
   t3_quat bq = t3_quat_from_euler((t3_euler){ -pitch, yaw, 0, T3_YXZ });
@@ -2740,6 +2766,7 @@ static void frame_reach(const gs_world *g, const gv_ui *ui, float dt) {
 }
 
 void gv_frame(const gs_world *g, const gv_ui *ui, float alpha, float dt) {
+  WG = g;
   V.time += dt;
   V.c_land = V.c_water = 0;
   {
@@ -2756,6 +2783,7 @@ void gv_frame(const gs_world *g, const gv_ui *ui, float alpha, float dt) {
     for (int cx = 0; cx < GS_CHUNKS; cx++) {
       gs_world *gw = (gs_world *)g;
       if (!V.first && !near_view(((float)cx + 0.5f) * GS_CHUNK, ((float)cz + 0.5f) * GS_CHUNK, VIEW_R + 24)) continue; /* (what is out of sight waits) */
+      if (!V.first && ((int)(V.time * 60) + cx + cz * 3) % 6 && !near_view(((float)cx + 0.5f) * GS_CHUNK, ((float)cz + 0.5f) * GS_CHUNK, VIEW_R + 3)) continue; /* (and what is just out of it takes turns) */
       if (g->phase == GS_OMEN || g->phase == GS_RISING) { float ox = ((float)cx + 0.5f) * GS_CHUNK - GS_MID, oz = ((float)cz + 0.5f) * GS_CHUNK - GS_MID; if (ox * ox + oz * oz < 44 * 44 && gs_seconds_left(g) < 28) gw->water_dirty[cz][cx] = 1; }
       if (gw->water_dirty[cz][cx] || V.first) gw->water_dirty[cz][cx] = 0, build_water(g, cx, cz);
     }
@@ -3058,7 +3086,7 @@ void gv_init(cw_node root) {
     t3_geometry_rotate_x(rg, -PI * 0.5f);
     V.rings_im = inst_glow("Rings", rg, MAX_RING, T3_ADDITIVE_BLENDING, NULL);
     t3_geometry *q = t3_plane_geometry_new(1, 1, 1, 1);
-    V.puff_add = inst_glow("Sparkles", q, MAX_PUFF + BEADS * 4, T3_ADDITIVE_BLENDING, V.soft);
+    V.puff_add = inst_glow("Sparkles", q, MAX_PUFF + BEADS * 2 * (2 + HEROES), T3_ADDITIVE_BLENDING, V.soft);
     t3_geometry *bl = t3_plane_geometry_new(1, 1, 1, 1);
     t3_geometry_rotate_x(bl, -PI * 0.5f);
     V.blob = inst_glow("Contact", bl, MAX_PEOPLE, T3_NORMAL_BLENDING, V.soft);

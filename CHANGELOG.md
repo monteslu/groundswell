@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0
+
+- Six powers, cast from the bar with mana and aimed with the cursor: Landbreak tears the ground open, Mire lays a bog,
+  Champion sends your leader out to burn the rival's homes, Firemount heaves up a mountain that pours out lava, Great
+  Tide raises the sea over the low land, and the Call brings the Groundswell at once.
+- The rival casts them too, more of them the harder it is. A ring on the ground and a mark on the screen warn you, and
+  shaping the land answers every one.
+- People run from what they see coming, stare at what is further off, and mourn what was lost.
+- The view draws back when trouble comes to a home nearby. Homes burn from their windows and roofs and are mended.
+- People in grown proportions, with hands that meet in the dance; trees and sheep make way for a new home.
+- The shore's foam follows the water's edge.
+- The hill of the last battle sheds its water as it rises, with no white sheets on it, and boats clear it.
+- A player who has chosen Fight is told the way to the rival, not to choose Settle.
+
 ## 0.2.1
 
 - The sea is water: no checkerboard in it, deep blue offshore, soft shallows, and sunlight in streaks.

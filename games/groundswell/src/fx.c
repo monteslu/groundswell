@@ -564,7 +564,8 @@ static void swell_fx(const gs_world *g, float dt) {
     for (int q = some(12, 40, dt); q > 0; q--) ember(GS_MID + (frand() - 0.5f) * 1.6f, gv_ground(GS_MID, GS_MID) + 0.3f, GS_MID + (frand() - 0.5f) * 1.6f, 0, 5 + 4 * frand(), 0, 1.6f, 0.16f);
     for (int q = some(10, fminf(240, 30 + R * 9), dt); q > 0; q--) {
       float a = frand() * 2 * PI, r = fmaxf(1.0f, R - frand() * 3.0f), x = GS_MID + cosf(a) * r, z = GS_MID + sinf(a) * r;
-      while (r > 2 && (x < 3 || z < 3 || x > GS_W - 3 || z > GS_W - 3 || g->rise[(int)z][(int)x] < 1)) r -= 0.7f, x = GS_MID + cosf(a) * r, z = GS_MID + sinf(a) * r; /* (all about its foot) */
+      r = fminf(r, 34), x = GS_MID + cosf(a) * r, z = GS_MID + sinf(a) * r;
+      while (r > 2 && (gv_ground(x, z) < (GS_SEA + 0.1f) * UNIT || x < 3 || z < 3 || x > GS_W - 3 || z > GS_W - 3 || g->rise[(int)z][(int)x] < 1)) r -= 0.7f, x = GS_MID + cosf(a) * r, z = GS_MID + sinf(a) * r; /* (all about its foot) */
       if (r <= 2 && R > 8) continue;
       if (R < 34) F.burnt[clampi((int)z, 0, GS_W - 1)][clampi((int)x, 0, GS_W - 1)] = 60; /* raw earth, till the turf takes */
       float y = gv_ground(x, z);
