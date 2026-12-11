@@ -181,7 +181,7 @@ static void edge_scroll(void) {
 }
 /* the view steps in or out about the cursor, which stays where it is on the screen and on the land */
 static void zoom_tick(void) {
-  static const float STEP[3] = { 0.40f, 1.0f, 1.8f };
+  static const float STEP[3] = { 0.28f, 1.0f, 1.8f };
   float to = STEP[G.step], was = G.zoom;
   G.zoom += (to - G.zoom) * 0.12f;
   if (fabsf(to - G.zoom) < 0.002f) G.zoom = to;
@@ -620,8 +620,8 @@ static void render(void *u, double alpha) {
     const char *mt = cw_test_env("GROUNDSWELL_MINI");
     bool mini = (mt ? *mt != '0' : G.mini) && (int)cw_quality_get() >= (int)CW_QUALITY_MEDIUM && G.focus != F_OVERVIEW;
     float mood = gv_mood();
-    cw_pipeline_set_scene_exposure(cw_pipeline_of(cw_scene_app_tree()), (float[3]){ 1.0f - 0.30f * mood, 1.0f - 0.24f * mood, 1.0f - 0.12f * mood });
-    gm_miniature(mini, gv_focus(&G.ui, dt), 1.0f + 0.55f * (1.0f - G.zoom) * (G.zoom < 1 ? 1.0f : 0.6f), dt);
+    cw_pipeline_set_scene_exposure(cw_pipeline_of(cw_scene_app_tree()), (float[3]){ 1.0f - 0.26f * mood, 1.0f - 0.17f * mood, 1.0f - 0.02f * mood });
+    gm_miniature(mini, gv_focus(&G.ui, dt), 1.0f + 0.55f * (1.0f - G.zoom) * (G.zoom < 1 ? 0.4f : 0.6f), fmaxf(mood, fminf(1, (1 - G.zoom) * 1.67f)), dt);
   }
   if (G.warn_a > 0) G.warn_a -= dt;
   if (G.in_match && cw_shell_hud_shown() && !cw_test_env("GROUNDSWELL_NO_HUD")) {
@@ -797,7 +797,7 @@ static void cmd_showcase(int argc, const char **argv, cw_reply *r) {
   (void)argc, (void)argv;
   begin(7);
   G.focus = F_MAP, G.hints.stage = 4;
-  gs_showcase(&G.g, 62, 128);
+  gs_showcase(&G.g, 62, 128, argc > 1 && !strcmp(argv[1], "few"));
   gv_reset();
   jump_to(63.5f, 128.5f);
   G.cur_x = 65, G.cur_z = 131;
@@ -831,7 +831,8 @@ static void cmd_zoom(int argc, const char **argv, cw_reply *r) {
 /* a test's raid: a band of the rival's sets on the home nearest the cursor */
 static void cmd_raid(int argc, const char **argv, cw_reply *r) {
   int n = argc > 1 ? atoi(argv[1]) : 3;
-  for (int i = 0; i < n; i++) gs_spawn_walker(&G.g, 1, G.cur_x + 8.5f + (float)i * 0.6f, G.cur_z - 4.0f + (float)i * 0.8f, 4);
+  float dx = argc > 2 ? (float)atof(argv[2]) : 12, dz = argc > 3 ? (float)atof(argv[3]) : 0;
+  for (int i = 0; i < n; i++) gs_spawn_walker(&G.g, 1, G.cur_x + dx + (float)i * 0.5f, G.cur_z + dz - (float)i * 1.0f, 18);
   gs_set_mode(&G.g, 1, GS_MODE_FIGHT);
   cw_reply_printf(r, "{\"raid\":%d}", n);
 }
@@ -972,7 +973,7 @@ static void init(void *u) {
   cw_debug_command("poses", "poses <0|1>: every pose, held still by the cursor", cmd_poses);
   cw_debug_command("scale", "scale <0|1|2>: people against everything else", cmd_scale);
   cw_debug_command("zoom", "zoom <f>: the eye this much nearer", cmd_zoom);
-  cw_debug_command("raid", "raid <n>: n bands of the rival's by the cursor, at war", cmd_raid);
+  cw_debug_command("raid", "raid <n> [dx dz]: n bands of the rival's by the cursor, at war", cmd_raid);
   cw_debug_command("part", "part <name> <0|1>: a part of the picture on or off", cmd_part);
   cw_debug_command("mini", "mini <0|1>: the miniature blur", cmd_mini);
   cw_debug_command("crowd", "crowd <n>: that many walkers round the cursor", cmd_crowd);

@@ -10,5 +10,5 @@
 void gm_miniature_init(cw_pipeline *p);
 /* every rendered frame: on or off (it fades), the distance from the eye that is sharp (metres), how strong against
  * the normal view's, seconds */
-void gm_miniature(bool on, float focus, float size, float dt);
+void gm_miniature(bool on, float focus, float size, float wide, float dt); /* wide 0..1: how much more of the screen's height is sharp */
 #endif

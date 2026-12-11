@@ -50,7 +50,7 @@ export function surface({ TSL, p, base, caster }) {
   let rock = mix(wall.mul(vec3(1.45, 1.30, 1.10)), earth.mul(vec3(1.45, 1.18, 0.88)), smoothstep(0.42, 0.66, fr));
   rock = rock.mul(mix(float(0.62), float(1.06), smoothstep(0.0, 0.40, fr)));
   // here and there the bank has slumped, and the turf has grown down over it
-  const slump = smoothstep(0.55, 0.66, nA.mul(0.5).add(nB.mul(0.5))).mul(0.72).toVar();
+  const slump = smoothstep(0.64, 0.80, nA.mul(0.35).add(nB.mul(0.65))).mul(0.60).toVar();
   const bank = float(1).sub(smoothstep(0.80, 0.90, up.add(nC.sub(0.5).mul(0.06)))).toVar();
   const hang = smoothstep(float(0.66).sub(slump), float(0.84).sub(slump), fr);
   const bare = bank.mul(float(1).sub(hang)).toVar();

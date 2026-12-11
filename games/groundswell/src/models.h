@@ -39,6 +39,11 @@ t3_geometry *gm_dog(void); /* the beasts stand on y 0 beside a person one tall, 
 t3_geometry *gm_sheep(void);
 t3_geometry *gm_hen(void);
 t3_geometry *gm_stick(void);
+t3_geometry *gm_bell(void);     /* hung from the origin */
+t3_geometry *gm_bellpost(void); /* a post with an arm, its bell hung at GM_BELL */
+#define GM_BELL_X 0.20f
+#define GM_BELL_Y 0.98f
+t3_geometry *gm_doorway(void);  /* a door's dark opening, its foot at the origin, looking along +z */
 t3_geometry *gm_fork(void);  /* a pitchfork, gripped at the origin */
 t3_geometry *gm_grave(void); /* a stone, flowers at its foot */
 t3_geometry *gm_pole(void);     /* a metre tall */

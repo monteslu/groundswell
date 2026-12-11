@@ -3,7 +3,7 @@
 // scene, then the pad held while shots are taken every few frames, and a GIF of them.
 //   node scripts/burst.mjs <name> --frames 120 --every 6 [--pad south,right] [--cmd "goto 40 60"]... [--then-pad ...]
 //       [--pre n] [--gpu gl|webgpu] [--app groundswell] [--env K=V]
-// --first "<command>": a command before the --pre frames. --pre n: frames of play before the commands; --settle n: frames after them, before the burst.
+// --first "<command>": a command before the --pre frames. --pre n: frames of play before the commands; --settle n: frames after them, before the burst; --then "<command>": one as it starts.
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -26,6 +26,7 @@ try {
   await h.step(PRE);
   for (const c of all('--cmd')) console.log(c, JSON.stringify(await h.command(c)));
   await h.step(SETTLE);
+  for (const c of all('--then')) console.log(c, JSON.stringify(await h.command(c)));
   let k = 0;
   /* --pad "east,right" (an even share of --frames), or "east@20" (that many frames), or a repeat "4*east@20;right@6" */
   const steps = pads.flatMap((p) => {

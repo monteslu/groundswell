@@ -8,12 +8,12 @@
 
 #define SHARP 3.4f /* metres each side of the focus that stay sharp */
 #define SOFT 6.5f  /* and over which the blur then grows to all of it */
-#define NEAR_BLUR 0.8f /* how much of it in front of the focus, where homes being worked on may lie */
 #define BLUR 30.0f /* its radius, pixels of a 1080 line picture */
 
-static struct { float amount, focus, size; unsigned down, disc, fill, comp; } M;
+static struct { float amount, focus, size, wide; unsigned down, disc, fill, comp; } M;
 
-void gm_miniature(bool on, float focus, float size, float dt) {
+void gm_miniature(bool on, float focus, float size, float wide, float dt) {
+  M.wide += (wide - M.wide) * fminf(1, dt * 3);
   M.size = size;
   M.amount += ((on ? 1.0f : 0.0f) - M.amount) * fminf(1, dt * 5);
   if (!on && M.amount < 0.02f) M.amount = 0;
@@ -30,15 +30,15 @@ void gm_miniature(bool on, float focus, float size, float dt) {
     float ndc = d * 2.0 - 1.0; \
     float z = -(u_pz.y - ndc * u_pz.w) / (ndc * u_pz.z - u_pz.x); \
     float k = smoothstep(0.0, 1.0, clamp((abs(z - u_lens.x) - u_lens.y) / u_lens.z, 0.0, 1.0)); \
-    float top = smoothstep(0.76, 0.97, uv.y); float low = 1.0 - smoothstep(0.08, 0.25, uv.y); \
-    return d >= 1.0 ? 1.0 : max(top, low) * max(0.75, k) * (uv.y < 0.5 ? u_lens.w : 1.0); \
+    float top = smoothstep(0.76 + 0.10 * u_lens.w, 0.97 + 0.05 * u_lens.w, uv.y); float low = 1.0 - smoothstep(0.08 - 0.04 * u_lens.w, 0.25 - 0.09 * u_lens.w, uv.y); \
+    return d >= 1.0 ? 1.0 : max(top, low) * max(0.75, k) * (uv.y < 0.5 ? 0.8 : 1.0); \
   })
 #define WGSL_COC S( \
   fn coc(uv: vec2f) -> f32 { \
     let z = cw_load(u_depth, uv).r; \
     let k = smoothstep(0.0, 1.0, clamp((abs(z - u.u_lens.x) - u.u_lens.y) / u.u_lens.z, 0.0, 1.0)); \
-    let top = smoothstep(0.76, 0.97, uv.y); let low = 1.0 - smoothstep(0.08, 0.25, uv.y); \
-    return select(max(top, low) * max(0.75, k) * select(1.0, u.u_lens.w, uv.y < 0.5), 1.0, z > 1e30); \
+    let top = smoothstep(0.76 + 0.10 * u.u_lens.w, 0.97 + 0.05 * u.u_lens.w, uv.y); let low = 1.0 - smoothstep(0.08 - 0.04 * u.u_lens.w, 0.25 - 0.09 * u.u_lens.w, uv.y); \
+    return select(max(top, low) * max(0.75, k) * select(1.0, 0.8, uv.y < 0.5), 1.0, z > 1e30); \
   })
 
 static const char *DOWN_FS = GLSL_COC S(
@@ -136,7 +136,7 @@ static bool active(const cw_pass_ctx *ctx, void *u) { (void)u; return M.amount >
 static void lens(unsigned p, const cw_pass_ctx *ctx) {
   const float *e = ctx->camera->projection_matrix.e;
   if (!(cw_gpu_backend() == CW_GPU_WEBGPU)) cw_pass_uniform4f(p, "u_pz", e[10], e[14], e[11], e[15]);
-  cw_pass_uniform4f(p, "u_lens", M.focus, SHARP, SOFT, NEAR_BLUR);
+  cw_pass_uniform4f(p, "u_lens", M.focus, SHARP, SOFT, M.wide);
 }
 static void execute(cw_pass_ctx *ctx, void *u) {
   (void)u;

@@ -206,7 +206,7 @@ uint32_t gs_hash(const gs_world *g);
 /* debug: shape the land directly (no mana, no cascade checks beyond the slope rule) */
 void gs_set_height(gs_world *g, int px, int pz, int h);
 int gs_spawn_walker(gs_world *g, int faction, float x, float z, int str);
-void gs_showcase(gs_world *g, int cx, int cz); /* a test's scene: a town by the shore */
+void gs_showcase(gs_world *g, int cx, int cz, bool few); /* a test's scene: a town by the shore (few: three homes of it) */
 int gs_found(gs_world *g, int faction, int tx, int tz, int pop);
 
 extern const char *const GS_TIER_NAME[GS_TIERS + 1];

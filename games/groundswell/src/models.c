@@ -297,11 +297,11 @@ t3_geometry *gm_tree(int kind, int seed) {
   case GM_OAK: {
     float h = 1.15f, lean = tr(-0.14f, 0.14f);
     limb((v3){ 0, -0.3f, 0 }, (v3){ lean, h, tr(-0.1f, 0.1f) }, 0.17f, 0.10f, (v3){ tr(-0.06f, 0.06f), 0, tr(-0.06f, 0.06f) }, L_BARK, w);
-    for (int i = 0; i < 5; i++) {
-      float a = (float)i * 1.2566f + tr(-0.3f, 0.3f), q = i == 4 ? 0.15f : tr(0.62f, 0.85f), y = i == 4 ? 2.45f : tr(1.65f, 2.05f);
+    for (int i = 0; i < 8; i++) { /* boughs, each with its own cloud of leaves, and sky between them */
+      float a = (float)i * 0.8976f + tr(-0.3f, 0.3f), q = i == 7 ? 0.15f : tr(0.75f, 1.15f), y = i == 7 ? 2.85f : tr(1.45f, 2.45f);
       v3 t = { lean + cosf(a) * q, y, sinf(a) * q };
       limb((v3){ lean * 0.9f, h * 0.85f, 0 }, t, 0.07f, 0.025f, (v3){ 0, -0.08f, 0 }, L_BARK, w);
-      crown(t, tr(0.62f, 0.78f), tr(0.50f, 0.62f), 13, 0.98f, L_OAK, L_OAK, (col){ 1.35f, 1.35f, 1.1f });
+      crown(t, tr(0.40f, 0.52f), tr(0.28f, 0.38f), 10, 0.62f, L_OAK, L_OAK, (col){ 1.35f, 1.35f, 1.1f });
     }
     break;
   }
@@ -482,6 +482,24 @@ t3_geometry *gm_hen(void) {
   ball(0, 0.25f, 0.075f, 0.035f, 0.04f, 0.035f, 6, 0, 0, 0, c, c);
   box(0, 0.28f, 0.075f, 0.012f, 0.035f, 0.04f, 0, rgb(0.8f, 0.05f, 0.04f));
   ball(0, 0.20f, -0.10f, 0.02f, 0.06f, 0.05f, 5, 0, 0, 0, dim(c, 0.4f), dim(c, 0.4f));
+  return done();
+}
+t3_geometry *gm_bell(void) {
+  col b = rgb(0.62f, 0.40f, 0.10f);
+  round_(0, -0.17f, 0, 0.105f, 0.062f, 0.12f, 10, 0, dim(b, 0.6f), b);
+  round_(0, -0.05f, 0, 0.062f, 0.02f, 0.04f, 10, 0, b, dim(b, 1.2f));
+  ball(0, -0.17f, 0, 0.028f, 0.028f, 0.028f, 6, 0, 0, 0, rgb(0.1f, 0.08f, 0.06f), rgb(0.1f, 0.08f, 0.06f));
+  return done();
+}
+t3_geometry *gm_bellpost(void) {
+  col w = rgb(0.26f, 0.16f, 0.08f);
+  box(0, -0.3f, 0, 0.07f, 1.38f, 0.07f, 0.1f, w);
+  box(0.12f, 1.0f, 0, 0.32f, 0.05f, 0.05f, 0, w);
+  return done();
+}
+t3_geometry *gm_doorway(void) {
+  box(0, 0.0f, 0, 0.30f, 0.70f, 0.03f, 0, rgb(0.030f, 0.018f, 0.010f));
+  box(-0.31f, 0.0f, 0.14f, 0.035f, 0.70f, 0.28f, 0.35f, rgb(0.24f, 0.14f, 0.07f)); /* the door itself, thrown open */
   return done();
 }
 t3_geometry *gm_stick(void) {

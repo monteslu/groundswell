@@ -453,7 +453,7 @@ void gs_enforce_slopes(gs_world *g) {
     }
   g->claims_dirty = true;
 }
-void gs_showcase(gs_world *g, int cx, int cz) {
+void gs_showcase(gs_world *g, int cx, int cz, bool few) {
   for (int z = cz - 30; z <= cz + 30; z++)
     for (int x = cx - 30; x <= cx + 30; x++) {
       if (x < 3 || z < 3 || x > GS_P - 4 || z > GS_P - 4) continue;
@@ -483,6 +483,7 @@ void gs_showcase(gs_world *g, int cx, int cz) {
     if (g->wk[i].alive && g->wk[i].faction == 0) kill_walker(g, i);
   gs_enforce_slopes(g);
   for (int i = 0; i < (int)(sizeof H / sizeof H[0]); i++) {
+    if (few && i != 0 && i != 3 && i != 6) continue;
     if (!gs_flat(g, cx + H[i].x, cz + H[i].z) || g->h[cz + H[i].z][cx + H[i].x] < 1) continue;
     for (int b = -2; b <= 2; b++)
       for (int a = -2; a <= 2; a++) g->wood[cz + H[i].z + b][cx + H[i].x + a] = 0;
