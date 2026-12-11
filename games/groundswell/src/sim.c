@@ -920,6 +920,7 @@ static int decide(gs_world *g, int i) {
     w->state = GS_W_IDLE, w->timer = 30;
     return 2;
   }
+  if (w->hero && g->settles[1 - f] <= GS_MERCY) w->hero = 0; /* (there is nothing left to burn that it would) */
   const gs_act *threat = w->hero ? NULL : gs_threat(g, w->x, w->z);
   if (threat) return plan_flee(g, i, threat);
   if (w->hero) {
@@ -1048,7 +1049,7 @@ static void move_along(gs_world *g, int i) {
   float tx = (float)cx + 0.5f, tz = (float)cz + 0.5f, dx = tx - w->x, dz = tz - w->z, d = sqrtf(dx * dx + dz * dz);
   /* uphill is slower */
   float up = gs_ground(g, cx, cz) - gs_ground(g, imin(GS_W - 1, (int)w->x), imin(GS_W - 1, (int)w->z));
-  float sp = SPEED * (up > 0.2f ? 0.7f : 1.0f) * (w->leader ? 0.9f : 1.0f) * (w->hero ? 1.25f : 1.0f) * (w->state == GS_W_FLEE ? 1.35f : 1.0f) * (w->sink ? 0.3f : 1.0f);
+  float sp = SPEED * (up > 0.2f ? 0.7f : 1.0f) * (w->leader ? 0.9f : 1.0f) * (w->hero ? 1.45f : 1.0f) * (w->state == GS_W_FLEE ? 1.35f : 1.0f) * (w->sink ? 0.3f : 1.0f);
   if (d <= sp) {
     w->x = tx, w->z = tz, w->path_i++;
   } else {
@@ -1197,6 +1198,7 @@ static void ground_cache(gs_world *g, int x0, int z0, int x1, int z1) {
   for (int z = imax(0, z0); z <= imin(GS_W - 1, z1); z++)
     for (int x = imax(0, x0); x <= imin(GS_W - 1, x1); x++) g->gr[z][x] = gs_ground(g, x, z);
 }
+typedef float v4 __attribute__((vector_size(16)));
 static void water(gs_world *g) {
   static const int DX[4] = { 1, -1, 0, 0 }, DZ[4] = { 0, 0, 1, -1 };
   /* the outflows, in awake chunks */
@@ -1206,6 +1208,17 @@ static void water(gs_world *g) {
       for (int z = cz * GS_CHUNK; z < (cz + 1) * GS_CHUNK; z++)
         for (int x = cx * GS_CHUNK; x < (cx + 1) * GS_CHUNK; x++) {
           float wv = g->w[z][x], s = g->gr[z][x] + wv, *f = g->f[z][x], sum = 0;
+          if (wv <= 0) { f[0] = f[1] = f[2] = f[3] = 0; continue; }
+          if (x > 0 && z > 0 && x < GS_W - 1 && z < GS_W - 1) { /* (the four at once) */
+            v4 v, sn = { g->gr[z][x + 1] + g->w[z][x + 1], g->gr[z][x - 1] + g->w[z][x - 1], g->gr[z + 1][x] + g->w[z + 1][x], g->gr[z - 1][x] + g->w[z - 1][x] };
+            memcpy(&v, f, sizeof v);
+            v = v * WATER_DAMP + WATER_K * (s - sn);
+            v = (v4)((v > 0) & (__typeof__(v > 0))v);
+            sum = v[0] + v[1] + v[2] + v[3];
+            if (sum > wv) v *= wv / sum;
+            memcpy(f, &v, sizeof v);
+            continue;
+          }
           for (int d = 0; d < 4; d++) {
             int nx = x + DX[d], nz = z + DZ[d];
             float sn = (nx < 0 || nz < 0 || nx >= GS_W || nz >= GS_W) ? g->sea : g->gr[nz][nx] + g->w[nz][nx];
@@ -1225,10 +1238,10 @@ static void water(gs_world *g) {
       if (!g->wake[cz][cx]) continue;
       int x0 = cx * GS_CHUNK, z0 = cz * GS_CHUNK, x1 = x0 + GS_CHUNK - 1, z1 = z0 + GS_CHUNK - 1;
       for (int k = 0; k < GS_CHUNK; k++) {
-        if (cx + 1 < GS_CHUNKS && !g->wake[cz][cx + 1] && g->f[z0 + k][x1][0] > 1e-5f) g->f[z0 + k][x1][0] = 0, wake(g, cx + 1, cz);
-        if (cx > 0 && !g->wake[cz][cx - 1] && g->f[z0 + k][x0][1] > 1e-5f) g->f[z0 + k][x0][1] = 0, wake(g, cx - 1, cz);
-        if (cz + 1 < GS_CHUNKS && !g->wake[cz + 1][cx] && g->f[z1][x0 + k][2] > 1e-5f) g->f[z1][x0 + k][2] = 0, wake(g, cx, cz + 1);
-        if (cz > 0 && !g->wake[cz - 1][cx] && g->f[z0][x0 + k][3] > 1e-5f) g->f[z0][x0 + k][3] = 0, wake(g, cx, cz - 1);
+        if (cx + 1 < GS_CHUNKS && !g->wake[cz][cx + 1] && g->f[z0 + k][x1][0] > 3e-4f) g->f[z0 + k][x1][0] = 0, wake(g, cx + 1, cz);
+        if (cx > 0 && !g->wake[cz][cx - 1] && g->f[z0 + k][x0][1] > 3e-4f) g->f[z0 + k][x0][1] = 0, wake(g, cx - 1, cz);
+        if (cz + 1 < GS_CHUNKS && !g->wake[cz + 1][cx] && g->f[z1][x0 + k][2] > 3e-4f) g->f[z1][x0 + k][2] = 0, wake(g, cx, cz + 1);
+        if (cz > 0 && !g->wake[cz - 1][cx] && g->f[z0][x0 + k][3] > 3e-4f) g->f[z0][x0 + k][3] = 0, wake(g, cx, cz - 1);
       }
     }
   /* the depths */
@@ -1250,6 +1263,7 @@ static void water(gs_world *g) {
             if (v > 0) in += v;
           }
           float nw = g->w[z][x] + in - out;
+          if (nw <= 0 && g->w[z][x] <= 0) { NW[z][x] = 0, g->vx[z][x] = g->vz[z][x] = 0; continue; } /* (dry, and stays so) */
           if (nw < 0.003f && in < 0.001f) nw = nw > 0.0002f ? nw * 0.9f : 0; /* a film dries */
           if (nw < 0) nw = 0;
           NW[z][x] = nw;
@@ -1275,7 +1289,7 @@ static void water(gs_world *g) {
         }
       if (moved) g->water_dirty[cz][cx] = 1, g->water_ver++;
       /* still for a second: sleep, its pipes closed */
-      if (most < 2e-5f && fl < 2e-4f) {
+      if (most < 1.5e-4f && fl < 1e-3f) {
         if (++g->calm[cz][cx] > GS_TPS) {
           g->wake[cz][cx] = 0;
           for (int z = cz * GS_CHUNK; z < (cz + 1) * GS_CHUNK; z++)

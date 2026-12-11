@@ -177,6 +177,7 @@ typedef struct gs_world {
   int alive_walkers, free_hint;
   uint32_t next_id;
   /* the god */
+  uint8_t brings;                  /* the power this world is about: 1 + which, 0 none (the hints speak of it) */
   uint8_t allow[GS_FACTIONS], tools; /* a bit a power each may cast; GS_TOOL_... (gs_new: everything; worlds.c takes some away) */
   float mana[GS_FACTIONS];
   gs_mode mode[GS_FACTIONS];

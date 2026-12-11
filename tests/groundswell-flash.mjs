@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { openCart, call, ROOT } from './lib/romdev.mjs';
 const opt = (k, d) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : d);
 const gpu = opt('--gpu', 'webgpu');
-const POWERS = [['landbreak', 560], ['mire', 500], ['champion', 900], ['firemount', 1500], ['great tide', 1500], ['call', 2400]];
+const POWERS = [['landbreak', 560], ['mire', 500], ['champion', 900], ['firemount', 1500], ['great tide', 1500], ['call', 4200]];
 const only = opt('--only', '0,1,2,3,4,5').split(',').map(Number);
 let failed = 0;
 for (const p of only) {

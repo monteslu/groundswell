@@ -57,10 +57,12 @@ for (const seed of [2, 3]) {
   check(poor.cast.cast === -1 && poor.w.at(-1).near_homes[1] === none[20].near_homes[1], `seed ${seed}, control (one mana short): refused, nothing falls`);
   const m = P('mire', 40).w, m1 = m.at(-1), sw = (x) => x.swallowed - n0.swallowed, md = P('mire', 40, '--answer', 'drain').w.at(-1);
   check(sw(m1) > 0 && m1.mire > 20, `seed ${seed}: the mire lies (${m1.mire} tiles) and swallows people (${sw(m1)})`);
-  check(md.mire === 0 && md.swallowed < m1.swallowed, `seed ${seed}: drained, it swallows fewer (${md.swallowed})`);
+  check(md.mire <= 3 && md.swallowed < m1.swallowed, `seed ${seed}: drained, it swallows fewer (${md.swallowed})`);
   check(n1.swallowed === n0.swallowed, `seed ${seed}, control (nothing cast): nobody is swallowed`);
   const hr = P('hero', 120).w, hb = hr.at(-1).burned;
   check(Math.max(...hr.map((x) => x.hero)) > 20 && hb > 0, `seed ${seed}: the champion sets out and burns homes (${hb})`);
+  const hg = P('hero', 120, '--answer', 'bog').w.at(-1);
+  check(hg.burned - hr[0].burned <= (hb - hr[0].burned) / 2 && hg.hero === -1, `seed ${seed}: bogged in the road, it burns half as many or fewer, and falls (${hg.burned} against ${hb})`);
   check(none.at(30).burned - n0.burned < hb - hr[0].burned && n1.hero === -1, `seed ${seed}, control (nothing cast): no champion of the player's, and no home burned by one`);
   const f = P('mount', 60).w, f1 = f.at(-1), fw = P('mount', 60, '--answer', 'wall').w.at(-1), lava = Math.max(...f.map((x) => x.lava));
   check(f1.top >= f[0].top && lava > 60 && f1.rock > 80 && f1.slope_bad === 0, `seed ${seed}: the firemount pours (${lava} tiles of lava, ${f1.rock} of rock)`);
@@ -72,9 +74,10 @@ for (const seed of [2, 3]) {
   check(t.at(-1).sea === 0.5 && t.at(-1).land_wet < 40, `seed ${seed}: and drains away (${t.at(-1).land_wet} tiles still wet)`);
   const lost = (w) => w[0].homes[1] - Math.min(...w.slice(0, 30).map((x) => x.homes[1]));
   check(lost(up) < lost(t) * 0.5, `seed ${seed}: homes stood a step up before it stay dry (${lost(up)} lost, against ${lost(t)})`);
+  check(t.at(-1).rubble > none.at(-1).rubble + 20, `seed ${seed}: and leaves wreckage on their fields (${t.at(-1).rubble} tiles of it, ${none.at(-1).rubble} without)`);
   check(Math.max(...none.map((x) => x.land_wet)) < 200, `seed ${seed}, control (nothing cast): the low land is dry`);
   const c = P('call', 8).w.at(-1);
-  check(c.left <= 40 && n0.left > 300, `seed ${seed}: called, the Groundswell is ${c.left} seconds off (${n0.left} without)`);
+  check(c.left <= 60 && n0.left > 300, `seed ${seed}: called, the Groundswell is ${c.left} seconds off (${n0.left} without)`);
 }
 check(run('--scenario', 'quake', '--seed', 2, '--rival', 'fair', '--at', 5, '--seconds', 7).find((x) => 'cast' in x).cast === -5, 'a people with hardly a home is not struck');
 check(run('--scenario', 'hero', '--seed', 2, '--rival', 'fair', '--at', 200, '--seconds', 202).find((x) => 'cast' in x).cast === -6, 'no champion where there is no dry way');

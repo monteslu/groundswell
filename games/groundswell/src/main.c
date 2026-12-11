@@ -455,6 +455,9 @@ static const char *hint_text(void) {
   case GS_HINT_POWER:
     snprintf(G.said, sizeof G.said, "You can cast %s: %s. {bar}, then choose it.", GS_POWER_NAME[G.hints.power], GS_POWER_SAYS[G.hints.power]);
     return G.said;
+  case GS_HINT_SAVE:
+    snprintf(G.said, sizeof G.said, "Save your mana for the %s: %d of %d.", strncmp(GS_POWER_NAME[G.hints.power], "The ", 4) ? GS_POWER_NAME[G.hints.power] : GS_POWER_NAME[G.hints.power] + 4, (int)G.g.mana[0], (int)GS_POWER_PRICE[G.hints.power]);
+    return G.said;
   case GS_HINT_DRAIN: return "A bog is swallowing your home! {bar}, then Level: drain the ground round it.";
   case GS_HINT_CLASH: return "Everyone marches to the hill. The last people standing win.";
   default: return NULL;
@@ -518,7 +521,7 @@ static void sim_tick(void) {
     if (e->kind == GS_EV_BATTLE && G.warn_a <= 0) warn("Your people are fighting the rival's.");
     if (e->kind == GS_EV_PHASE) {
       cw_input_rumble(0, 0.5f, 0.5f, 500);
-      if (e->a == GS_OMEN) banner("THE GROUNDSWELL IS COMING", gs_seconds_left(&G.g) > 60 ? "in two minutes a hill rises in the middle of the sea, and everyone fights for it" : "it has been called: the hill rises in half a minute, and everyone fights for it");
+      if (e->a == GS_OMEN) banner("THE GROUNDSWELL IS COMING", gs_seconds_left(&G.g) > 70 ? "in two minutes a hill rises in the middle of the sea, and everyone fights for it" : "it has been called: the hill rises in a minute, and everyone fights for it");
       if (e->a == GS_RISING) banner("THE GROUNDSWELL", "the land heaves up out of the sea");
       if (e->a == GS_CLASH) banner("THE LAST BATTLE", "every home empties: all the people of the world march to the hill");
       if (e->a == GS_OVER) G.banner_a = 0;
@@ -899,7 +902,7 @@ static void bot_filter(cw_raw_input *in, uint64_t frame, void *u) {
 #define TAP(b) do { in->pads[0].buttons |= 1u << (b), in->pads[0].pressed |= 1u << (b), AB.wait = 8; } while (0)
   if (AB.wait > 0) { AB.wait--; return; }
   /* it reads the hint on the screen, and that is all it knows */
-  AB.god.hint = (int)G.hint, AB.god.x = G.cur_x, AB.god.z = G.cur_z;
+  AB.god.hint = (int)G.hint, AB.god.hint_power = G.hints.power, AB.god.x = G.cur_x, AB.god.z = G.cur_z;
   gs_order o;
   bool got = gs_god_plan(&AB.god, g, G.cur_x, G.cur_z, &o);
   if (got && o.kind == GS_DO_POWER) {
@@ -1032,7 +1035,7 @@ static void cmd_warp(int argc, const char **argv, cw_reply *r) {
   if (seed != G.g.seed || !G.g.tick) seed = G.g.seed, gs_god_init(&me, &G.g, 0, GS_NEWCOMER);
   for (int i = 0; i < n && i < 150 * GS_TPS; i++) {
     gs_tick(&G.g);
-    G.hint = gs_hints_next(&G.hints, &G.g), me.hint = (int)G.hint;
+    G.hint = gs_hints_next(&G.hints, &G.g), me.hint = (int)G.hint, me.hint_power = G.hints.power;
     gs_god_tick(&me, &G.g);
     if (G.has_rival) gs_god_tick(&G.rival, &G.g);
     G.g.nev = 0;

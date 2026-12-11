@@ -20,9 +20,9 @@ typedef enum {
   GW_TABLE,    /* each people on a high table of rock over low country */
   GW_FEN,      /* low wet ground and pools everywhere */
   GW_MOOR,     /* one rolling land */
-  GW_BOWL,     /* each people in a bowl of hills with a gap in it */
-  GW_FLATS,    /* the rival's island low to the sea, the player's high */
-  GW_FAR,      /* two islands at the two ends of the world */
+  GW_BOWL,     /* the rival in an island's bowl of hills with a gap in it, the player on a small island of their own */
+  GW_FLATS,    /* the rival's wide island low to the sea, the player's small one high */
+  GW_FAR,      /* two islands at the two ends of the world, the player's the small one */
   GW_LAKES,    /* one land full of lakes */
   GW_SPINE,    /* a mountain wall down the middle, two passes over it */
   GW_ROADS,    /* two islands, two necks of land between them */
@@ -60,12 +60,15 @@ typedef struct gw_world {
   int rise;              /* seconds to the Groundswell */
   uint8_t homes[2];      /* homes each starts with, besides the first */
   int mana;              /* the player's, at the start */
+  float pace;            /* the rival's hand: 1 its level's own, more is slower (0: 1) */
   float wood;            /* how much of it is wild: 1 the common share */
 } gw_world;
 
 #define GW_WORLDS 20
 extern const gw_world GW[GW_WORLDS];
 
+/* the power world i brings (gs_power), or -1 */
+int gw_brings(int i);
 /* build world i (its land, its peoples, what its gods may do) */
 void gw_make(gs_world *g, int i);
 /* the rival's hand, in world i (gs_god_init, and its manner) */

@@ -20,43 +20,43 @@ const gw_world GW[GW_WORLDS] = {
   { .name = "Landfall", .story = "Six families, four boats, and the first dry land in a month.", .brings = "Raise and lower the land. Your people settle where it is level.", .foe = "Drowse, an old god, slow to wake",
     .shape = GW_ISLES, .look = GW_COAST, .level = GS_GENTLE, .manner = GW_SLEEPER, .seed = 11, .rise = 390, .mana = 160, .wood = 1 },
   { .name = "The Skerries", .story = "Little islands, like crumbs on a cloth. Somebody has to join them up.", .brings = "Raise land out of the sea, and your people will cross it.", .foe = "Drowse, an old god, slow to wake",
-    .shape = GW_STONES, .look = GW_DUSK, .level = GS_GENTLE, .manner = GW_SLEEPER, .seed = 5, .rise = 480, .homes = { 1, 0 }, .mana = 220, .wood = 0.8f },
+    .shape = GW_STONES, .look = GW_DUSK, .level = GS_GENTLE, .manner = GW_SLEEPER, .seed = 5, .rise = 480, .homes = { 1, 0 }, .mana = 220, .pace = 1.2f, .wood = 0.8f },
   { .name = "Long Valley", .story = "The first place anyone has called ours out loud.", .brings = "The rally flag, and what your people should do: Settle, Gather, Fight.", .foe = "Orla, who tends her fields and waits",
     .shape = GW_VALLEY, .look = GW_HIGHLAND, .level = GS_GENTLE, .manner = GW_SLEEPER, .seed = 3, .tools = ALL, .rise = 600, .mana = 160, .wood = 0.8f },
   { .name = "The Ring", .story = "The children say it is a wedding ring the sea was given.", .brings = "Two ways round. Choose which one to watch.", .foe = "Orla, who tends her fields and waits",
     .shape = GW_RING, .look = GW_WOODLAND, .level = GS_GENTLE, .manner = GW_FARMER, .seed = 9, .tools = ALL, .rise = 660, .mana = 140, .wood = 1 },
   { .name = "Narrow Neck", .story = "One road in. We sleep with our boots on.", .brings = "Raiders come by the neck. Meet them there, or let the sea through it.", .foe = "Hask, a hungry god, who sends raiders",
-    .shape = GW_NECK, .look = GW_AUTUMN, .level = GS_GENTLE, .manner = GW_RAIDER, .seed = 21, .tools = ALL, .rise = 660, .mana = 140, .wood = 1 },
+    .shape = GW_NECK, .look = GW_AUTUMN, .level = GS_GENTLE, .manner = GW_RAIDER, .seed = 21, .tools = ALL, .rise = 660, .homes = { 1, 0 }, .mana = 140, .pace = 1.5f, .wood = 1 },
   { .name = "Broken Cliffs", .story = "You can hear them sing on the next cliff over, at night.", .brings = "Hardly a level field. Every one is worth keeping.", .foe = "Hask, a hungry god, who sends raiders",
-    .shape = GW_CLIFFS, .look = GW_HIGHLAND, .level = GS_GENTLE, .manner = GW_RAIDER, .seed = 14, .tools = ALL, .rise = 660, .homes = { 3, 0 }, .mana = 160, .wood = 0.7f },
+    .shape = GW_CLIFFS, .look = GW_HIGHLAND, .level = GS_GENTLE, .manner = GW_RAIDER, .seed = 14, .tools = ALL, .rise = 660, .homes = { 3, 0 }, .mana = 160, .pace = 2.3f, .wood = 0.7f },
   { .name = "Deepwood", .story = "The trees were here first, and they mean to stay.", .brings = "Wild ground feeds nobody. Clear it with the Level tool.", .foe = "Orla, who tends her fields and waits",
-    .shape = GW_WOODS, .look = GW_WOODLAND, .level = GS_FAIR, .manner = GW_FARMER, .seed = 8, .tools = ALL, .rise = 690, .homes = { 2, 1 }, .mana = 180, .wood = 2 },
+    .shape = GW_WOODS, .look = GW_WOODLAND, .level = GS_FAIR, .manner = GW_FARMER, .seed = 8, .tools = ALL, .rise = 690, .homes = { 2, 1 }, .mana = 180, .pace = 3.4f, .wood = 2 },
   { .name = "White Shore", .story = "Nobody had seen snow before. Nobody had been so cold, either.", .brings = "Short days, small islands, and raiders on all sides.", .foe = "Hask, a hungry god, who sends raiders",
     .shape = GW_STONES, .look = GW_SNOW, .level = GS_FAIR, .manner = GW_RAIDER, .seed = 31, .tools = ALL, .rise = 690, .homes = { 2, 1 }, .mana = 180, .wood = 0.9f },
   { .name = "Table Rock", .story = "They built their city up there so that nobody could touch it.", .brings = "The Landbreak: it tears the ground open.", .foe = "Orla, high on her rock",
-    .shape = GW_TABLE, .look = GW_DRY, .level = GS_FAIR, .manner = GW_FARMER, .seed = 17, .tools = ALL, .powers = Q, .rise = 720, .homes = { 2, 2 }, .mana = 160, .wood = 0.35f },
+    .shape = GW_TABLE, .look = GW_DRY, .level = GS_FAIR, .manner = GW_FARMER, .seed = 17, .tools = ALL, .powers = Q, .rise = 720, .homes = { 2, 2 }, .mana = 160, .pace = 1.07f, .wood = 0.35f },
   { .name = "Sallow Fen", .story = "Walk where the reeds are. Teach the little ones that first.", .brings = "The Mire: it swallows whoever walks in.", .foe = "Hask, a hungry god, who sends raiders",
-    .shape = GW_FEN, .look = GW_MARSH, .level = GS_FAIR, .manner = GW_RAIDER, .seed = 12, .tools = ALL, .powers = Q | MI, .theirs = Q, .rise = 720, .homes = { 1, 4 }, .mana = 320, .wood = 1 },
+    .shape = GW_FEN, .look = GW_MARSH, .level = GS_FAIR, .manner = GW_RAIDER, .seed = 12, .tools = ALL, .powers = Q | MI, .theirs = Q, .rise = 720, .homes = { 1, 4 }, .mana = 320, .pace = 0.85f, .wood = 1 },
   { .name = "Hearthmoor", .story = "One of us has asked to carry the sword. One of us always does.", .brings = "The Champion: your leader goes out alone to burn their homes.", .foe = "Orla, who tends her fields and waits",
-    .shape = GW_MOOR, .look = GW_AUTUMN, .level = GS_FAIR, .manner = GW_FARMER, .seed = 23, .tools = ALL, .powers = Q | MI | CH, .theirs = Q | MI, .rise = 750, .homes = { 2, 4 }, .mana = 480, .wood = 0.8f },
+    .shape = GW_MOOR, .look = GW_AUTUMN, .level = GS_FAIR, .manner = GW_FARMER, .seed = 23, .tools = ALL, .powers = Q | MI | CH, .theirs = Q | MI, .rise = 750, .homes = { 2, 4 }, .mana = 480, .pace = 0.5f, .wood = 0.8f },
   { .name = "The Kettle", .story = "Warm ground, and good soil. It smells of eggs.", .brings = "The Firemount: lava runs downhill, and they live at the bottom.", .foe = "Wrack, who saves everything for the storm",
-    .shape = GW_BOWL, .look = GW_DUSK, .level = GS_FAIR, .manner = GW_FARMER, .seed = 6, .tools = ALL, .powers = Q | MI | CH | FM, .theirs = Q | MI, .rise = 780, .homes = { 2, 4 }, .mana = 640, .wood = 0.8f },
+    .shape = GW_BOWL, .look = GW_DUSK, .level = GS_FAIR, .manner = GW_FARMER, .seed = 6, .tools = ALL, .powers = Q | MI | CH | FM, .theirs = Q | MI, .rise = 780, .homes = { 2, 4 }, .mana = 640, .pace = 0.6f, .wood = 0.8f },
   { .name = "Low Country", .story = "They keep their boats tied to their doors. We should have asked why.", .brings = "The Great Tide: the sea takes all the lowest land there is.", .foe = "Wrack, who saves everything for the storm",
-    .shape = GW_FLATS, .look = GW_MARSH, .level = GS_GENTLE, .manner = GW_PLAIN, .seed = 19, .tools = ALL, .powers = Q | MI | CH | FM | TD, .theirs = Q | MI, .rise = 780, .homes = { 3, 3 }, .mana = 820, .wood = 0.7f },
+    .shape = GW_FLATS, .look = GW_MARSH, .level = GS_FAIR, .manner = GW_FARMER, .seed = 19, .tools = ALL, .powers = Q | MI | CH | FM | TD, .theirs = Q | MI, .rise = 780, .homes = { 5, 3 }, .mana = 820, .pace = 1.4f, .wood = 0.7f },
   { .name = "Far Lights", .story = "Their windows are the only other light in the world.", .brings = "The Call: the Groundswell comes when you say.", .foe = "Wrack, who saves everything for the storm",
-    .shape = GW_FAR, .look = GW_NIGHT, .level = GS_FAIR, .manner = GW_FARMER, .seed = 27, .tools = ALL, .powers = Q | MI | CH | FM | TD | CL, .theirs = Q | MI, .rise = 840, .homes = { 5, 0 }, .mana = 700, .wood = 0.8f },
+    .shape = GW_FAR, .look = GW_NIGHT, .level = GS_FAIR, .manner = GW_FARMER, .seed = 27, .tools = ALL, .powers = Q | MI | CH | FM | TD | CL, .theirs = Q | MI, .rise = 900, .homes = { 5, 0 }, .mana = 330, .pace = 2.2f, .wood = 0.8f },
   { .name = "Lantern Lakes", .story = "The Wrens set a lamp on the water for everyone we have lost.", .brings = NULL, .foe = "Vane, who forgets nothing",
-    .shape = GW_LAKES, .look = GW_NIGHT, .level = GS_FAIR, .manner = GW_GRUDGE, .seed = 4, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH, .rise = 780, .homes = { 5, 0 }, .mana = 160, .wood = 0.9f },
+    .shape = GW_LAKES, .look = GW_NIGHT, .level = GS_FAIR, .manner = GW_GRUDGE, .seed = 4, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH, .rise = 780, .homes = { 5, 0 }, .mana = 160, .pace = 1.21f, .wood = 0.9f },
   { .name = "Winter Wall", .story = "Two passes over the mountain, and smoke on the other side.", .brings = NULL, .foe = "Hask, hungrier in the snow",
-    .shape = GW_SPINE, .look = GW_SNOW, .level = GS_FAIR, .manner = GW_RAIDER, .seed = 16, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH, .rise = 780, .homes = { 3, 2 }, .mana = 160, .wood = 0.8f },
+    .shape = GW_SPINE, .look = GW_SNOW, .level = GS_FAIR, .manner = GW_RAIDER, .seed = 16, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH, .rise = 780, .homes = { 2, 3 }, .mana = 160, .pace = 0.67f, .wood = 0.8f },
   { .name = "The Dry Steps", .story = "It has not rained. The old ones tell the children what rain was.", .brings = NULL, .foe = "Wrack, who saves everything for the storm",
-    .shape = GW_CLIFFS, .look = GW_DRY, .level = GS_FAIR, .manner = GW_STORM, .seed = 41, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH | FM, .rise = 780, .homes = { 5, 1 }, .mana = 160, .wood = 0.3f },
+    .shape = GW_CLIFFS, .look = GW_DRY, .level = GS_FAIR, .manner = GW_STORM, .seed = 41, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH, .rise = 780, .homes = { 5, 1 }, .mana = 160, .pace = 3.8f, .wood = 0.3f },
   { .name = "Two Roads", .story = "We stopped counting leaves the year we started counting stones.", .brings = NULL, .foe = "Vane, who forgets nothing",
-    .shape = GW_ROADS, .look = GW_AUTUMN, .level = GS_FAIR, .manner = GW_PLAIN, .seed = 33, .tools = ALL, .powers = 0x3f, .theirs = 0x3f, .rise = 780, .homes = { 3, 2 }, .mana = 160, .wood = 1 },
+    .shape = GW_ROADS, .look = GW_AUTUMN, .level = GS_FAIR, .manner = GW_PLAIN, .seed = 33, .tools = ALL, .powers = 0x3f, .theirs = 0x3f, .rise = 780, .homes = { 3, 2 }, .mana = 160, .pace = 0.72f, .wood = 1 },
   { .name = "The Last Wood", .story = "From the top of the tallest tree you can see the old country.", .brings = NULL, .foe = "Vane, who forgets nothing",
-    .shape = GW_WOODS, .look = GW_DUSK, .level = GS_FAIR, .manner = GW_PLAIN, .seed = 52, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH | FM, .rise = 780, .homes = { 4, 2 }, .mana = 220, .wood = 1.5f },
+    .shape = GW_WOODS, .look = GW_DUSK, .level = GS_FAIR, .manner = GW_PLAIN, .seed = 52, .tools = ALL, .powers = 0x3f, .theirs = Q | MI | CH | FM, .rise = 780, .homes = { 5, 1 }, .mana = 220, .pace = 1.9f, .wood = 1.5f },
   { .name = "The Old Country", .story = "The sea gave it back. But there is smoke from our chimneys.", .brings = NULL, .foe = "A god with no name",
-    .shape = GW_OLD, .look = GW_COAST, .level = GS_FIERCE, .manner = GW_PLAIN, .seed = 77, .tools = ALL, .powers = 0x3f, .theirs = 0x3f, .rise = 840, .homes = { 5, 1 }, .mana = 240, .wood = 1 },
+    .shape = GW_OLD, .look = GW_COAST, .level = GS_FIERCE, .manner = GW_PLAIN, .seed = 77, .tools = ALL, .powers = 0x3f, .theirs = 0x3f, .rise = 840, .homes = { 5, 2 }, .mana = 240, .pace = 2.1f, .wood = 1 },
 };
 
 /* ── the land ────────────────────────────────────────────────────────── */
@@ -157,14 +157,15 @@ static float height(const gw_world *w, float u0, float v0) {
     break;
   case GW_MOOR: in = oval(u, v, 0, 0, 106, 80), rug = 13, rise = 1; break;
   case GW_BOWL: {
-    in = oval(u, v, 0, 0, 106, 80), rug = 12, rise = 0.7f;
+    in = fmaxf(oval(u, v, -64, 0, 27, 29), oval(u, v, 62, 0, 44, 44)), rug = 9, rise = 0.5f;
+    if (u < 0) break;
     float side = u < 0 ? 1.0f : -1.0f, gapv = fabsf(v * side - lv), toward = side * u - lu; /* the gap looks to the middle */
     if (ds < 46) rug = 8, rise = 0.2f, add = ds < 19 ? 0 : ds < 30 ? (ds - 19) * 0.65f : 7.2f - (ds - 30) * 0.45f;
     if (ds < 46 && toward > 0 && gapv < 8) add *= clamp01((gapv - 3) / 5);
     break;
   }
-  case GW_FLATS: in = fmaxf(oval(u, v, -58, 0, 46, 68), oval(u, v, 58, 0, 46, 68)), rug = 9, rise = u < 0 ? 0.8f : 0.02f, add = u < 0 ? 1.2f : 0; break;
-  case GW_FAR: in = fmaxf(oval(u, v, -78, -64, 40, 40), oval(u, v, 78, 64, 46, 46)), rug = u < 0 ? 10 : 8; break;
+  case GW_FLATS: in = fmaxf(oval(u, v, -57, 0, 30, 36), oval(u, v, 56, 0, 31, 41)), rug = u < 0 ? 9 : 3, rise = u < 0 ? 0.8f : 0, add = u < 0 ? 1.2f : -1.1f; break;
+  case GW_FAR: in = fmaxf(oval(u, v, -78, -64, 27, 27), oval(u, v, 78, 64, 46, 46)), rug = u < 0 ? 10 : 8; break;
   case GW_LAKES: {
     in = oval(u, v, 0, 0, 112, 88), rug = 8, rise = 0.6f;
     float lake = even(seed ^ 0x2222u, u0, v0, 0.036f);
@@ -188,7 +189,7 @@ static float height(const gw_world *w, float u0, float v0) {
   if (in < 0) return fmaxf(-3, in * 0.55f + 0.3f);
   float land = clamp01(in / 12.0f), near = clamp01((ds - 3) / 5); /* (gentle where they land) */
   float hgt = 0.75f + land * 1.6f + land * rise * fmaxf(0, (n - 0.40f) * 10.0f) + (hills - 0.47f) * rug * (0.3f + 0.7f * land) * (0.4f + 0.6f * near) + (rough - 0.5f) * (rug > 4 ? 1.4f : 0.7f) + add * fminf(1, in / 5);
-  if (in > 1.5f && add > -0.5f && hgt < 0.7f) hgt = 0.7f;
+  if (in > 1.5f && (add > -0.5f || w->shape == GW_FLATS) && hgt < 0.7f) hgt = 0.7f;
   return hgt > 11 ? 11 : hgt;
 }
 static void set(gs_world *g, int x, int z, float hgt) {
@@ -229,6 +230,13 @@ static void woods(gs_world *g, uint32_t seed, float share) {
     }
 }
 
+/* the power a world is the first to have, or -1 */
+int gw_brings(int i) {
+  uint8_t now = GW[i].brings ? GW[i].powers & (uint8_t)~(i ? GW[i - 1].powers : 0) : 0;
+  for (int q = GS_POWERS - 1; q >= 0; q--)
+    if (now >> q & 1) return q;
+  return -1;
+}
 void gw_make(gs_world *g, int i) {
   const gw_world *w = &GW[i];
   gs_new(g, w->seed);
@@ -280,6 +288,7 @@ void gw_make(gs_world *g, int i) {
   g->nev = 0;
   g->tools = w->tools, g->allow[0] = w->powers, g->allow[1] = w->theirs;
   g->rise_s = w->rise;
+  g->brings = (uint8_t)(gw_brings(i) + 1);
   g->mana[0] = (float)w->mana;
   gsi_begin(g);
 }
@@ -292,10 +301,11 @@ void gw_rival(gs_god *d, const gs_world *g, int i) {
   case GW_SLEEPER: m->speed = 6, m->press = 34, m->rest = 620, m->look = 1, m->bridge = m->war = 1 << 24, m->odds = 9; break;
   case GW_FARMER: m->bridge += 120, m->war += 180, m->odds += 0.3f, m->peace += 60; break;
   case GW_RAIDER: m->bridge = m->bridge * 2 / 3, m->war = m->war / 2, m->odds = 0.8f, m->fight = 35, m->peace = 75, m->rallies = false; break;
-  case GW_STORM: m->from -= 60, m->gap = m->gap / 2, m->war += 60, m->thrift = m->thrift * 3 / 2; break;
+  case GW_STORM: m->from -= 60, m->gap = m->gap / 2, m->war += 60, m->thrift = 75; break;
   case GW_GRUDGE: m->grudge = true; break;
   default: break;
   }
+  if (w->pace > 0) m->speed /= w->pace, m->press = (int)((float)m->press * w->pace), m->rest = (int)((float)m->rest * w->pace);
   d->rest_until = m->rest;
 }
 

@@ -1,17 +1,19 @@
 /* groundswell_soak: the rules with no window and no GPU. Plays a world for a while and prints what happened, as JSON
  * lines (tests/groundswell-rules.mjs and tests/groundswell-matches.mjs read them).
  *
- *   groundswell_soak [--seed n] [--seconds s] [--player newcomer|gentle|fair|fierce|idle] [--world n] [--rival none|gentle|fair|fierce]
+ *   groundswell_soak [--seed n] [--seconds s] [--player newcomer|skilled|gentle|fair|fierce|idle] [--world n] [--rival none|gentle|fair|fierce]
  *                    [--scenario match|channel|flag] [--every seconds] [--profile 1]
  *     match    the player's god (newcomer: the hints on the screen, at a person's pace; idle: nobody shapes) against the
  *              rival's, to the end (or --seconds)
  *              (--world n: in that world of the campaign, against its own rival; --powers m: the player's powers, a bit each)
+ *              (--keen k: the hints speak of power k, as in the world that brings it)
  *     channel  a channel is dug from the shore inland, a point at a time: how far the sea runs up it
  *     flag     the flag set on the island and the mode rally: how many walkers reach it
  *     quake|mire|hero|mount|tide|call   both gods play to --at seconds; then the player's casts that power on the rival's most
  *              crowded ground (the mana given it) and neither hand moves again. --answer: none (the control: no cast), poor
- *              (a mana short), drain (the rival's god drains the bog), wall (a ring of raised ground about the mountain), up (its
+ *              (a mana short), drain (the rival's god drains the bog), bog (it lays one in the champion's road), wall (a ring of raised ground about the mountain), up (its
  *              low homes are stood a step up before a tide)
+ * --rm, --pm: the rival's hand bent, and the player's (gs_manner: "war=420,odds=1.2")
  * --profile: the slowest tick and the mean, in milliseconds */
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,8 +32,8 @@ static double ms(void) {
   return (double)t.tv_sec * 1e3 + (double)t.tv_nsec * 1e-6;
 }
 static int level_of(const char *s) {
-  static const char *const N[] = { "gentle", "fair", "fierce", "newcomer" };
-  for (int i = 0; i < 4; i++)
+  static const char *const N[] = { "gentle", "fair", "fierce", "newcomer", "skilled" };
+  for (int i = 0; i < 5; i++)
     if (!strcmp(s, N[i])) return i;
   return -1;
 }
@@ -39,7 +41,7 @@ static int level_of(const char *s) {
 /* the world by a place: the powers' scenarios */
 static void report(int t, int px, int pz) {
   const gs_world *g = &W;
-  int homes[2] = { 0 }, pop[2] = { 0 }, mire = 0, lava = 0, rock = 0, fire = 0, wet = 0, low[2] = { 0 }, hero = -1, above = 0, slope = 0, wood = 0, beyond = 0;
+  int homes[2] = { 0 }, pop[2] = { 0 }, mire = 0, lava = 0, rock = 0, fire = 0, wet = 0, low[2] = { 0 }, hero = -1, above = 0, slope = 0, wood = 0, beyond = 0, rubble = 0;
   float deep = 0, top = -9;
   for (int i = 0; i < g->nst; i++) {
     const gs_settle *s = &g->st[i];
@@ -52,7 +54,7 @@ static void report(int t, int px, int pz) {
   for (int z = pz - 20; z <= pz + 20; z++)
     for (int x = px - 20; x <= px + 20; x++) {
       if (x < 1 || z < 1 || x >= GS_W - 1 || z >= GS_W - 1) continue;
-      mire += g->mire[z][x] > 0, lava += g->lava[z][x] > 0.04f, rock += g->rock[z][x] == 2, beyond += g->rock[z][x] == 2 && (abs(x - px) > 12 || abs(z - pz) > 12), fire += g->fire[z][x] > 0, wood += g->wood[z][x];
+      mire += g->mire[z][x] > 0, lava += g->lava[z][x] > 0.04f, rock += g->rock[z][x] == 2, beyond += g->rock[z][x] == 2 && (abs(x - px) > 12 || abs(z - pz) > 12), fire += g->fire[z][x] > 0, wood += g->wood[z][x], rubble += g->rock[z][x] == 1;
       if (g->lava[z][x] > deep) deep = g->lava[z][x];
       if (g->gr[z][x] > top) top = g->gr[z][x];
     }
@@ -61,9 +63,9 @@ static void report(int t, int px, int pz) {
   for (int z = 1; z < GS_P; z++)
     for (int x = 1; x < GS_P; x++)
       if (abs(g->h[z][x] - g->h[z][x - 1]) > 1 || abs(g->h[z][x] - g->h[z - 1][x]) > 1 || abs(g->h[z][x] - g->h[z - 1][x - 1]) > 1) slope++;
-  printf("{\"t\":%d,\"x\":%d,\"z\":%d,\"pop\":[%d,%d],\"homes\":[%d,%d],\"near_homes\":[%d,%d],\"near_pop\":[%d,%d],\"mire\":%d,\"lava\":%d,\"deep\":%.2f,\"rock\":%d,\"fire\":%d,\"wood\":%d,\"beyond\":%d,"
+  printf("{\"t\":%d,\"x\":%d,\"z\":%d,\"pop\":[%d,%d],\"homes\":[%d,%d],\"near_homes\":[%d,%d],\"near_pop\":[%d,%d],\"mire\":%d,\"lava\":%d,\"deep\":%.2f,\"rock\":%d,\"fire\":%d,\"wood\":%d,\"beyond\":%d,\"rubble\":%d,"
          "\"land_wet\":%d,\"land\":%d,\"sea\":%.2f,\"low\":[%d,%d],\"drowned\":%d,\"swallowed\":%d,\"scorched\":%d,\"burned\":%d,\"hero\":%d,\"top\":%.1f,\"slope_bad\":%d,\"walkers\":[%d,%d],\"phase\":%d,\"left\":%d}\n",
-         t / GS_TPS, px, pz, g->pop[0], g->pop[1], g->settles[0], g->settles[1], homes[0], homes[1], pop[0], pop[1], mire, lava, deep, rock, fire, wood, beyond, wet, above, g->sea, low[0], low[1], g->drowned_total,
+         t / GS_TPS, px, pz, g->pop[0], g->pop[1], g->settles[0], g->settles[1], homes[0], homes[1], pop[0], pop[1], mire, lava, deep, rock, fire, wood, beyond, rubble, wet, above, g->sea, low[0], low[1], g->drowned_total,
          g->swallowed_total, g->scorched_total, g->burned_total, hero, top, slope, g->walkers[0], g->walkers[1], g->phase, gs_seconds_left(g));
 }
 static void answer_tick(gs_world *g, const char *how, int px, int pz, int age) {
@@ -71,6 +73,14 @@ static void answer_tick(gs_world *g, const char *how, int px, int pz, int age) {
     for (int z = pz - 6; z <= pz + 6; z++)
       for (int x = px - 6; x <= px + 6; x++)
         if (g->mire[z][x] && gs_shape(g, 1, x, z, 0, false) > 0) return;
+  /* bog: the rival lays a mire in the champion's road, as often as its mana allows */
+  if (!strcmp(how, "bog") && age > 6 * GS_TPS && age % 60 == 0)
+    for (int i = 0; i < g->nwk; i++) {
+      const gs_walker *w = &g->wk[i];
+      if (!w->alive || !w->hero || w->faction != 0 || w->state == GS_W_SIEGE || w->path_n <= w->path_i || g->mana[1] < GS_POWER_PRICE[GS_P_MIRE]) continue;
+      int at = w->path[w->path_i + 6 < w->path_n ? w->path_i + 6 : w->path_n - 1];
+      gs_cast(g, 1, GS_P_MIRE, (float)(at % GS_W), (float)(at / GS_W));
+    }
   /* wall: a ring about the mountain; before a tide, the rival's low homes stood a step up */
   if (!strcmp(how, "wall") && age == 11 * GS_TPS && g->sea == GS_SEA)
     for (int z = pz - 11; z <= pz + 11; z++)
@@ -89,10 +99,22 @@ static void answer_tick(gs_world *g, const char *how, int px, int pz, int age) {
     }
 }
 
+/* a hand bent for a test: "war=420,odds=1.2" */
+static void bend(gs_manner *m, const char *s) {
+  for (const char *p = s; p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : NULL) {
+    const char *eq = strchr(p, '=');
+    if (!eq) return;
+    float v = (float)atof(eq + 1);
+#define BEND(k, t) if (!strncmp(p, #k "=", sizeof #k)) m->k = (t)v
+    BEND(speed, float); BEND(press, int); BEND(rest, int); BEND(look, int); BEND(bridge, int); BEND(war, int); BEND(odds, float); BEND(fight, int); BEND(peace, int);
+    BEND(has, uint8_t); BEND(from, int); BEND(gap, int); BEND(gather, int); BEND(thrift, int);
+  }
+}
+
 int main(int argc, char **argv) {
   uint32_t seed = 1;
   int seconds = 1800, every = 30, profile = 0;
-  const char *player = "newcomer", *rival = "none", *scen = "match", *answer = "";
+  const char *player = "newcomer", *rival = "none", *scen = "match", *answer = "", *rm = NULL, *pm = NULL;
   int at = 300, world = -1, mask = -1, keen = 0;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (!strcmp(argv[i], "--seed")) seed = (uint32_t)strtoul(argv[i + 1], NULL, 10);
@@ -105,17 +127,15 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--answer")) answer = argv[i + 1];
     else if (!strcmp(argv[i], "--names")) {
       for (int k = 0; k < GW_WORLDS; k++) {
-        uint8_t was = k ? GW[k - 1].powers : 0, now = GW[k].powers & (uint8_t)~was;
-        int brings = -1;
-        for (int q = 0; q < GS_POWERS && GW[k].brings; q++)
-          if (now >> q & 1) brings = q;
-        printf("{\"name\":\"%s\",\"powers\":%d,\"brings\":%d}\n", GW[k].name, GW[k].powers, brings);
+        printf("{\"name\":\"%s\",\"powers\":%d,\"brings\":%d}\n", GW[k].name, GW[k].powers, gw_brings(k));
       }
       return 0;
     }
     else if (!strcmp(argv[i], "--world")) world = atoi(argv[i + 1]);
     else if (!strcmp(argv[i], "--keen")) keen = atoi(argv[i + 1]) + 1;
     else if (!strcmp(argv[i], "--powers")) mask = atoi(argv[i + 1]);
+    else if (!strcmp(argv[i], "--rm")) rm = argv[i + 1];
+    else if (!strcmp(argv[i], "--pm")) pm = argv[i + 1];
     else if (!strcmp(argv[i], "--profile")) profile = atoi(argv[i + 1]);
   }
   gs_world *g = &W;
@@ -127,9 +147,11 @@ int main(int argc, char **argv) {
   if (world >= 0 && strcmp(rival, "quiet")) gw_rival(&R, g, world), rl = 0;
   else if (rl >= 0) gs_god_init(&R, g, 1, (gs_level)rl);
   if (world >= 0) P.rng ^= seed * 747796405u, R.rng ^= seed * 1013904223u; /* (a world is one land: the seed is how the gods play it) */
-  P.m.has = 0xff, P.keen = keen;
+  P.m.has = 0xff;
+  if (keen) g->brings = (uint8_t)keen;
+  bend(&R.m, rm), bend(&P.m, pm);
   gs_hints hints = { 0 };
-  int max_tier = 0, first_tier[GS_TIERS + 1] = { 0 }, full_mana = 0, met = -1, live = 0, hint_s[GS_HINTS] = { 0 };
+  int clash_pop[2] = { 0 }, max_tier = 0, first_tier[GS_TIERS + 1] = { 0 }, full_mana = 0, met = -1, live = 0, hint_s[GS_HINTS] = { 0 };
   int channel_x = -1, channel_z = g->start_z[0];
   if (!strcmp(scen, "channel")) {
     /* the shore west of the start, on its row: the first dry point from the sea going east. (Nobody shapes far from
@@ -179,7 +201,7 @@ int main(int argc, char **argv) {
     g->nev = 0;
     gs_hint hint = gs_hints_next(&hints, g);
     if (t % GS_TPS == 0) hint_s[hint]++;
-    P.hint = hint;
+    P.hint = hint, P.hint_power = hints.power;
     if (pl >= 0) gs_god_tick(&P, g);
     if (rl >= 0) gs_god_tick(&R, g);
     if (profile) {
@@ -189,6 +211,7 @@ int main(int argc, char **argv) {
     }
     live++;
     if (g->mana[0] >= GS_MANA_MAX * 0.97f) full_mana++;
+    if (g->phase == GS_CLASH && !clash_pop[0]) clash_pop[0] = g->pop[0], clash_pop[1] = g->pop[1];
     if (met < 0 && g->foe_steps[0] < GS_FAR) met = t / GS_TPS;
     for (int i = GS_TIERS; i > max_tier; i--)
       if (g->tiers[0][i]) max_tier = i, first_tier[i] = t / GS_TPS;
@@ -217,11 +240,11 @@ int main(int argc, char **argv) {
   }
 #define C(f, p) g->casts[f][p]
 #define S(f, p) g->struck[f][p]
-  printf("{\"end\":1,\"seed\":%u,\"player\":\"%s\",\"rival\":\"%s\",\"winner\":%d,\"seconds\":%d,\"over\":%d,\"taken\":[%d,%d],\"peak\":[%d,%d],\"max_tier\":%d,\"first_tier\":[%d,%d,%d,%d,%d],"
-         "\"hash\":%u,\"mana_full\":%.2f,\"met\":%d,\"clash\":%d,\"hints\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d],\"casts\":[[%d,%d,%d,%d,%d,%d],[%d,%d,%d,%d,%d,%d]],\"struck\":[[%d,%d,%d,%d],[%d,%d,%d,%d]],\"worst_ms\":%.2f,\"mean_ms\":%.3f}\n",
-         seed, player, rival, (int)g->winner, t / GS_TPS, g->phase == GS_OVER, g->taken_by[0], g->taken_by[1], (int)g->peak[0], (int)g->peak[1], max_tier, first_tier[1], first_tier[2], first_tier[3],
-         first_tier[4], first_tier[5], gs_hash(g), live ? (double)full_mana / live : 0, met, t / GS_TPS >= GS_T_CLASH, hint_s[0], hint_s[1], hint_s[2], hint_s[3], hint_s[4],
+  printf("{\"end\":1,\"seed\":%u,\"player\":\"%s\",\"rival\":\"%s\",\"winner\":%d,\"seconds\":%d,\"over\":%d,\"taken\":[%d,%d],\"peak\":[%d,%d],\"clash_pop\":[%d,%d],\"max_tier\":%d,\"first_tier\":[%d,%d,%d,%d,%d],"
+         "\"hash\":%u,\"mana_full\":%.2f,\"met\":%d,\"clash\":%d,\"hints\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d],\"casts\":[[%d,%d,%d,%d,%d,%d],[%d,%d,%d,%d,%d,%d]],\"struck\":[[%d,%d,%d,%d,%d],[%d,%d,%d,%d,%d]],\"worst_ms\":%.2f,\"mean_ms\":%.3f}\n",
+         seed, player, rival, (int)g->winner, t / GS_TPS, g->phase == GS_OVER, g->taken_by[0], g->taken_by[1], (int)g->peak[0], (int)g->peak[1], clash_pop[0], clash_pop[1], max_tier, first_tier[1], first_tier[2], first_tier[3],
+         first_tier[4], first_tier[5], gs_hash(g), live ? (double)full_mana / live : 0, met, clash_pop[0] > 0, hint_s[0], hint_s[1], hint_s[2], hint_s[3], hint_s[4],
          hint_s[5], hint_s[6], hint_s[7], hint_s[8], hint_s[9], hint_s[10],
-         C(0, 0), C(0, 1), C(0, 2), C(0, 3), C(0, 4), C(0, 5), C(1, 0), C(1, 1), C(1, 2), C(1, 3), C(1, 4), C(1, 5), S(0, 0), S(0, 1), S(0, 2), S(0, 3), S(1, 0), S(1, 1), S(1, 2), S(1, 3), worst, live ? sum / live : 0);
+         C(0, 0), C(0, 1), C(0, 2), C(0, 3), C(0, 4), C(0, 5), C(1, 0), C(1, 1), C(1, 2), C(1, 3), C(1, 4), C(1, 5), S(0, 0), S(0, 1), S(0, 2), S(0, 3), S(0, 4), S(1, 0), S(1, 1), S(1, 2), S(1, 3), S(1, 4), worst, live ? sum / live : 0);
   return 0;
 }

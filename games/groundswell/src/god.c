@@ -13,20 +13,22 @@ const char *const GS_INTENT_SAYS[GS_INTENTS] = { "resting", "making fields", "ma
 /* a level's hand: tiles a second, ticks between two presses, ticks it rests after a project, how many places it looks
  * at before it picks one; then the seconds at which it thinks of the sea and of war, how much stronger it wants to be,
  * and how long it fights and keeps the peace (seconds) */
-static const struct { float speed; int press, rest, look, bridge, war; float odds; int fight, peace; bool rallies; } GOD[GS_LEVELS + 1] = {
+static const struct { float speed; int press, rest, look, bridge, war; float odds; int fight, peace; bool rallies; } GOD[GS_HANDS] = {
   [GS_GENTLE] = { 8, 25, 300, 2, 460, 560, 1.25f, 58, 140, false },
-  [GS_FAIR] = { 8, 20, 170, 5, 365, 510, 1.2f, 65, 120, true },
-  [GS_FIERCE] = { 26, 5, 4, 20, 310, 395, 1.08f, 100, 50, true },
+  [GS_FAIR] = { 8, 19, 138, 5, 365, 510, 1.2f, 65, 120, true },
+  [GS_FIERCE] = { 26, 5, 4, 20, 395, 530, 1.3f, 85, 55, true },
   [GS_NEWCOMER] = { 8, 12, 60, 3, 0, 0, 1, 60, 60, false },
+  [GS_SKILLED] = { 12, 10, 60, 6, 340, 460, 1.2f, 75, 80, true },
 };
 
 /* a level's powers: which, from when (seconds), how long between, how long its hand gathers one over the place (ticks:
- * the player's warning) */
-static const struct { uint8_t has; int from, gap, gather, thrift; } ARTS[GS_LEVELS + 1] = {
+ * the player's warning), and how much of what its people give it puts by for one it wants (a share of a hundred) */
+static const struct { uint8_t has; int from, gap, gather, thrift; } ARTS[GS_HANDS] = {
   [GS_GENTLE] = { 1 << GS_P_QUAKE | 1 << GS_P_MIRE, 510, 110, 7 * GS_TPS, 0 },
-  [GS_FAIR] = { 1 << GS_P_QUAKE | 1 << GS_P_MIRE | 1 << GS_P_HERO | 1 << GS_P_MOUNT, 430, 150, 5 * GS_TPS, 18 },
-  [GS_FIERCE] = { 0x3f, 380, 30, 4 * GS_TPS, 14 },
-  [GS_NEWCOMER] = { 0x1f, 0, 30, 1 * GS_TPS, 0 },
+  [GS_FAIR] = { 1 << GS_P_QUAKE | 1 << GS_P_MIRE | 1 << GS_P_HERO | 1 << GS_P_MOUNT, 430, 110, 5 * GS_TPS, 40 },
+  [GS_FIERCE] = { 0x3f, 350, 25, 4 * GS_TPS, 60 },
+  [GS_NEWCOMER] = { 0x3f, 0, 30, 1 * GS_TPS, 60 },
+  [GS_SKILLED] = { 0x3f, 330, 90, 1 * GS_TPS, 60 },
 };
 float gs_god_gathers(const gs_god *d) { return d->pw < 0 || d->pw_t <= 0 ? 0 : fminf(1, (float)d->pw_t / (float)d->m.gather); }
 
@@ -36,6 +38,7 @@ static uint32_t rnd(gs_god *d) {
   return d->rng = x;
 }
 static int imin(int a, int b) { return a < b ? a : b; }
+static int imax(int a, int b) { return a > b ? a : b; }
 
 void gs_god_init(gs_god *d, const gs_world *g, int faction, gs_level level) {
   memset(d, 0, sizeof *d);
@@ -67,7 +70,7 @@ static bool pick_home(gs_god *d, const gs_world *g) {
       for (int x = s->tx - 2; x <= s->tx + 3; x++)
         if (x >= 0 && z >= 0 && x < GS_W && z < GS_W) off += abs(g->h[z][x] - s->h) + (g->wood[z][x] || g->rock[z][x]) + (g->mire[z][x] ? -8 : 0); /* (a bog first) */
     float far = fabsf((float)s->tx - d->x) + fabsf((float)s->tz - d->z);
-    float sc = -(float)off - far * 0.5f;
+    float sc = -(float)off - far * (d->level == GS_FIERCE ? 0.15f : d->level == GS_SKILLED ? 0.3f : d->level == GS_FAIR ? 0.44f : 0.5f); /* (a quick hand thinks little of the way there) */
     if (sc > bs) bs = sc, best = i;
   }
   if (best < 0) return false;
@@ -98,6 +101,7 @@ static bool pick_room(gs_god *d, const gs_world *g) {
       for (int x = tx - 2; x <= tx + 3; x++) sum += g->h[z][x];
     int h = (int)lroundf((float)sum / 36.0f), off = 0;
     if (h < 1) h = 1;
+    if (h < 2 && (d->level == GS_FIERCE || d->level == GS_SKILLED) && g->allow[1 - d->f] & 1 << GS_P_TIDE && g->tick > 240 * GS_TPS) h = 2; /* (a step up from the shore: no tide reaches it) */
     for (int z = tz - 2; z <= tz + 3; z++)
       for (int x = tx - 2; x <= tx + 3; x++) off += abs(g->h[z][x] - h) * (g->h[z][x] < 1 ? 3 : 1) + (g->wood[z][x] || g->rock[z][x] || g->mire[z][x]);
     if (!off) continue; /* level already: its people will find it */
@@ -134,52 +138,68 @@ static bool pick_bridge(gs_god *d, const gs_world *g) {
   return false;
 }
 
-/* where a power would hurt the other people most, of the places looked at: false, nowhere worth it */
-static bool pick_place(gs_god *d, const gs_world *g, int power) {
-  int theirs[GS_MAX_SETTLE], n = 0, h, p, o, best = 0;
-  if (power == GS_P_CALL) return (float)g->pop[d->f] > (float)g->pop[1 - d->f] * 1.4f;
-  if (power == GS_P_TIDE) { gs_power_hits(g, d->f, power, 0, 0, &h, &p, &o); return h > o + o / 4 + 2; }
-  if (power == GS_P_HERO) return true;
-  for (int i = 0; i < g->nst; i++)
-    if (g->st[i].alive && g->st[i].faction != d->f) theirs[n++] = i;
-  for (int k = 0; k < d->m.look * (d->level == GS_NEWCOMER ? 1 : 2) && n; k++) {
-    const gs_settle *s = &g->st[theirs[rnd(d) % (uint32_t)n]];
-    float x = (float)s->tx + 0.5f, z = (float)s->tz + 0.5f;
-    if (x < 19 || z < 19 || x > GS_W - 19 || z > GS_W - 19) continue;
-    gs_power_hits(g, d->f, power, x, z, &h, &p, &o);
-    int sc = p + h * 6 - o * 60;
-    if (sc > best) best = sc, d->pw_x = x, d->pw_z = z;
+/* what a power would do the other people, cast now, as somebody looking at the map would guess it: people of theirs,
+ * their own taken off. (*x, *z): the best place for it, of those looked at */
+static float worth(gs_god *d, const gs_world *g, int power, float *x, float *z) {
+  int f = d->f, o = 1 - f, h, p, own;
+  *x = d->x, *z = d->z;
+  if (power == GS_P_CALL) return g->pop[f] > 60 && (float)g->pop[f] > (float)g->pop[o] * (d->level >= GS_LEVELS ? 1.25f : 3.3f) ? 400.0f * (float)g->pop[f] / (float)(g->pop[o] + 1) : 0;
+  if (power == GS_P_HERO) return g->settles[o] ? 6.0f * (float)g->pop[o] / (float)g->settles[o] : 0;
+  if (power == GS_P_TIDE) {
+    float n = 0;
+    for (int i = 0; i < g->nst; i++)
+      if (g->st[i].alive && g->st[i].h <= 1) n += (float)g->st[i].pop * (g->st[i].faction == f ? -1.0f : 1.0f);
+    return n * 1.8f;
   }
-  return best > 20;
+  int theirs[GS_MAX_SETTLE], n = 0;
+  float best = 0;
+  for (int i = 0; i < g->nst; i++)
+    if (g->st[i].alive && g->st[i].faction != f) theirs[n++] = i;
+  for (int k = 0; k < imax(6, d->m.look * 2) && n; k++) {
+    const gs_settle *s = &g->st[theirs[rnd(d) % (uint32_t)n]];
+    float sx = (float)s->tx + 0.5f, sz = (float)s->tz + 0.5f;
+    if (sx < 19 || sz < 19 || sx > GS_W - 19 || sz > GS_W - 19) continue;
+    gs_power_hits(g, f, power, sx, sz, &h, &p, &own);
+    float sc = (float)p * (power == GS_P_QUAKE ? 0.4f : 0.9f) + (float)h * 2 - (float)own * 60;
+    if (power == GS_P_MOUNT) sc += 60; /* (its lava runs on past it) */
+    if (sc > best) best = sc, *x = sx, *z = sz;
+  }
+  return best;
 }
-/* its powers, once a second: the one it has set its heart on, as soon as it can pay for it */
+/* its powers, once a second: the one that would do most for its price. It casts what it can pay for, or puts by for a
+ * dearer one that would be a good deal better */
 static void arts(gs_god *d, const gs_world *g) {
-  int sec = (int)(g->tick / GS_TPS);
+  int sec = (int)(g->tick / GS_TPS), best = -1, can = -1;
   uint8_t has = d->m.has & g->allow[d->f];
-  if (d->pw >= 0 || g->phase >= GS_RISING) return;
+  float bv = 0, cv = 0, x, z, cx = 0, cz = 0;
+  if (d->pw >= 0 || g->phase >= GS_RISING) { d->pw_want = -1; return; }
   if (d->level == GS_NEWCOMER) { /* the power the hint speaks of */
-    if (d->keen && sec > 60 && g->casts[d->f][d->keen - 1] < 3 && gs_power_test(g, d->f, d->keen - 1, GS_MID, GS_MID) > 0 && (d->keen - 1 == GS_P_CALL ? g->pop[d->f] > 60 && g->pop[d->f] > g->pop[1 - d->f] + g->pop[1 - d->f] / 5 : pick_place(d, g, d->keen - 1))) { d->pw = d->keen - 1, d->pw_t = 0; if (GS_POWER_R[d->pw] <= 0) d->pw_x = d->x, d->pw_z = d->z; return; }
-    if (d->hint != GS_HINT_POWER || d->keen) return;
-    for (int k = GS_POWERS - 1; k >= 0; k--)
-      if ((has >> k & 1) && gs_power_test(g, d->f, k, GS_MID, GS_MID) > 0 && pick_place(d, g, k)) { d->pw = k, d->pw_t = 0; return; }
+    int k = d->hint_power;
+    if (d->hint == GS_HINT_SAVE && d->pw_want != k) d->pw_want = k, d->want_t = (int32_t)g->tick, d->want_m = g->mana[d->f] * 0.5f;
+    if (d->hint != GS_HINT_POWER || k < 0 || !(has >> k & 1) || gs_power_test(g, d->f, k, GS_MID, GS_MID) <= 0 || worth(d, g, k, &x, &z) < GS_POWER_PRICE[k] * 0.25f) return;
+    d->pw = k, d->pw_t = 0, d->pw_x = x, d->pw_z = z, d->pw_want = -1;
     return;
   }
-  if (!has || sec < d->m.from || sec < d->pw_at) return;
-  if (d->pw_want < 0) {
-    /* one it has, the cheap ones oftener; a while into the match, the great ones */
-    for (int t = 0; t < 12 && d->pw_want < 0; t++) {
-      int k = (int)(rnd(d) % GS_POWERS);
-      if (k > 2 && t < 4 && rnd(d) % 2) continue;
-      if (d->level == GS_FIERCE && g->mana[d->f] < GS_POWER_PRICE[k] && rnd(d) % 8) continue; /* (it does not wait for the one when it has the mana for another) */
-      if (has >> k & 1) d->pw_want = k;
-    }
-    if (d->pw_want < 0) return;
+  if (!has || sec < d->m.from || sec < d->pw_at) { d->pw_want = -1; return; }
+  for (int k = 0; k < GS_POWERS; k++) {
+    if (!(has >> k & 1)) continue;
+    int r = gs_power_test(g, d->f, k, GS_MID, GS_MID);
+    if (r <= 0 && r != GS_NO_MANA) continue;
+    /* (mana is only worth the land it would have shaped: the dearer ones cost less than they seem. And the same again is
+     * looked for) */
+    float w = worth(d, g, k, &x, &z), since = g->casts[d->f][k] ? (float)(g->tick - (uint32_t)g->cast_t[d->f][k]) / GS_TPS : 1000, v = w / (GS_POWER_PRICE[k] + 150) * fminf(1, 0.35f + since / 300.0f) * (d->level <= GS_FAIR ? 0.5f + 0.5f * (float)(rnd(d) % 100) * 0.01f : 1.0f);
+    if (w < 25) continue;
+    if (v > bv) bv = v, best = k;
+    if (r > 0 && v > cv) cv = v, can = k, cx = x, cz = z;
   }
-  int r = gs_power_test(g, d->f, d->pw_want, GS_MID, GS_MID);
-  if (r == GS_NO_MANA) return;
-  if (r <= 0 || !pick_place(d, g, d->pw_want)) { d->pw_want = -1; return; }
-  d->pw = d->pw_want, d->pw_want = -1, d->pw_t = 0;
-  if (GS_POWER_R[d->pw] <= 0) d->pw_x = d->x, d->pw_z = d->z;
+  if (can >= 0 && cv > bv * 0.7f) { d->pw = can, d->pw_t = 0, d->pw_x = cx, d->pw_z = cz, d->pw_want = -1; return; }
+  if (d->pw_want < 0 && best >= 0) d->want_t = (int32_t)g->tick, d->want_m = g->mana[d->f] * 0.5f;
+  d->pw_want = best;
+}
+/* the mana it will not spend on the land, while it puts by for a power */
+static float put_by(const gs_god *d, const gs_world *g) {
+  if (d->pw_want < 0) return 0;
+  return fminf(GS_POWER_PRICE[d->pw_want], d->want_m + gs_mana_rate(g->pop[d->f]) * (float)d->m.thrift * 0.01f * (float)((int32_t)g->tick - d->want_t) / GS_TPS);
 }
 
 /* the other people have done it harm: cast on it, or taken a home of its own */
@@ -274,7 +294,7 @@ bool gs_god_plan(gs_god *d, const gs_world *g, float hx, float hz, gs_order *o) 
   }
   float cost;
   gs_shape_test(g, d->f, o->px, o->pz, dir, &cost);
-  if (g->mana[d->f] < cost + 2 || (d->keen && t > 90 * GS_TPS && g->casts[d->f][d->keen - 1] < 3 && g->mana[d->f] < GS_POWER_PRICE[d->keen - 1] && (g->allow[d->f] >> (d->keen - 1) & 1) && rnd(d) % 2)) { d->intent = GS_INTENT_SAVE, d->rest_until = t + 100; return false; } /* (while it fills again) */
+  if (g->mana[d->f] < cost + 2 + put_by(d, g)) { d->intent = GS_INTENT_SAVE, d->rest_until = t + 100; return false; } /* (while it fills again) */
   d->intent = d->war ? calm : d->proj == 1 ? GS_INTENT_LEVEL : d->proj == 2 ? GS_INTENT_ROOM : GS_INTENT_BRIDGE;
   o->kind = GS_DO_SHAPE, o->dir = dir;
   return true;
@@ -311,11 +331,10 @@ void gs_god_tick(gs_god *d, gs_world *g) {
   if (d->press > 0) { d->press--; return; }
   if (gs_shape(g, d->f, o.px, o.pz, o.dir, false) > 0) d->shaping = o.dir ? o.dir : 1, d->shaping_t = 24;
   d->press = d->m.press;
-  /* (it has its heart set on a power: it spends its mana by the spoonful till it has enough) */
-  if (d->pw_want >= 0 && g->mana[d->f] < GS_POWER_PRICE[d->pw_want] && d->press < d->m.thrift) d->press = d->m.thrift;
 }
 
 /* ── the hints ───────────────────────────────────────────────────────── */
+static int sec_of(const gs_world *g) { return (int)(g->tick / GS_TPS); }
 gs_hint gs_hints_next(gs_hints *h, const gs_world *g) {
   int32_t t = (int32_t)g->tick;
   int sec = (t - h->t) / GS_TPS;
@@ -324,8 +343,18 @@ gs_hint gs_hints_next(gs_hints *h, const gs_world *g) {
   if (g->phase == GS_CLASH) return GS_HINT_CLASH;
   if (g->phase == GS_RISING) return GS_HINT_OMEN;
   if (g->phase == GS_OMEN && t - g->phase_t < 20 * GS_TPS) return GS_HINT_OMEN;
+  /* the power this world is about: cast it, and then save for it again */
+  int b = (int)g->brings - 1;
+  if (b >= 0 && (g->allow[0] >> b & 1) && g->phase < GS_RISING && sec_of(g) > 20) {
+    int ok = gs_power_test(g, 0, b, GS_MID, GS_MID), since = g->casts[0][b] ? (t - g->cast_t[0][b]) / GS_TPS : 1000;
+    bool ahead = b != GS_P_CALL || g->pop[0] > g->pop[1] + g->pop[1] / 5;
+    h->power = b;
+    if (ok > 0 && ahead && since > 45 && sec_of(g) % 60 < 40) return GS_HINT_POWER;
+    if ((ok == GS_NO_MANA || (ok == GS_NO_TIME && b == GS_P_CALL && !since)) && ahead && since > 45 && sec_of(g) > 180 && sec_of(g) % 60 < 15) return GS_HINT_SAVE;
+    h->taught |= (uint8_t)(1 << b);
+  }
   /* a power the player can pay for at last: shown once each, for a while */
-  for (int k = 0; k < GS_POWERS && g->phase < GS_RISING; k++) {
+  for (int k = 0; k < GS_POWERS && g->phase < GS_RISING && (b < 0 || g->casts[0][b] || g->tick > 600 * GS_TPS); k++) { /* (the others once that has been cast) */
     if (g->casts[0][k]) h->taught |= (uint8_t)(1 << k);
     if ((h->taught >> k & 1) || h->stage < 4 || (h->power_t && h->power != k)) continue;
     if (!h->power_t) {

@@ -10,7 +10,8 @@
  *               it with everybody.
  *   Firemount   a mountain heaves up and pours out lava, which runs downhill by the land as it lies, burns what it
  *               reaches, and cools to rock. Its answer: raise ground in the way; clear the rock afterward.
- *   Great Tide  the sea itself rises over all the lowest land in the world, yours and theirs, and drains away. Its
+ *   Great Tide  the sea itself rises over all the lowest land in the world, yours and theirs, and drains away; the fields
+ *               of the homes it took lie under wreckage till they are cleared. Its
  *               answer: live a level up, or ring the low homes with raised ground.
  *   The Call    the Groundswell comes early.
  *
@@ -25,6 +26,7 @@ extern const char *const GS_POWER_SAYS[GS_POWERS];
 extern const float GS_POWER_PRICE[GS_POWERS];
 extern const float GS_POWER_R[GS_POWERS];      /* how far round its place it reaches (tiles; 0: it has no place) */
 extern const int32_t GS_POWER_OMEN[GS_POWERS]; /* ticks of warning */
+#define GS_MERCY 3                             /* homes: a people with no more is not struck (and a champion goes home) */
 /* the parts of each, in ticks after the omen */
 #define GS_QUAKE_T (3 * GS_TPS + 30)
 #define GS_MIRE_T (80 * GS_TPS)

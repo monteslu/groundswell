@@ -24,7 +24,7 @@ P mire --then "power 1 66 130 1" --frames 700
 P mount --then "power 3 66 130 1" --frames 1180
 P tide --then "power 4 66 130 1" --frames 520
 P hero --then "hero -1.5 1.5" --frames 80
-$B art-call --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd "seed 2" --cmd "rival 1" --cmd "warp 150" --cmd "warp 150" --cmd "warp 120" --cmd "goto 128 128" --cmd "power 5 128 128 0" --settle 2160 --frames 2 --every 2 >/dev/null
+$B art-call --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd "seed 2" --cmd "rival 1" --cmd "warp 150" --cmd "warp 150" --cmd "warp 120" --cmd "goto 128 128" --cmd "power 5 128 128 0" --settle 3960 --frames 2 --every 2 >/dev/null
 pick() { ls out/burst/"$1"/*.png | tail -1; }
 convert "$(pick art-town)" -quality 90 "$A/$SET-1.jpg"
 convert "$(pick art-close)" -quality 90 "$A/$SET-2.jpg"

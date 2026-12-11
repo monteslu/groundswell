@@ -78,7 +78,7 @@ for (const gpu of gpus) {
       continue;
     }
     if (argv.includes('--powers')) {
-      for (const [p, name, wait, n] of [[0, 'landbreak', 150, 300], [1, 'mire', 200, 240], [3, 'firemount', 240, 480], [3, 'lava', 900, 480], [4, 'tide', 470, 420], [2, 'champion', 60, 300], [5, 'call', 1780, 600]]) {
+      for (const [p, name, wait, n] of [[0, 'landbreak', 150, 300], [1, 'mire', 200, 240], [3, 'firemount', 240, 480], [3, 'lava', 900, 480], [4, 'tide', 470, 420], [2, 'champion', 60, 300], [5, 'call', 3580, 600]]) {
         await h.command('showcase');
         await h.step(240);
         if (p === 5) { // a match far enough on, and the hill as it rises

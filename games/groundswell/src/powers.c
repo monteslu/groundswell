@@ -15,12 +15,11 @@ const char *const GS_POWER_SAYS[GS_POWERS] = {
   "the sea rises over all the low land",
   "the last battle comes now",
 };
-const float GS_POWER_PRICE[GS_POWERS] = { 150, 300, 450, 600, 800, 1000 };
-const float GS_POWER_R[GS_POWERS] = { 6.8f, 4.8f, 0, 7.0f, 0, 0 };
+const float GS_POWER_PRICE[GS_POWERS] = { 150, 300, 400, 500, 600, 800 };
+const float GS_POWER_R[GS_POWERS] = { 6.8f, 6.4f, 0, 8.4f, 0, 0 };
 const int32_t GS_POWER_OMEN[GS_POWERS] = { 3 * GS_TPS, 3 * GS_TPS, 2 * GS_TPS, 4 * GS_TPS, 8 * GS_TPS, 2 * GS_TPS };
 /* how long each stays at work, after its omen */
 static const int32_t LASTS[GS_POWERS] = { 10 * GS_TPS, GS_MIRE_T, 4 * GS_TPS, GS_MOUNT_T + GS_POUR_T + 50 * GS_TPS, GS_TIDE_RISE + GS_TIDE_HOLD + GS_TIDE_FALL + 20 * GS_TPS, 4 * GS_TPS };
-#define MERCY 3 /* homes: a people with no more is not struck */
 
 static int imin(int a, int b) { return a < b ? a : b; }
 static int imax(int a, int b) { return a > b ? a : b; }
@@ -79,7 +78,7 @@ static bool at_work(const gs_world *g, int power, int f) {
 int gs_power_test(const gs_world *g, int f, int power, float x, float z) {
   if (power < 0 || power >= GS_POWERS || !(g->allow[f] >> power & 1)) return GS_NO_POWER;
   if (power < 0 || power >= GS_POWERS || g->phase >= GS_CLASH) return GS_NO_TIME;
-  if (power == GS_P_CALL && (g->phase != GS_PLAYING || gs_seconds_left(g) < 150 || g->tick < 300 * GS_TPS)) return GS_NO_TIME;
+  if (power == GS_P_CALL && (g->phase != GS_PLAYING || gs_seconds_left(g) < 180 || g->tick < 240 * GS_TPS)) return GS_NO_TIME;
   if (at_work(g, power, power == GS_P_HERO ? f : -1)) return GS_NO_TIME;
   if (power == GS_P_HERO) {
     for (int i = 0; i < g->nwk; i++)
@@ -89,7 +88,7 @@ int gs_power_test(const gs_world *g, int f, int power, float x, float z) {
   bool room = false;
   for (int i = 0; i < GS_ACTS; i++) room = room || !g->act[i].on;
   if (!room) return GS_NO_TIME;
-  if (power != GS_P_CALL && g->settles[1 - f] <= MERCY) return GS_NO_MERCY;
+  if (power != GS_P_CALL && g->settles[1 - f] <= GS_MERCY) return GS_NO_MERCY;
   if (GS_POWER_R[power] > 0 && (x < 18 || z < 18 || x > GS_W - 18 || z > GS_W - 18)) return GS_NO_PLACE;
   if (g->mana[f] < GS_POWER_PRICE[power]) return GS_NO_MANA;
   return 1;
@@ -195,7 +194,7 @@ static void mire_tick(gs_world *g, gs_act *a) {
   int32_t age = gs_act_age(g, a);
   if (age < 0 || age > 3 * GS_TPS || age % 10) return;
   float grown = GS_POWER_R[GS_P_MIRE] * fminf(1, 0.35f + (float)age / (2.5f * GS_TPS));
-  int R = 7;
+  int R = 8;
   for (int z = a->z - R; z <= a->z + R; z++)
     for (int x = a->x - R; x <= a->x + R; x++) {
       float dx = (float)x + 0.5f - (float)a->x, dz = (float)z + 0.5f - (float)a->z, d = sqrtf(dx * dx + dz * dz) + (hash3(a->seed, x, z) - 0.5f) * 1.1f;
@@ -249,7 +248,7 @@ static void mount_tick(gs_world *g, gs_act *a) {
   int32_t age = gs_act_age(g, a);
   if (age > 0 && age <= GS_MOUNT_T && age % 6 == 0) {
     /* the cone, as far up as it has come */
-    float p = (float)age / (float)GS_MOUNT_T, top = (float)imax(1, a->base) + 1 + 4.6f * p;
+    float p = (float)age / (float)GS_MOUNT_T, top = (float)imax(1, a->base) + 1 + 5.4f * p;
     for (int z = a->z - 10; z <= a->z + 10; z++)
       for (int x = a->x - 10; x <= a->x + 10; x++) {
         float d = sqrtf((float)((x - a->x) * (x - a->x) + (z - a->z) * (z - a->z))), k = top - d * 0.70f + (hash3(a->seed, x, z) - 0.5f) * 0.35f;
@@ -265,7 +264,7 @@ static void mount_tick(gs_world *g, gs_act *a) {
     float k = 1 - (float)pour / (float)GS_POUR_T;
     for (int q = 0; q < 4; q++) {
       int x = a->x - (q & 1), z = a->z - (q >> 1);
-      g->lava[z][x] += 0.026f + 0.036f * fminf(1, k * 2), g->heat[z][x] = 1;
+      g->lava[z][x] += 0.036f + 0.050f * fminf(1, k * 2), g->heat[z][x] = 1;
       g->rock[z][x] = 2;
     }
   }
@@ -275,7 +274,7 @@ static void mount_tick(gs_world *g, gs_act *a) {
 static float NL[GS_W][GS_W], NH[GS_W][GS_W];
 static void burn_home(gs_world *g, int i, const gs_act *a) {
   g->struck[a->f][GS_P_MOUNT]++, g->burned_total++;
-  gsi_ruin(g, i, 4, 0.5f);
+  gsi_ruin(g, i, 4, 0.3f);
 }
 /* (on the mountain it keeps to its gullies) */
 static float bank(const gs_act *a, int x, int z) {
@@ -391,6 +390,17 @@ static void tide_tick(gs_world *g, gs_act *a) {
         }
       }
   }
+  /* a home it takes is wreckage over its fields, till they are cleared (or the ground is shaped) */
+  if (age > 0 && age < full && age % 6 == 0)
+    for (int i = 0; i < g->nst; i++) {
+      const gs_settle *s = &g->st[i];
+      if (!s->alive || gs_dry(g, s->tx, s->tz)) continue;
+      if (s->faction != a->f) g->struck[a->f][GS_P_TIDE]++;
+      for (int dz = -2; dz <= 2; dz++)
+        for (int dx = -2; dx <= 2; dx++)
+          if (g->w[s->tz + dz][s->tx + dx] >= GS_WET && g->gr[s->tz + dz][s->tx + dx] >= 1 && hash3(a->seed, s->tx + dx, s->tz + dz) < 0.8f) g->rock[s->tz + dz][s->tx + dx] = 1, g->wood[s->tz + dz][s->tx + dx] = 0;
+      g->claims_dirty = true, g->land_dirty[s->tz / GS_CHUNK][s->tx / GS_CHUNK] = 1;
+    }
   /* the low homes empty by ones and twos as they see it come */
   if (age % 20 == 0 && age <= GS_TIDE_RISE / 2)
     for (int i = 0; i < g->nst; i++) {
@@ -441,7 +451,7 @@ void gs_powers_tick(gs_world *g) {
     case GS_P_MOUNT: mount_tick(g, a), lava_tick(g, a), mount = true; break;
     case GS_P_TIDE: tide_tick(g, a); break;
     case GS_P_CALL:
-      if (age == 0 && g->phase == GS_PLAYING) g->rise_s = (int32_t)(g->tick / GS_TPS) + 30;
+      if (age == 0 && g->phase == GS_PLAYING) g->rise_s = (int32_t)(g->tick / GS_TPS) + 60;
       break;
     default: break;
     }
@@ -462,7 +472,7 @@ void gs_powers_tick(gs_world *g) {
       if (++s->sink > 10 * GS_TPS) {
         g->swallowed_total += s->pop / 2;
         g->struck[1 - s->faction][GS_P_MIRE]++;
-        gsi_ruin(g, i, 3, 0.5f);
+        gsi_ruin(g, i, 3, 0.35f);
       }
     } else if (s->sink > 0) s->sink = (int16_t)imax(0, s->sink - 3);
     if (s->burn > 0 && g->tick % 3 == 0) s->burn--;
