@@ -160,49 +160,58 @@ static void tip_from(int from, float y, float a) {
     }
 }
 #define LOOK_UP 0.20f
+/* the head and what is on it are modelled large: drawn in, about the chin, to a grown body's (a child's is drawn larger
+ * again: view.c) */
+#define HEAD_K 0.80f
+static void drawn_in(int from) {
+  for (int i = from; i < M.nv; i++) {
+    float *q = M.p + i * 3;
+    q[0] *= HEAD_K * 0.97f, q[1] = GM_CHIN + (q[1] - GM_CHIN) * HEAD_K, q[2] *= HEAD_K;
+  }
+}
 /* the figure: lean. Shoulders half as wide again as the hips, a waist the belt pulls in, a tunic bloused over it that
  * falls in folds, long legs under it. Builds differ in height and in shoulders, never in the round */
 static void bodice(col w) { /* from the belt to the neck */
   col belt = rgb(0.075f, 0.045f, 0.028f);
-  LOFT(12, 0, belt, { 0.484f, 0.086f, 0.069f, 0, 0, 1 }, { 0.488f, 0.090f, 0.073f, 0, 0, 1.2f }, { 0.518f, 0.090f, 0.073f, 0, 0, 1.2f }, { 0.522f, 0.084f, 0.068f, 0, 0, 1 });
-  if (!gm_coarse) box(0, 0.486f, 0.074f, 0.034f, 0.034f, 0.010f, 0, rgb(0.50f, 0.36f, 0.12f));
-  LOFT(16, 1.7f, w, { 0.512f, 0.080f, 0.063f, 0, 0.02f, 0.45f }, { 0.532f, 0.096f, 0.078f, 0.002f, 0.06f, 0.78f }, { 0.565f, 0.100f, 0.080f, 0.003f, 0.05f, 0.90f }, { 0.625f, 0.116f, 0.084f, 0.005f, 0.025f, 0.97f },
-       { 0.675f, 0.130f, 0.080f, 0.003f, 0.012f, 1.0f }, { 0.706f, 0.130f, 0.068f, 0, 0, 1.04f }, { 0.728f, 0.092f, 0.056f, 0, 0, 1.08f }, { 0.742f, 0.056f, 0.048f, 0, 0, 1.05f }, { 0.748f, 0.044f, 0.042f, 0, 0, 0.62f });
+  LOFT(12, 0, belt, { 0.484f, 0.074f, 0.058f, 0, 0, 1 }, { 0.488f, 0.078f, 0.062f, 0, 0, 1.2f }, { 0.514f, 0.078f, 0.062f, 0, 0, 1.2f }, { 0.518f, 0.072f, 0.057f, 0, 0, 1 });
+  if (!gm_coarse) box(0, 0.485f, 0.063f, 0.030f, 0.030f, 0.009f, 0, rgb(0.50f, 0.36f, 0.12f));
+  LOFT(16, 1.7f, w, { 0.508f, 0.069f, 0.054f, 0, 0.02f, 0.45f }, { 0.530f, 0.081f, 0.065f, 0.002f, 0.05f, 0.80f }, { 0.565f, 0.085f, 0.067f, 0.003f, 0.04f, 0.90f }, { 0.625f, 0.098f, 0.071f, 0.005f, 0.02f, 0.97f },
+       { 0.670f, 0.108f, 0.068f, 0.003f, 0.01f, 1.0f }, { 0.698f, 0.116f, 0.056f, 0, 0, 1.04f }, { 0.718f, 0.098f, 0.047f, -0.002f, 0, 1.08f }, { 0.738f, 0.050f, 0.040f, -0.003f, 0, 1.05f }, { 0.746f, 0.035f, 0.034f, -0.003f, 0, 0.62f });
 }
 t3_geometry *gm_tunic(void) {
   col w = rgb(1, 1, 1);
-  ball(0, 0.435f, 0, 0.082f, 0.070f, 0.064f, 10, 0, 0, 0, dim(w, 0.3f), dim(w, 0.4f)); /* the hips, under it: no pose opens a gap */
-  LOFT(18, 0.6f, w, { 0.288f, 0.118f, 0.098f, 0, 0.11f, 0.34f }, { 0.292f, 0.127f, 0.106f, 0, 0.11f, 0.50f }, { 0.312f, 0.126f, 0.105f, 0, 0.10f, 0.52f }, { 0.316f, 0.124f, 0.103f, 0, 0.10f, 0.80f }, { 0.375f, 0.117f, 0.096f, 0, 0.07f, 0.88f }, { 0.440f, 0.107f, 0.086f, 0, 0.035f, 0.94f }, { 0.492f, 0.086f, 0.068f, 0, 0.015f, 0.70f });
+  ball(0, 0.435f, 0, 0.074f, 0.070f, 0.056f, 10, 0, 0, 0, dim(w, 0.3f), dim(w, 0.4f)); /* the hips, under it: no pose opens a gap */
+  LOFT(18, 0.6f, w, { 0.288f, 0.104f, 0.086f, 0, 0.11f, 0.34f }, { 0.292f, 0.112f, 0.093f, 0, 0.11f, 0.50f }, { 0.310f, 0.111f, 0.092f, 0, 0.10f, 0.52f }, { 0.314f, 0.109f, 0.090f, 0, 0.10f, 0.80f }, { 0.375f, 0.103f, 0.083f, 0, 0.07f, 0.88f }, { 0.440f, 0.094f, 0.074f, 0, 0.035f, 0.94f }, { 0.492f, 0.074f, 0.058f, 0, 0.015f, 0.70f });
   bodice(w);
-  if (!gm_coarse) box(0, 0.655f, 0.078f, 0.016f, 0.080f, 0.008f, 0, dim(w, 0.5f)); /* laced at the throat */
+  if (!gm_coarse) box(0, 0.655f, 0.066f, 0.014f, 0.080f, 0.008f, 0, dim(w, 0.5f)); /* laced at the throat */
   return done();
 }
 t3_geometry *gm_gown(void) { /* a long skirt to the ankle in deep folds, an apron before it */
   col w = rgb(1, 1, 1);
-  LOFT(20, 2.1f, w, { 0.070f, 0.150f, 0.138f, 0, 0.13f, 0.34f }, { 0.075f, 0.160f, 0.146f, 0, 0.13f, 0.55f }, { 0.150f, 0.148f, 0.134f, 0, 0.11f, 0.74f }, { 0.270f, 0.128f, 0.113f, 0, 0.08f, 0.86f }, { 0.380f, 0.108f, 0.090f, 0, 0.05f, 0.94f }, { 0.450f, 0.094f, 0.076f, 0, 0.03f, 0.95f }, { 0.495f, 0.083f, 0.066f, 0, 0.01f, 0.70f });
+  LOFT(20, 2.1f, w, { 0.070f, 0.136f, 0.126f, 0, 0.13f, 0.34f }, { 0.075f, 0.145f, 0.133f, 0, 0.13f, 0.55f }, { 0.150f, 0.133f, 0.120f, 0, 0.11f, 0.74f }, { 0.270f, 0.114f, 0.100f, 0, 0.08f, 0.86f }, { 0.380f, 0.095f, 0.079f, 0, 0.05f, 0.94f }, { 0.450f, 0.082f, 0.066f, 0, 0.03f, 0.95f }, { 0.495f, 0.071f, 0.056f, 0, 0.01f, 0.70f });
   bodice(w);
   for (int i = 0; i < 4; i++) { /* the apron, in widening breadths down its front */
-    float y0 = 0.485f - 0.075f * (float)i, y1 = y0 - 0.076f, z0 = 0.074f + 0.0195f * (float)i, z1 = z0 + 0.0195f, h0 = 0.042f + 0.007f * (float)i, h1 = h0 + 0.007f;
+    float y0 = 0.485f - 0.075f * (float)i, y1 = y0 - 0.076f, z0 = 0.063f + 0.0185f * (float)i, z1 = z0 + 0.0185f, h0 = 0.042f + 0.007f * (float)i, h1 = h0 + 0.007f;
     quad((v3){ -h1, y1, z1 + 0.004f }, (v3){ h1, y1, z1 + 0.004f }, (v3){ h0, y0, z0 + 0.004f }, (v3){ -h0, y0, z0 + 0.004f }, rgb(1.7f, 1.7f, 1.6f), rgb(1.9f, 1.9f, 1.8f));
   }
   return done();
 }
 t3_geometry *gm_sash(void) { /* a broad belt with its end hanging, and a kerchief over the shoulders, its points down the front */
   col w = rgb(1, 1, 1);
-  LOFT(14, 0.4f, w, { 0.480f, 0.090f, 0.073f, 0, 0.03f, 0.7f }, { 0.486f, 0.097f, 0.080f, 0, 0.04f, 0.9f }, { 0.520f, 0.097f, 0.080f, 0, 0.04f, 1.0f }, { 0.528f, 0.088f, 0.072f, 0, 0.02f, 0.8f });
-  box(0.055f, 0.35f, 0.084f, 0.040f, 0.15f, 0.014f, 0.1f, w);
-  LOFT(16, 3.0f, w, { 0.650f, 0.140f, 0.092f, 0, 0.06f, 0.75f }, { 0.656f, 0.144f, 0.096f, 0, 0.06f, 0.92f }, { 0.704f, 0.138f, 0.080f, 0, 0.04f, 1.0f }, { 0.735f, 0.088f, 0.064f, 0, 0.03f, 1.1f }, { 0.756f, 0.052f, 0.050f, 0, 0.02f, 1.05f });
-  quad((v3){ -0.012f, 0.585f, 0.096f }, (v3){ 0.012f, 0.585f, 0.096f }, (v3){ 0.060f, 0.668f, 0.088f }, (v3){ -0.060f, 0.668f, 0.088f }, dim(w, 0.85f), w);
+  LOFT(14, 0.4f, w, { 0.480f, 0.077f, 0.061f, 0, 0.03f, 0.7f }, { 0.486f, 0.083f, 0.067f, 0, 0.04f, 0.9f }, { 0.516f, 0.083f, 0.067f, 0, 0.04f, 1.0f }, { 0.524f, 0.075f, 0.060f, 0, 0.02f, 0.8f });
+  box(0.046f, 0.35f, 0.074f, 0.034f, 0.15f, 0.014f, 0.1f, w);
+  LOFT(16, 3.0f, w, { 0.652f, 0.114f, 0.077f, 0.002f, 0.06f, 0.75f }, { 0.658f, 0.118f, 0.080f, 0.002f, 0.06f, 0.92f }, { 0.700f, 0.117f, 0.067f, 0, 0.04f, 1.0f }, { 0.730f, 0.080f, 0.054f, -0.002f, 0.03f, 1.1f }, { 0.752f, 0.042f, 0.042f, -0.003f, 0.02f, 1.05f });
+  quad((v3){ -0.010f, 0.595f, 0.080f }, (v3){ 0.010f, 0.595f, 0.080f }, (v3){ 0.048f, 0.668f, 0.078f }, (v3){ -0.048f, 0.668f, 0.078f }, dim(w, 0.85f), w);
   return done();
 }
 t3_geometry *gm_head(void) {
   col s = rgb(1, 1, 1), eye = rgb(0.045f, 0.030f, 0.025f), red = rgb(1.04f, 0.66f, 0.58f);
-  LOFT(9, 0, s, { 0.700f, 0.044f, 0.044f, -0.004f, 0, 0.55f }, { 0.750f, 0.036f, 0.036f, -0.002f, 0, 0.62f }, { 0.800f, 0.036f, 0.038f, 0, 0, 0.60f }); /* the neck */
+  LOFT(9, 0, s, { 0.700f, 0.040f, 0.036f, -0.006f, 0, 0.55f }, { 0.740f, 0.030f, 0.030f, -0.004f, 0, 0.66f }, { 0.800f, 0.029f, 0.031f, 0, 0, 0.62f }); /* the neck */
   int at = M.nv;
   /* from the chin up: the jaw narrow, the cheeks, the brow, the crown of the skull */
   LOFT(16, 0, s, { 0.776f, 0.004f, 0.004f, 0.040f, 0, 0.72f }, { 0.780f, 0.026f, 0.026f, 0.032f, 0, 0.76f }, { 0.797f, 0.046f, 0.052f, 0.018f, 0, 0.88f }, { 0.828f, 0.064f, 0.072f, 0.006f, 0, 0.98f }, { 0.862f, 0.075f, 0.083f, 0, 0, 1.02f },
        { 0.895f, 0.079f, 0.087f, -0.003f, 0, 1.0f }, { 0.925f, 0.075f, 0.084f, -0.006f, 0, 1.0f }, { 0.955f, 0.058f, 0.066f, -0.008f, 0, 1.0f }, { 0.974f, 0.030f, 0.034f, -0.010f, 0, 1.0f }, { 0.980f, 0.003f, 0.003f, -0.010f, 0, 1.0f });
-  if (gm_coarse) { tip_from(at, 0.80f, LOOK_UP); return done(); }
+  if (gm_coarse) { tip_from(at, 0.80f, LOOK_UP), drawn_in(at); return done(); }
   ball(0, 0.862f, 0.084f, 0.0125f, 0.026f, 0.017f, 7, 0, 0, 0, dim(s, 0.72f), dim(s, 1.08f)); /* a nose */
   ball(0, 0.853f, 0.092f, 0.0155f, 0.011f, 0.015f, 7, 0, 0, 0, dim(red, 0.75f), dim(red, 1.05f));
   ball(0, 0.820f, 0.068f, 0.024f, 0.0055f, 0.010f, 7, 0, 0, 0, dim(red, 0.42f), dim(red, 0.5f)); /* the mouth, and the lip under it */
@@ -215,26 +224,30 @@ t3_geometry *gm_head(void) {
     ball(x * 0.045f, 0.848f, 0.056f, 0.022f, 0.018f, 0.020f, 7, 0, 0, 0, dim(red, 0.95f), dim(red, 1.02f)); /* cheeks the wind has been at */
     ball(x * 0.080f, 0.872f, -0.004f, 0.011f, 0.026f, 0.017f, 6, 0, 0, 0, dim(red, 0.8f), dim(s, 0.95f)); /* ears */
   }
-  tip_from(at, 0.80f, LOOK_UP);
+  tip_from(at, 0.80f, LOOK_UP), drawn_in(at);
   return done();
 }
 t3_geometry *gm_arm(void) { /* what the sleeve leaves bare, the wrist and the hand: an instance's colour is the skin's */
   col w = rgb(1, 1, 1);
-  LOFT(8, 0, w, { -0.275f, 0.0215f, 0.019f, 0, 0, 0.9f }, { -0.235f, 0.024f, 0.023f, -0.004f, 0, 1.0f }, { -0.200f, 0.026f, 0.026f, -0.008f, 0, 0.9f });
-  ball(0, -0.288f, 0.004f, 0.017f, 0.028f, 0.025f, 7, 0, 0, 0, dim(w, 0.92f), w);
-  ball(0, -0.315f, 0.011f, 0.014f, 0.024f, 0.020f, 6, 0, 0, 0, dim(w, 0.78f), w); /* fingers, curled */
-  ball(0, -0.290f, 0.029f, 0.009f, 0.018f, 0.010f, 5, 0, 0, 0, w, w);
+  LOFT(8, 0, w, { -0.272f, 0.0145f, 0.0125f, 0.001f, 0, 0.92f }, { -0.235f, 0.0180f, 0.0170f, -0.004f, 0, 1.0f }, { -0.195f, 0.0205f, 0.0205f, -0.009f, 0, 0.9f });
+  ball(0, -0.290f, 0.003f, 0.0105f, 0.022f, 0.0175f, 8, 0, 0, 0, dim(w, 0.92f), w); /* the palm */
+  if (gm_coarse) { ball(0, -0.316f, 0.007f, 0.008f, 0.018f, 0.014f, 6, 0, 0, 0, dim(w, 0.8f), w); return done(); }
+  for (int i = 0; i < 4; i++) { /* four fingers, a little curled, and the thumb */
+    float z = -0.0105f + 0.0085f * (float)i, l = i == 0 ? 0.013f : i == 3 ? 0.016f : 0.0185f;
+    ball(-0.002f, -0.306f - l * 0.75f, z + 0.003f, 0.0052f, l, 0.0046f, 6, 0, 0, 0, dim(w, 0.82f), dim(w, 0.98f));
+  }
+  ball(-0.003f, -0.296f, 0.0205f, 0.0052f, 0.0165f, 0.0062f, 6, 0, 0, 0, dim(w, 0.9f), w);
   return done();
 }
-t3_geometry *gm_sleeve(void) { /* loose to the forearm, rucked at the elbow, rolled back there */
+t3_geometry *gm_sleeve(void) { /* to the forearm, rucked a little at the elbow, rolled back there */
   col w = rgb(1, 1, 1);
-  LOFT(10, 0.9f, w, { -0.228f, 0.029f, 0.029f, -0.006f, 0, 0.5f }, { -0.226f, 0.035f, 0.035f, -0.006f, 0, 0.75f }, { -0.206f, 0.037f, 0.037f, -0.009f, 0, 0.95f }, { -0.202f, 0.034f, 0.034f, -0.010f, 0, 0.60f }, { -0.180f, 0.038f, 0.038f, -0.013f, 0.07f, 0.90f },
-       { -0.150f, 0.036f, 0.037f, -0.016f, 0.09f, 0.78f }, { -0.125f, 0.040f, 0.040f, -0.014f, 0.06f, 0.95f }, { -0.060f, 0.043f, 0.043f, -0.006f, 0.03f, 1.0f }, { 0.000f, 0.044f, 0.046f, 0, 0, 1.04f }, { 0.026f, 0.036f, 0.040f, 0, 0, 1.08f }, { 0.042f, 0.018f, 0.020f, 0, 0, 1.08f }, { 0.047f, 0.001f, 0.001f, 0, 0, 1.08f });
+  LOFT(10, 0.9f, w, { -0.222f, 0.0215f, 0.0215f, -0.007f, 0, 0.5f }, { -0.220f, 0.0265f, 0.0265f, -0.007f, 0, 0.75f }, { -0.204f, 0.0275f, 0.0275f, -0.009f, 0, 0.95f }, { -0.200f, 0.0245f, 0.0245f, -0.010f, 0, 0.60f }, { -0.178f, 0.0270f, 0.0275f, -0.013f, 0.06f, 0.90f },
+       { -0.150f, 0.0265f, 0.0275f, -0.015f, 0.08f, 0.80f }, { -0.125f, 0.0290f, 0.0300f, -0.013f, 0.05f, 0.95f }, { -0.060f, 0.0320f, 0.0340f, -0.005f, 0.02f, 1.0f }, { -0.015f, 0.0325f, 0.0360f, 0, 0, 1.04f }, { 0.010f, 0.0270f, 0.0320f, 0, 0, 1.08f }, { 0.026f, 0.0140f, 0.0180f, 0, 0, 1.08f }, { 0.033f, 0.001f, 0.001f, 0, 0, 1.08f });
   return done();
 }
 t3_geometry *gm_leg(void) { /* hose in folds at the knee, the calf, a boot with its top turned down */
   col t = rgb(0.33f, 0.22f, 0.12f), b = rgb(0.085f, 0.048f, 0.026f);
-  LOFT(9, 0.5f, t, { -0.300f, 0.036f, 0.037f, -0.004f, 0, 0.75f }, { -0.235f, 0.041f, 0.044f, -0.008f, 0.03f, 0.95f }, { -0.195f, 0.041f, 0.042f, -0.002f, 0.07f, 0.80f }, { -0.165f, 0.044f, 0.046f, 0.004f, 0.05f, 1.05f }, { -0.080f, 0.047f, 0.054f, 0.002f, 0.03f, 1.0f }, { 0.0f, 0.044f, 0.052f, 0, 0.02f, 0.9f }, { 0.030f, 0.030f, 0.040f, 0, 0, 0.8f });
+  LOFT(9, 0.5f, t, { -0.300f, 0.036f, 0.037f, -0.004f, 0, 0.75f }, { -0.235f, 0.041f, 0.044f, -0.008f, 0.03f, 0.95f }, { -0.195f, 0.041f, 0.042f, -0.002f, 0.07f, 0.80f }, { -0.165f, 0.044f, 0.046f, 0.004f, 0.05f, 1.05f }, { -0.080f, 0.044f, 0.051f, 0.002f, 0.03f, 1.0f }, { -0.020f, 0.036f, 0.047f, 0, 0.02f, 0.9f }, { 0.020f, 0.022f, 0.036f, 0, 0, 0.8f });
   LOFT(9, 0, b, { -0.425f, 0.030f, 0.036f, 0, 0, 0.8f }, { -0.395f, 0.033f, 0.036f, 0, 0, 1.0f }, { -0.330f, 0.040f, 0.042f, -0.004f, 0.04f, 1.2f }, { -0.292f, 0.043f, 0.045f, -0.005f, 0.02f, 1.4f }, { -0.290f, 0.050f, 0.052f, -0.005f, 0, 2.4f }, { -0.268f, 0.050f, 0.052f, -0.005f, 0, 2.7f }, { -0.264f, 0.040f, 0.042f, -0.005f, 0, 1.2f });
   ball(0, -0.418f, 0.026f, 0.034f, 0.030f, 0.066f, 8, 0, 0, 0, dim(b, 0.6f), dim(b, 1.5f)); /* the foot */
   box(0, -0.44f, 0.024f, 0.060f, 0.014f, 0.124f, 0, dim(b, 0.6f));
@@ -651,7 +664,7 @@ t3_geometry *gm_hair(int kind) {
     LOFT(12, 1.5f, rgb(0.20f, 0.12f, 0.06f), { 0.840f, 0.074f, 0.060f, -0.028f, 0.05f, 0.6f }, { 0.862f, 0.083f, 0.070f, -0.026f, 0.05f, 0.9f }, { 0.910f, 0.084f, 0.074f, -0.022f, 0.03f, 1.0f });
     break;
   }
-  tip_from(at, 0.80f, LOOK_UP);
+  tip_from(at, 0.80f, LOOK_UP), drawn_in(at);
   return done();
 }
 /* a person's own scale (one tall) for these, so they keep beside one */

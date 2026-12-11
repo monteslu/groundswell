@@ -19,9 +19,10 @@ t3_geometry *gm_hoe(void);   /* gripped at the origin */
 t3_geometry *gm_sheaf(void); /* carried: stands on y 0 */
 t3_geometry *gm_pack(void);  /* on a person's back (the person's own space) */
 #define GM_HIP 0.44f
-#define GM_HIP_X 0.052f
+#define GM_HIP_X 0.047f
 #define GM_SHOULDER 0.69f
-#define GM_SHOULDER_X 0.138f
+#define GM_SHOULDER_X 0.121f
+#define GM_CHIN 0.775f
 /* a home's model (view.c loads it): how high its flagpole stands from; half its width (its yard). Tiers 1 to 5 */
 float gm_home_top(int tier);
 float gm_home_half(int tier);

@@ -721,7 +721,7 @@ static void add_puff(float x, float y, float z, float vx, float vy, float vz, fl
 static void add_ring(float x, float y, float z, float r, float life, t3_color c);
 /* ── people ──────────────────────────────────────────────────────────── */
 enum { CARRY_NONE, CARRY_SPEAR, CARRY_HOE, CARRY_SHEAF, CARRY_PACK, CARRY_BUCKET, CARRY_FORK };
-typedef struct { float x, z, yaw, step; /* how far through a stride (radians); < 0 standing */ int faction, carry, work; /* work: 1 hoeing, 2 fighting */ float s; uint32_t id; bool home; /* one of a home's, not a walker */ bool posed; float pose; /* held still for a look: its clock */ float scare; /* 0..1: hands thrown up */ bool pipe, mourn, hold, point; /* at what it looks at */ float lift; /* carried, this high */ bool gilt; /* a champion, in gold */ } figure;
+typedef struct { float x, z, yaw, step; /* how far through a stride (radians); < 0 standing */ int faction, carry, work; /* work: 1 hoeing, 2 fighting */ float s; uint32_t id; bool home; /* one of a home's, not a walker */ bool posed; float pose; /* held still for a look: its clock */ float scare; /* 0..1: hands thrown up */ bool pipe, mourn, hold, point, join, hug; /* join: arms out to either side; hug: round another */ /* at what it looks at */ float lift; /* carried, this high */ bool gilt; /* a champion, in gold */ } figure;
 #define STARTS 6
 static struct { float x, z, t; } START[STARTS]; /* where the land has just moved, and how long ago: those near throw up their hands */
 static int START_I;
@@ -766,12 +766,21 @@ static void elbow_room(float *x, float *z) {
   SPOT[SPOT_N].x = *x, SPOT[SPOT_N].z = *z, SPOT[SPOT_N].next = SPOT_AT[(int)*z & 31][(int)*x & 31];
   SPOT_AT[(int)*z & 31][(int)*x & 31] = (int16_t)SPOT_N++;
 }
+/* nobody walks along a bank's face: those on it go to its foot or its lip, the sooner the nearer to one they are (so a
+ * way that crosses one is over it in a few steps) */
+static void off_the_bank(float *x, float *z) {
+  float gx, gz, b = field(*x, *z, &gx, &gz), l2 = gx * gx + gz * gz, t = b - floorf(b), lo = FOOT - 0.05f, hi = LIP + 0.05f, mid = (lo + hi) * 0.5f;
+  if (b < 0.2f || l2 < 0.2f || t < lo || t > hi || V.heaving || over(V.RO, *x, *z) > 0 || over(V.RC, *x, *z) > 0) return;
+  float w = fminf(1, fabsf(t - mid) / (mid - lo) * 2.2f), k = ((t < mid ? lo : hi) - t) * w / l2;
+  *x += gx * k, *z += gz * k;
+}
 /* one person, drawn: legs that stride, arms that swing (or work, or fight, or hold what is carried) */
 static void person(const figure *f0) {
   if (P_N >= MAX_PEOPLE) return;
   figure moved_ = *f0;
   const figure *f = &moved_;
   if (f->work != 2 && !f->posed) elbow_room(&moved_.x, &moved_.z);
+  if (f->work != 2 && f->lift >= 0) off_the_bank(&moved_.x, &moved_.z);
   int n = P_N++;
   uint32_t id = f->id;
   bool moving = f->step >= 0, fight = f->work == 2, hoe = f->work == 1;
@@ -795,7 +804,7 @@ static void person(const figure *f0) {
   y += f->lift;
   float shade = 0.80f + 0.36f * (float)(id % 11) / 11.0f;
   /* no two quite alike: how broad and how tall, the skin, the hair or the hat, the dye of the clothes */
-  float wide = s * (0.96f + 0.12f * ha), tall = s * (0.92f + 0.15f * hb);
+  float wide = s * (0.96f + 0.12f * ha), tall = s * (0.97f + 0.15f * hb);
   /* The hip is where a body bends: it stands a leg's length up, the legs hang from it, and all above it leans about it.
    * bx, by, bz is where a leaned part's own origin (the figure's feet) then comes to be; at() a point of the leaned
    * body (across, up, forward) in the world. (OLD_POSE: bent at the feet, as it once was: the joints check's control) */
@@ -822,11 +831,13 @@ static void person(const figure *f0) {
     put_q(V.sash, P_SASH++, bx, by, bz, q, wide, tall, wide, DYE[f->faction]);
   } else if (gown) put_q(V.gown, P_GOWN++, bx, by, bz, q, wide * 0.95f, tall, wide * 0.95f, fc);
   else put_q(V.body, P_BLUE++, bx, by, bz, q, wide, tall, wide, fc);
-  put_q(V.head, n, bx, by, bz, q, s, tall, s, skin);
-  put_q(V.hair[hk], P_HAIR[hk]++, bx, by, bz, q, s, tall, s, hk == 3 ? rgb(1, 1, 1) : HAIR[(id >> 2) % 6]);
+  /* (a child's head is bigger for it) */
+  float big = f->s < 0.8f ? 1.24f : 1, dh = -(big - 1) * GM_CHIN * tall, hx_ = bx + st * sl * dh, hy2 = by + cl * dh, hz_ = bz + ct * sl * dh;
+  put_q(V.head, n, hx_, hy2, hz_, q, s * big, tall * big, s * big, skin);
+  put_q(V.hair[hk], P_HAIR[hk]++, hx_, hy2, hz_, q, s * big, tall * big, s * big, hk == 3 ? rgb(1, 1, 1) : HAIR[(id >> 2) % 6]);
   t3_vec3 hand[2];
   if (f->pipe && near_view(f->x, f->z, 16) && hash2((int)id, (int)(V.time * 60.0f) ) < 0.016f) { /* a pipe's small smoke */
-    t3_vec3 at = AT(0.05f * s, 0.87f * tall, 0.16f * s);
+    t3_vec3 at = AT(0.05f * s, 0.85f * tall, 0.13f * s);
     add_puff(at.x, at.y, at.z, 0.05f, 0.22f, 0.02f, 1.9f, 0.11f, rgb(0.80f, 0.80f, 0.82f), false);
   }
   /* what is held in both hands: how far up the arms reach to it (as a raise), the pitch of its handle, a thrust */
@@ -854,6 +865,8 @@ static void person(const figure *f0) {
       hx = (l ? -GM_SHOULDER_X : GM_SHOULDER_X) * wide + (pole ? 0 : (l ? 0.085f : -0.085f) * s);
       hy_ = -cosf(reach) * 0.265f * s + cosf(pitch) * along, hz = -sinf(reach) * 0.265f * s + sinf(pitch) * along + thrust;
     }
+    if (f->join) hx = (l ? 0.91f : -0.91f) * ARM * s, hy_ = -0.28f * ARM * s, hz = 0.30f * ARM * s;
+    if (f->hug) hx = (l ? -0.030f : 0.030f) * s, hy_ = (l ? -0.035f : -0.085f) * s, hz = 0.235f * s;
     float far = sqrtf(hx * hx + hy_ * hy_ + hz * hz) + 1e-5f, ux = hx / far, uy = hy_ / far, uz = hz / far, qn = sqrtf(uz * uz + ux * ux + (1 - uy) * (1 - uy));
     t3_quat down = qn > 1e-3f ? (t3_quat){ -uz / qn, 0, ux / qn, (1 - uy) / qn } : (t3_quat){ 1, 0, 0, 0 }; /* from hanging straight to that way */
     t3_quat aq = t3_quat_multiply(up, down);
@@ -888,7 +901,7 @@ static void person(const figure *f0) {
   case CARRY_PACK: put_q(V.pack, P_PACK++, bx, by, bz, q, s, tall, s, rgb(1, 1, 1)); break;
   default: break;
   }
-  if (f->pipe) { t3_vec3 at = (t3_vec3){ bx + 0.05f * s * ct + (0.855f * tall * sl + 0.15f * s * cl) * st, by + 0.855f * tall * cl - 0.15f * s * sl, bz - 0.05f * s * st + (0.855f * tall * sl + 0.15f * s * cl) * ct }; put_q(V.stick, P_STICK++, at.x, at.y, at.z, t3_quat_multiply(up, t3_quat_from_euler((t3_euler){ 1.2f, 0, 0, 0 })), s * 0.9f, s * 0.28f, s * 0.9f, rgb(0.5f, 0.35f, 0.25f)); }
+  if (f->pipe) { t3_vec3 at = (t3_vec3){ bx + 0.05f * s * ct + (0.838f * tall * sl + 0.122f * s * cl) * st, by + 0.838f * tall * cl - 0.122f * s * sl, bz - 0.05f * s * st + (0.838f * tall * sl + 0.122f * s * cl) * ct }; put_q(V.stick, P_STICK++, at.x, at.y, at.z, t3_quat_multiply(up, t3_quat_from_euler((t3_euler){ 1.2f, 0, 0, 0 })), s * 0.9f, s * 0.28f, s * 0.9f, rgb(0.5f, 0.35f, 0.25f)); }
 #undef AT
 }
 /* the joints check: how far apart the worst person's legs and waist stand, and its arms and shoulders (metres), over
@@ -897,9 +910,10 @@ void gv_joints(int old, float *hips, float *shoulders, int *checked) {
   const float *h = (const float *)V.head->instance_matrix->array, *l = (const float *)V.legs->instance_matrix->array, *a = (const float *)V.arms->instance_matrix->array;
   *hips = *shoulders = 0;
   for (int i = 0; i < V.head->count; i++, h += 16, l += 32, a += 32) {
+    float big = sqrtf((h[0] * h[0] + h[1] * h[1] + h[2] * h[2]) / (a[0] * a[0] + a[1] * a[1] + a[2] * a[2])); /* (a child's head is drawn larger than its body, about the chin) */
     float w[2][3]; /* the body's waist and the middle of its shoulders */
     for (int k = 0; k < 2; k++)
-      for (int c = 0; c < 3; c++) w[k][c] = h[4 + c] * (k ? GM_SHOULDER : GM_HIP) + h[12 + c];
+      for (int c = 0; c < 3; c++) w[k][c] = h[4 + c] * (GM_CHIN + ((k ? GM_SHOULDER : GM_HIP) - GM_CHIN) / big) + h[12 + c];
     float dh = 0, ds = 0;
     for (int c = 0; c < 3; c++) {
       float x = (l[12 + c] + l[28 + c]) * 0.5f - w[0][c], y = (a[12 + c] + a[28 + c]) * 0.5f - w[1][c];
@@ -911,6 +925,10 @@ void gv_joints(int old, float *hips, float *shoulders, int *checked) {
   OLD_POSE = old;
 }
 
+/* those who got out of a home as it fell, and run from it */
+#define FLIGHTS 8
+static struct { float x, z, ux, uz, t; int faction; uint32_t id; } FLED[FLIGHTS];
+static int FLED_I;
 static int crowd_of(int str) { return str < 2 ? 1 : str < 4 ? 2 : str < 8 ? 3 : str < 14 ? 4 : str < 26 ? 5 : str < 60 ? 7 : 9; }
 static void frame_walkers(const gs_world *g, float alpha) {
   /* a band's places: its first in front, the rest behind and beside */
@@ -932,8 +950,24 @@ static void frame_walkers(const gs_world *g, float alpha) {
     int crowd = w->hero ? 1 : crowd_of(w->str);
     for (int m = 0; m < crowd; m++) {
       uint32_t id = w->id * 7 + (uint32_t)m * 31;
-      person(&(figure){ wx + cs * PX[m] + sn * PZ[m], wz - sn * PX[m] + cs * PZ[m], yaw, moving ? V.time * (flee ? 2.0f : 1.45f) * PACE(m == 0 && w->leader ? 1.4f : 1.0f) + (float)(id % 97) * 0.7f : -1, w->faction,
-                        armed ? CARRY_SPEAR : flee ? CARRY_NONE : CARRY_PACK, fight ? 2 : 0, w->hero ? 2.5f : m == 0 && w->leader ? 1.25f : 1.0f, id, false, .scare = flee ? (w->sink ? 1.0f : 0.55f) : 0, .lift = w->sink ? -0.22f : 0, .gilt = w->hero });
+      float ox = PX[m] + (hash2((int)id, 5) - 0.5f) * 0.34f, oz = PZ[m] + (hash2(5, (int)id) - 0.5f) * 0.34f; /* (no drill square) */
+      figure fg = { wx + cs * ox + sn * oz, wz - sn * ox + cs * oz, yaw, moving ? V.time * (flee ? 2.0f : 1.45f) * PACE(m == 0 && w->leader ? 1.4f : 1.0f) + (float)(id % 97) * 0.7f : -1, w->faction,
+                    armed ? CARRY_SPEAR : flee ? CARRY_NONE : CARRY_PACK, fight ? 2 : 0, w->hero ? 2.5f : m == 0 && w->leader ? 1.25f : 1.0f, id, false, .scare = flee ? (w->sink ? 1.0f : 0.55f) : 0, .lift = w->sink ? -0.22f : 0, .gilt = w->hero };
+      if (w->state == GS_W_SIEGE && !w->hero && w->foe >= 0 && w->foe < g->nst) { /* all about the walls, each at a bit of it */
+        const gs_settle *t = &g->st[w->foe];
+        float tx = (float)t->tx + 0.5f, tz = (float)t->tz + 0.5f, r = gm_home_half(t->tier) * HOME_S + 0.22f + 0.22f * hash2((int)id, 8), a = atan2f(wz - tz, wx - tx) + ((float)m - (float)(crowd - 1) * 0.5f) * 0.36f + (hash2((int)w->id, 4) - 0.5f) * 0.9f;
+        float k = r / fmaxf(fabsf(cosf(a)), fabsf(sinf(a))); /* (the walls are square) */
+        k = fminf(k, r * 1.22f), fg.x = tx + cosf(a) * k, fg.z = tz + sinf(a) * k, fg.yaw = atan2f(tx - fg.x, tz - fg.z);
+        if (m % 3 == 1 && frand() < 0.10f) add_puff(fg.x + sinf(fg.yaw) * 0.3f, gv_ground(fg.x, fg.z) + 0.55f, fg.z + cosf(fg.yaw) * 0.3f, 0, 0.6f, 0, 0.5f, 0.16f, rgb(1.0f, 0.55f, 0.14f), true); /* a brand */
+      } else if (!fight && !flee)
+        for (int q = 0; q < FLIGHTS; q++) { /* it is theirs: arms go up before they march on */
+          float age = V.time - FLED[q].t, dx = fg.x - FLED[q].x, dz = fg.z - FLED[q].z;
+          if (FLED[q].t <= 0 || age < 0 || age > 7 || FLED[q].faction == w->faction || dx * dx + dz * dz > 36) continue;
+          fg.scare = (0.55f + 0.45f * sinf(age * (4.5f + 2 * hash2((int)id, 6)) + (float)id)) * (age > 6 ? 7 - age : 1) * (hash2((int)id, 12) < 0.8f);
+          fg.carry = CARRY_SPEAR;
+          if (!moving) fg.yaw += (hash2((int)id, 14) - 0.5f) * 2.4f;
+        }
+      person(&fg);
     }
     /* a band of many carries its people's banner; the leader's is gold */
     if ((w->leader || w->hero || w->str >= 14) && nb < 96) {
@@ -1000,6 +1034,7 @@ static int crop_of(const gs_world *g, int x, int z) {
   float kind = hash2(s->tx * 4 + quarter, s->tz * 4 + quarter * 3);
   return kind < 0.46f ? 1 : kind < 0.72f ? 2 : kind < 0.86f ? 3 : 0;
 }
+static bool STILL[GS_MAX_SETTLE]; /* a home in trouble, or looking on at it: its people keep the ways they were on */
 static void frame_paths(const gs_world *g) {
   static float next;
   static uint32_t seen;
@@ -1011,8 +1046,10 @@ static void frame_paths(const gs_world *g) {
   seen = g->settle_ver, next = V.time + 1.5f;
   memset(PATHS, 0, sizeof PATHS);
   for (int i = 0; i < g->nst; i++) {
-    LINK[i].to[0] = LINK[i].to[1] = -1;
     const gs_settle *s = &g->st[i];
+    bool keep = STILL[i] && s->alive;
+    int16_t was[2] = { LINK[i].to[0], LINK[i].to[1] };
+    LINK[i].to[0] = LINK[i].to[1] = -1;
     if (!s->alive || fabsf((float)s->tx - vx) > 54 || fabsf((float)s->tz - vz) > 54) continue;
     float best[2] = { 11 * 11, 11 * 11 };
     for (int j = 0; j < g->nst; j++) {
@@ -1023,6 +1060,8 @@ static void frame_paths(const gs_world *g) {
       if (d < best[0]) best[1] = best[0], LINK[i].to[1] = LINK[i].to[0], best[0] = d, LINK[i].to[0] = (int16_t)j;
       else best[1] = d, LINK[i].to[1] = (int16_t)j;
     }
+    if (keep)
+      for (int q = 0; q < 2; q++) LINK[i].to[q] = was[q] >= 0 && was[q] < g->nst && g->st[was[q]].alive ? was[q] : -1;
     /* its fields: each quarter of them its own crop (wheat, tilled rows, hay), kept from year to year; ragged at the edges */
     for (int dz = -2; dz <= 2; dz++)
       for (int dx = -2; dx <= 2; dx++) {
@@ -1061,15 +1100,11 @@ static int NGRAVE;
 #define LEFTS 120
 static struct { float x, z, yaw, t; } LEFT[LEFTS];
 static int NLEFT, LEFT_I;
-/* those who got out of a home as it fell, and run from it */
-#define FLIGHTS 8
-static struct { float x, z, ux, uz, t; int faction; uint32_t id; } FLED[FLIGHTS];
-static int FLED_I;
 /* ── little scenes ───────────────────────────────────────────────────── */
 /* A home's alarm: an enemy band near, or at its walls. Play stops, the children and the dog run in, some of the grown
  * folk take up pitchforks and stand before the door. It lifts some seconds after the last of them has gone. */
 #define ALARM_R 9.0f
-static struct { bool on; float t0, t1, seen, ex, ez, taken, sx, sz; int32_t born; bool run; } AL[GS_MAX_SETTLE]; /* taken: when it last changed hands */
+static struct { bool on; float t0, t1, seen, ex, ez, taken, sx, sz; int32_t born; bool run; int watch; float w0, w1, lag, wx, wz; } AL[GS_MAX_SETTLE]; /* taken: when it last changed hands */
 static bool FRIGHT, BLOWS;
 static float MOOD; /* how much trouble is in view, 0..1 */
 static void frame_alarms(const gs_world *g, float dt) {
@@ -1117,8 +1152,35 @@ static void frame_alarms(const gs_world *g, float dt) {
       if (near) {
         AL[i].seen = V.time;
         if (!AL[i].on) AL[i].on = true, AL[i].t0 = V.time;
-      } else if (AL[i].on && V.time - AL[i].seen > 4) AL[i].on = false, AL[i].t1 = V.time;
+      } else if (AL[i].on && V.time - AL[i].seen > 4) {
+        AL[i].on = false, AL[i].t1 = V.time;
+        if (AL[i].watch) AL[i].watch = 0, AL[i].lag += V.time - AL[i].w0;
+      }
     }
+  }
+  /* a home near another's trouble stops to look, and some of it goes to help (watch 1); when it is over they come home
+   * (2), and its day goes on from where it stood (lag) */
+  for (int i = 0; i < g->nst; i++) {
+    const gs_settle *s = &g->st[i];
+    if (!s->alive) { AL[i].watch = 0; continue; }
+    STILL[i] = AL[i].on || AL[i].watch || (AL[i].t1 > 0 && V.time - AL[i].t1 < 10);
+    if ((i + (int)(V.time * 60)) % 12) continue;
+    int by = -1;
+    if (AL[i].on) { if (AL[i].watch == 2) AL[i].watch = 1; continue; }
+    if (near_view((float)s->tx, (float)s->tz, VIEW_R - 5) && !(AL[i].taken > 0 && V.time - AL[i].taken < 45)) {
+      float bd = 10.5f * 10.5f;
+      for (int j = 0; j < g->nst; j++) {
+        const gs_settle *o = &g->st[j];
+        if (j == i || !o->alive || !((AL[j].on && o->faction == s->faction) || (AL[j].taken > 0 && V.time - AL[j].taken < 16 && o->faction != s->faction))) continue;
+        float dx = (float)(o->tx - s->tx), dz = (float)(o->tz - s->tz), d = dx * dx + dz * dz;
+        if (d < bd) bd = d, by = j;
+      }
+    }
+    if (by >= 0) {
+      if (AL[i].watch == 0) AL[i].w0 = V.time, AL[i].wx = (float)g->st[by].tx + 0.5f, AL[i].wz = (float)g->st[by].tz + 0.5f; /* (whichever was first, till it is over) */
+      AL[i].watch = 1;
+    } else if (AL[i].watch == 1) AL[i].watch = 2, AL[i].w1 = V.time;
+    else if (AL[i].watch == 2 && (V.time - AL[i].w1 > 6 || AL[i].on)) AL[i].watch = 0, AL[i].lag += V.time - AL[i].w0;
   }
   FRIGHT = BLOWS = false;
   for (int i = 0; i < g->nst; i++)
@@ -1170,6 +1232,25 @@ static bool alarmed(const gs_settle *s, int i, figure *f, int k, bool child, flo
   if (s->siege > 0) f->work = 2; /* they are at the walls: it comes to blows */
   return true;
 }
+/* what a home's clock says: it stands still while there is trouble here, or near */
+static float clock_of(int i) { return (AL[i].watch ? AL[i].w0 : AL[i].on ? AL[i].t0 : V.time) - AL[i].lag; }
+/* what one of a home's is at while a neighbour is in trouble: most stand and look, some point or cry out, some run over
+ * with pails or forks and stand ready; home again when it is done */
+static void watching(int i, figure *f) {
+  float now = AL[i].on ? fminf(V.time, AL[i].t0) : V.time; /* (the danger come to their own door: they go from where they had got to) */
+  float h = hash2((int)f->id, 77), a = now - AL[i].w0 - 0.3f - 1.1f * hash2((int)f->id, 19), dx = AL[i].wx - f->x, dz = AL[i].wz - f->z, l = sqrtf(dx * dx + dz * dz) + 1e-4f;
+  if (a < 0 || f->s < 0.8f) { if (a > 0) f->step = -1, f->yaw = atan2f(dx, dz), f->scare = 0.5f + 0.4f * sinf(V.time * 6 + (float)f->id); return; }
+  bool goes = h > 0.62f;
+  float far = fminf(6.5f, l - 2.6f - 1.2f * hash2(3, (int)f->id)), out = goes && far > 0.4f ? fminf(far, a * 1.9f) : 0, back = AL[i].watch == 2 ? (now - AL[i].w1) * 2.4f : 0;
+  bool run = out > 0 && (back > 0 ? back < out : out < far);
+  if (back > 0) out = fmaxf(0, fminf(far, (AL[i].w1 - AL[i].w0) * 1.9f) - back), run = out > 0;
+  if (AL[i].watch == 2 && out <= 0) return;
+  float side = (hash2((int)f->id, 29) - 0.5f) * 1.8f * fminf(1, out * 0.4f);
+  f->x += dx / l * out - dz / l * side, f->z += dz / l * out + dx / l * side;
+  f->work = 0, f->step = run ? out * PACE(1) : -1, f->yaw = back > 0 ? atan2f(-dx, -dz) : atan2f(dx, dz);
+  f->carry = !goes ? CARRY_NONE : h > 0.80f ? CARRY_BUCKET : CARRY_FORK;
+  if (!goes) f->point = h < 0.16f, f->scare = h > 0.50f ? 0.5f + 0.4f * sinf(V.time * 5 + (float)f->id) : 0;
+}
 static void beast(t3_instanced_mesh *im, int *n, int cap, float x, float z, float yaw, float s, float hop, t3_color c) {
   if (*n < cap && im == V.dog) {
     float cs = cosf(yaw), sn = sinf(yaw);
@@ -1202,7 +1283,7 @@ static bool green_of(const gs_world *g, int i, float edge, float *a, float *cx, 
 /* what a home's children and beasts are at: tag, or fetch with the dog; hens in the yard, a few sheep beyond it */
 static void home_scene(const gs_world *g, int i, float edge, int kids) {
   const gs_settle *s = &g->st[i];
-  float hx = (float)s->tx + 0.5f, hz = (float)s->tz + 0.5f, now = AL[i].on ? AL[i].t0 : V.time, T = now + 61.0f * hash2(s->tx, s->tz);
+  float hx = (float)s->tx + 0.5f, hz = (float)s->tz + 0.5f, now = clock_of(i), T = now + 61.0f * hash2(s->tx, s->tz);
   bool calm = !AL[i].on && (AL[i].t1 <= 0 || V.time - AL[i].t1 > 10);
   float a, cx, cz;
   bool room = green_of(g, i, edge, &a, &cx, &cz), dogs = s->tier >= 2, loose = AL[i].on || !calm;
@@ -1216,8 +1297,9 @@ static void home_scene(const gs_world *g, int i, float edge, int kids) {
     if (V.time - AL[i].taken > 20) /* whoever has it now mends what burned */
       for (int k = 0; k < 3; k++) {
         float u = ((float)k - 1) * edge * 0.6f, w = edge + 0.16f;
-        figure q = { hx + (k == 1 ? w : k ? w : u), hz + (k == 1 ? u : k ? u * 0.5f : w), k ? -PI * 0.5f : PI, -1, s->faction, CARRY_HOE, 1, 1, (uint32_t)(i * 131 + 300 + k * 37), true };
+        figure q = { hx + (k == 1 ? w : k ? w : u), hz + (k == 1 ? u : k ? u * 0.5f : w), k ? -PI * 0.5f : PI, -1, s->faction, CARRY_NONE, 1, 1, (uint32_t)(i * 131 + 300 + k * 37), true };
         person(&q);
+        if (frand() < 0.02f) add_puff(q.x + (k ? -0.2f : 0), gv_ground(q.x, q.z) + 0.35f, q.z + (k ? 0 : -0.2f), 0.2f, 0.5f, 0.2f, 0.5f, 0.10f, rgb(0.45f, 0.34f, 0.20f), false);
       }
     return;
   }
@@ -1237,18 +1319,28 @@ static void home_scene(const gs_world *g, int i, float edge, int kids) {
   if (room && since > 3.2f && since < 13) { /* it held: out they come, and hold on to each other */
     float ex = hx + (cx - hx) * 0.72f, ez = hz + (cz - hz) * 0.72f, ya = PI * 0.25f + 1.2f;
     for (int k = 0; k < 2; k++) {
-      figure q = { ex + (k ? -0.12f : 0.12f) * sinf(ya), ez + (k ? -0.12f : 0.12f) * cosf(ya), k ? ya : ya + PI, -1, s->faction, CARRY_NONE, 0, k ? 0.96f : 1.0f, (uint32_t)(i * 131 + 91 + k * 40), true };
-      q.hold = q.posed = true;
+      figure q = { ex + (k ? -0.055f : 0.055f) * sinf(ya), ez + (k ? -0.055f : 0.055f) * cosf(ya), k ? ya : ya + PI, -1, s->faction, CARRY_NONE, 0, k ? 0.96f : 1.0f, (uint32_t)(i * 131 + 91 + k * 40), true };
+      q.hug = q.posed = true;
       person(&q);
     }
     if (kids > 1) { figure q = { ex + 0.30f * cosf(ya), ez - 0.30f * sinf(ya), ya - PI * 0.5f, -1, s->faction, CARRY_NONE, 0, 0.64f, (uint32_t)(i * 131 + 3), true }; q.scare = 0.5f + 0.4f * sinf(V.time * 5); person(&q); }
   }
-  float dance = s->tier >= 3 && calm && room ? fmodf(T, 96.0f) : 99; /* now and then, all hands in a ring on the green */
+  float dance = s->tier >= 3 && room && (calm || AL[i].on) ? fmodf(T, 96.0f) : 99, broke = AL[i].watch ? V.time - AL[i].w0 : AL[i].on ? V.time - AL[i].t0 : -1; /* now and then, all hands in a ring on the green */
   if (dance < 26) {
-    float turn = 1.3f * sinf(dance * 0.48f) * 2.2f, spin = cosf(dance * 0.48f) >= 0 ? 1 : -1, in = 0.92f + 0.14f * sinf(dance * 2.6f);
+    float turn = 1.9f * sinf(dance * 0.48f) * 2.2f, spin = cosf(dance * 0.48f) >= 0 ? 1 : -1, in = 0.50f + 0.025f * sinf(dance * 2.6f);
     for (int k = 0; k < 7; k++) {
       float an = turn + (float)k / 7 * 2 * PI;
-      figure q = { cx + cosf(an) * in, cz + sinf(an) * in, atan2f(-cosf(an) - 0.55f * spin * sinf(an), -sinf(an) + 0.55f * spin * cosf(an)), dance * 7.5f + (float)(k & 1) * 1.6f, s->faction, CARRY_NONE, 0, k == 3 || k == 6 ? 0.68f : 1.0f, (uint32_t)(i * 131 + 400 + k * 23), true };
+      figure q = { cx + cosf(an) * in, cz + sinf(an) * in, atan2f(-cosf(an), -sinf(an)), spin * dance * 7.5f + (float)(k & 1) * 1.6f, s->faction, CARRY_NONE, 0, k == 3 || k == 6 ? 0.68f : 1.0f, (uint32_t)(i * 131 + 400 + k * 23), true };
+      if (broke > 0.5f) { /* it breaks up: they run in */
+        float ox, oz, dx, dz, l, go = (broke - 0.5f - 0.4f * hash2((int)q.id, 3)) * 1.8f;
+        door_at(s, 0.12f, 0, &ox, &oz);
+        dx = ox - q.x, dz = oz - q.z, l = sqrtf(dx * dx + dz * dz);
+        if (go >= l) continue;
+        if (go > 0) q.x += dx / l * go, q.z += dz / l * go, q.yaw = atan2f(dx, dz), q.step = go * PACE(q.s);
+        else q.step = -1;
+        person(&q);
+        continue;
+      }
       float way = fminf(1, fminf(dance, 26 - dance) / 3.5f); /* (out from the door to it, and home again) */
       if (way < 1) {
         float ox, oz, vx, vz, half = dance < 13 ? 1 : -1;
@@ -1258,12 +1350,12 @@ static void home_scene(const gs_world *g, int i, float edge, int kids) {
         vx = (q.x - ox) * half, vz = (q.z - oz) * half, q.x = ox + (q.x - ox) * way, q.z = oz + (q.z - oz) * way;
         if (way < 1) { q.yaw = atan2f(vx, vz); person(&q); continue; }
       }
-      q.lift = 0.04f * fabsf(sinf(dance * 5.2f + (float)(k & 1) * 1.57f)), q.hold = true;
+      q.lift = 0.04f * fabsf(sinf(dance * 5.2f + (float)(k & 1) * 1.57f)), q.join = q.posed = true;
       person(&q);
     }
-    figure q = { cx + tx_ * 1.75f, cz + tz_ * 1.75f, atan2f(-tx_, -tz_), -1, s->faction, CARRY_NONE, 0, 1, (uint32_t)(i * 131 + 58), true }; /* one looks on, and claps */
+    figure q = { cx - tx_ * 1.3f + cosf(a) * 0.5f, cz - tz_ * 1.3f + sinf(a) * 0.5f, atan2f(tx_, tz_), -1, s->faction, CARRY_NONE, 0, 1, (uint32_t)(i * 131 + 58), true }; /* one looks on, and claps */
     q.hold = fmodf(dance, 0.52f) < 0.26f;
-    person(&q);
+    if (broke < 0.5f) person(&q);
   } else if (room && kids > 0) {
     bool tag = kids >= 3 || (kids == 2 && hash2(s->tx + (int)(T / 40.0f) * 5, s->tz) < 0.55f), fetch = kids != 2 || !tag;
     float al = V.time - AL[i].t0;
@@ -1287,7 +1379,7 @@ static void home_scene(const gs_world *g, int i, float edge, int kids) {
      * they all run back the other way */
     for (int k = 0; k < ntag; k++) {
       float q = w + (float)k * 0.80f, vx = -sinf(q * 1.1f) * 1.05f * dir, vz = cosf(q * 1.7f) * 1.28f * dir;
-      figure f = { gx + cosf(q * 1.1f) * 0.72f, gz + sinf(q * 1.7f) * 0.60f, atan2f(vx, vz), pace > 0.25f ? now * 14.0f + (float)k : -1, s->faction, CARRY_NONE, 0, 0.64f, (uint32_t)(i * 131 + k * 29 + 3), true };
+      figure f = { gx + cosf(q * 1.1f) * 0.72f, gz + sinf(q * 1.7f) * 0.60f, atan2f(vx, vz), pace > 0.25f && !AL[i].watch ? now * 14.0f + (float)k : -1, s->faction, CARRY_NONE, 0, 0.64f, (uint32_t)(i * 131 + k * 29 + 3), true };
       bool it = dir > 0 ? k == 0 : k == ntag - 1;
       f.scare = pace < 0.5f && !it ? (0.5f - pace) * 2 : 0;
       if (k == 1 && AL[i].on) { /* the small one: it stands, and is fetched */
@@ -1341,6 +1433,9 @@ static void home_scene(const gs_world *g, int i, float edge, int kids) {
         if (x2 < 3 || z2 < 3 || x2 > GS_W - 3 || z2 > GS_W - 3 || g->w[(int)z][(int)x] > 0.005f || g->occ[(int)z][(int)x] || g->w[(int)z2][(int)x2] < 0.25f) continue;
         float y = gv_ground(x, z); /* (on the level, at the first step up from the water) */
         if (y < GS_SEA * GV_UNIT + 0.1f || y > GV_UNIT * 1.1f || fabsf(gv_ground(x - 0.2f, z) - y) + fabsf(gv_ground(x + 0.2f, z) - y) + fabsf(gv_ground(x, z - 0.2f) - y) + fabsf(gv_ground(x, z + 0.2f) - y) > 0.05f) continue;
+        float ux_ = cosf(an), uz_ = sinf(an); /* out to the very lip */
+        for (int k = 0; k < 24 && gv_ground(x + ux_ * 0.18f, z + uz_ * 0.18f) > y - 0.03f; k++) x += ux_ * 0.06f, z += uz_ * 0.06f;
+        if (g->w[(int)(z + uz_ * 0.95f)][(int)(x + ux_ * 0.95f)] < 0.12f) continue;
         SHORE[i].x = x, SHORE[i].z = z, SHORE[i].yaw = atan2f(cosf(an), sinf(an)), SHORE[i].on = true;
       }
     }
@@ -1351,9 +1446,14 @@ static void home_scene(const gs_world *g, int i, float edge, int kids) {
       person(&q);
       float pt = 0.95f - dip, bx = q.x + sy * 0.17f + cy * 0.08f, bz = q.z + cy * 0.17f - sy * 0.08f;
       put_q(V.stick, P_STICK++, bx + sy * sinf(pt) * 0.42f, y + 0.40f + cosf(pt) * 0.42f, bz + cy * sinf(pt) * 0.42f, t3_quat_multiply(t3_quat_from_euler((t3_euler){ 0, yw, 0, 0 }), t3_quat_from_euler((t3_euler){ pt, 0, 0, 0 })), 0.7f, 5.4f, 0.7f, rgb(1.3f, 1.2f, 1.0f));
+      { /* the line down to the water, and its float */
+        float tx = bx + sy * sinf(pt) * 0.84f, tz = bz + cy * sinf(pt) * 0.84f, ty = y + 0.40f + cosf(pt) * 0.84f, wy = GS_SEA * GV_UNIT, bob = cast < 0.8f ? 0.5f * sinf(cast / 0.8f * PI) : 0.012f * sinf(T * 2.3f), ln = ty - wy - bob;
+        if (ln > 0.05f) put(V.stick, P_STICK++, tx, wy + bob + ln * 0.5f, tz, 0.16f, ln / 0.18f, 0.16f, 0, rgb(2.4f, 2.6f, 3.0f));
+        put(V.stick, P_STICK++, tx, wy + bob + 0.02f, tz, 2.4f, 0.45f, 2.4f, 0, rgb(3.0f, 0.35f, 0.3f));
+      }
       if (P_BUCKET < MAX_PEOPLE) put(V.bucket, P_BUCKET++, q.x + cy * 0.3f, gv_ground(q.x + cy * 0.3f, q.z - sy * 0.3f), q.z - sy * 0.3f, 0.6f, 0.6f, 0.6f, 0, rgb(1, 1, 1));
       static float next;
-      if (cast > 0.9f && cast < 1.2f && V.time > next && near_view(q.x, q.z, 18)) next = V.time + 0.6f, add_ring(q.x + sy * 1.25f, GS_SEA * GV_UNIT + 0.03f, q.z + cy * 1.25f, 0.35f, 1.6f, rgb(0.28f, 0.32f, 0.33f));
+      if (cast > 0.9f && cast < 1.2f && V.time > next && near_view(q.x, q.z, 18)) next = V.time + 0.6f, add_ring(bx + sy * sinf(0.95f) * 0.84f, GS_SEA * GV_UNIT + 0.03f, bz + cy * sinf(0.95f) * 0.84f, 0.35f, 1.6f, rgb(0.28f, 0.32f, 0.33f));
     }
   }
   /* hens pecking about the yard; sheep grazing past the fields, with a shepherd */
@@ -1374,6 +1474,7 @@ static void home_scene(const gs_world *g, int i, float edge, int kids) {
     }
     figure f = { fx + 1.5f, fz - 0.3f, fa + 2.2f, -1, s->faction, CARRY_SPEAR, 0, 1, (uint32_t)(i * 131 + 77), true };
     f.carry = CARRY_HOE;
+    if (AL[i].watch) watching(i, &f);
     if (f.x > 2 && f.z > 2 && f.x < GS_W - 2 && f.z < GS_W - 2 && g->w[(int)f.z][(int)f.x] < 0.01f && (!(AL[i].on || !calm) || alarmed(s, i, &f, 3, false, edge))) person(&f);
   }
 }
@@ -1432,7 +1533,7 @@ static void frame_villagers(const gs_world *g) {
     for (int m = 0; m < n; m++) {
       uint32_t id = (uint32_t)(i * 131 + m * 17 + s->tx * 7);
       bool child = false; /* (the children are home_scene's) */
-      float period = child ? 9.0f : 17.0f + (float)(id % 9), now = AL[i].on ? AL[i].t0 : V.time, T = now / period + hash2((int)id, 3), cyc = floorf(T), u = T - cyc;
+      float period = child ? 9.0f : 17.0f + (float)(id % 9), now = clock_of(i), T = now / period + hash2((int)id, 3), cyc = floorf(T), u = T - cyc;
       int c = (int)cyc & 1023, to = -1;
       float tx = hx, tz = hz;
       bool field = false;
@@ -1484,6 +1585,7 @@ static void frame_villagers(const gs_world *g) {
       }
     out:
       f.pipe = m == 1 && s->tier >= 2 && id % 3 != 0;
+      if (AL[i].watch) watching(i, &f);
       if ((AL[i].on || (AL[i].t1 > 0 && V.time - AL[i].t1 < 10)) && !alarmed(s, i, &f, m, false, edge)) continue;
       if (f.x < 1 || f.z < 1 || f.x > GS_W - 1 || f.z > GS_W - 1 || g->w[(int)f.z][(int)f.x] >= GS_WET) continue;
       person(&f);
@@ -2134,8 +2236,8 @@ void gv_events(const gs_world *g) {
     float hw = gm_home_half(s->tier) * HOME_S * 0.85f, tall = MAST[s->tier][kind_of(s)][1], g0 = gv_ground((float)s->tx + 0.5f, (float)s->tz + 0.5f), u = (frand() * 2 - 1) * hw;
     for (int q = 0; q < 2; q++) {
       float side = frand(), x = (float)s->tx + 0.5f + (side < 0.45f ? hw : side < 0.9f ? u : u * 0.5f), z = (float)s->tz + 0.5f + (side < 0.45f ? u : side < 0.9f ? hw : u * 0.5f), y = g0 + tall * (side < 0.9f ? 0.06f + 0.40f * frand() : 0.5f), sz = (0.30f + 0.26f * frand()) * (tall > 3 ? 1.3f : 1);
-      if (age < 15) add_puff(x, y, z, 0.10f, 0.9f + 0.5f * frand(), 0.05f, 0.75f, sz * 1.3f, rgb(0.95f, 0.24f, 0.03f), false), add_puff(x, y, z, 0.10f, 1.0f, 0.05f, 0.6f, sz * 1.1f, rgb(1.0f, 0.55f, 0.14f), true);
-      if (q) add_puff(x, y + tall * 0.35f, z, 0.35f + 0.25f * frand(), 1.0f, 0.1f, 2.8f, 0.85f, rgb(0.085f, 0.075f, 0.07f), false);
+      if (age < 15 && frand() < 0.75f) fx_flame(x, y, z, sz * 1.7f, 0.7f + 0.3f * frand());
+      if (q && frand() < 0.6f) fx_smoke(x, y + tall * 0.35f, z, 1.1f, 0.85f, 2.8f, 0.13f, 0.8f);
     }
     if (age < 15 && frand() < 0.5f) add_puff((float)s->tx + 0.5f + hw, g0 + 0.5f, (float)s->tz + 0.5f + hw, 0, 0.1f, 0, 2.2f, 3.4f, rgb(0.045f, 0.017f, 0.004f), true); /* its light on all about it, slow to come and go */
   }
