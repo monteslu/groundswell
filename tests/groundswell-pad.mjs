@@ -1,5 +1,5 @@
 // Groundswell on the pad alone, on romdev (127.0.0.1:7331), GL and WebGPU: the shipped cart from its title. One
-// control at a time, the state read after each: Play; the d-pad moves the cursor (and the stick the same way); A
+// control at a time, the state read after each: Play opens the campaign's map, A goes ashore and B comes back, X is a single match; the d-pad moves the cursor (and the stick the same way); A
 // raises, B lowers; the shoulders step the view out and in; Y jumps to a point of interest; X goes to the bar, the d-pad moves
 // along it, A picks a mode, B comes back; the flag tool then A plants the flag; select opens the overview map and B
 // closes it; start pauses. CONTROL: the same without the press that starts play; nothing may move.
@@ -28,7 +28,18 @@ async function run(gpu, start) {
     await h.step(200); /* the loading */
     if (start) await press('south', 4, 60);
     let s = await h.state();
-    got.playing = s['game.playing'], got.panel = s['ui.focus'];
+    got.playing = s['game.playing'], got.chart = s['ui.focus'];
+    if (start) {
+      /* the campaign's map: A goes ashore (the world's panel), B comes back to it, X is a single match */
+      await press('south', 4, 90);
+      s = await h.state();
+      got.ashore = [s['campaign.world'], s['ui.focus']];
+      await press('east', 4, 90);
+      got.again = (await h.state())['ui.focus'];
+      await press('west', 4, 90);
+      s = await h.state();
+    }
+    got.panel = s['ui.focus'];
     if (start) {
       /* the panel a match begins with: the d-pad picks the rival, A begins */
       await press('right', 4, 10);
@@ -106,7 +117,7 @@ let failed = 0;
 for (const gpu of gpus) {
   const g = await run(gpu, true);
   const tests = [
-    ['play starts', g.playing === 1], ['the panel picks a rival and begins', g.panel === 3 && g.picked === 1 && g.begun === 0], ['d-pad moves the cursor', g.dpadMoved > 1], ['the stick moves it', g.stickMoved > 1],
+    ['play starts', g.playing === 1], ['Play opens the map', g.chart === 4], ['A goes ashore, B comes back', g.ashore[0] >= 1 && g.ashore[1] === 3 && g.again === 4], ['the panel picks a rival and begins', g.panel === 3 && g.picked === 1 && g.begun === 0], ['d-pad moves the cursor', g.dpadMoved > 1], ['the stick moves it', g.stickMoved > 1],
     ['A raises', g.raised > 0], ['B lowers', g.lowered > 0], ['L steps out', g.out === 2], ['R steps in', g.in === 0], ['the cursor stays put', Math.abs(g.zoomed) < 0.01],
     ['Y jumps', g.poiMoved > 0.5], ['X to the bar', g.bar === 1], ['the bar picks a mode', g.mode === 1 && g.item === 7], ['B comes back', g.back === 0],
     ['the level tool', g.levelling === 1 && g.put === 0], ['the flag tool', g.placing === 1], ['A plants the flag and calls them', g.flag === 1 && g.flagMode === 3], ['select opens the map', g.overview === 2],

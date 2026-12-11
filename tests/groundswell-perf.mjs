@@ -8,6 +8,7 @@
 //   rising, clash  the Groundswell heaving up the middle of the world; the last battle on it
 //   landbreak, mire, firemount, tide   each power struck on the showcase's town, timed through the whole of it (--powers: these alone)
 //   gather, fight   the mode changed as the timing starts: every walker plans a new way
+//   --worlds    only the campaign's: its map, and one world of each look late in its match, wide
 //   --woods     only a wood on every tile, at the three zooms
 //   node tests/groundswell-perf.mjs [--gpu gl|webgpu|both] [--frames n]
 import { openCart, call } from './lib/romdev.mjs';
@@ -44,10 +45,31 @@ for (const gpu of gpus) {
   console.log(`# ${gpu}: ${JSON.stringify(h.loaded?.gpuAdapter?.device || h.gpu)}, lane ${process.env.CW_GPU_TIMING_LANE || 'local'}, scale ${JSON.stringify(scaleOf(gpu))}`);
   try {
     await h.step(200);
-    await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, { frame: h.frame + 40, buttons: ['south'], until: h.frame + 44 }], h.frame + 80);
+    await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, { frame: h.frame + 40, buttons: ['west'], until: h.frame + 44 }, { frame: h.frame + 100, buttons: ['south'], until: h.frame + 104 }], h.frame + 140);
     await h.step(300);
     await h.command('showcase');
     await h.step(300);
+    if (argv.includes('--worlds')) {
+      await h.command('seed 2'); // (a single match's late wide view, to set them against)
+      await h.command('rival 1');
+      for (let i = 0; i < 5; i++) await h.command('warp 150');
+      await h.command('step 2');
+      await h.step(150);
+      await measure(h, gpu, 'late wide');
+      await h.command('chart 12');
+      await h.step(200);
+      await measure(h, gpu, 'map');
+      for (const w of (arg('--only', '3,7,8,9,10,11,12,14')).split(',')) {
+        await h.command(`world ${w}`);
+        for (let i = 0; i < 4; i++) await h.command('warp 150');
+        await h.command('step 2');
+        await h.step(150);
+        const s = await h.state();
+        console.log(`  world ${w}: ${s['game.settlements']} homes, ${s['game.walkers']} walking, rival ${s['game.rival_pop']}, ${s['view.trees']} things grow`);
+        await measure(h, gpu, `world ${w}`);
+      }
+      continue;
+    }
     if (argv.includes('--woods')) { // a wood on every tile, at the three zooms
       await h.command('seed 2');
       await h.command('goto 64 150');

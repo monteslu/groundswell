@@ -61,8 +61,12 @@
 
 typedef enum { GS_PLAYING, GS_OMEN, GS_RISING, GS_CLASH, GS_OVER } gs_phase;
 /* what gs_shape answers when it moved nothing */
-enum { GS_NO_MOVE = 0, GS_NO_MANA = -1, GS_NO_REACH = -2, GS_NO_THEIRS = -3, GS_NO_OWN = -4, GS_NO_MERCY = -5, GS_NO_WAY = -6, GS_NO_PLACE = -7, GS_NO_TIME = -8 };
+enum { GS_NO_MOVE = 0, GS_NO_MANA = -1, GS_NO_REACH = -2, GS_NO_THEIRS = -3, GS_NO_OWN = -4, GS_NO_MERCY = -5, GS_NO_WAY = -6, GS_NO_PLACE = -7, GS_NO_TIME = -8, GS_NO_POWER = -9 };
 typedef enum { GS_P_QUAKE, GS_P_MIRE, GS_P_HERO, GS_P_MOUNT, GS_P_TIDE, GS_P_CALL, GS_POWERS } gs_power;
+/* what the player may do in a world (gs_world.tools): all of it, but in the campaign's first ones */
+#define GS_TOOL_FLAG 1
+#define GS_TOOL_MODES 2
+#define GS_TOOL_ALL 3
 #define GS_ACTS 8
 typedef struct gs_act {  /* a power at work */
   uint8_t on, power, f;
@@ -173,6 +177,7 @@ typedef struct gs_world {
   int alive_walkers, free_hint;
   uint32_t next_id;
   /* the god */
+  uint8_t allow[GS_FACTIONS], tools; /* a bit a power each may cast; GS_TOOL_... (gs_new: everything; worlds.c takes some away) */
   float mana[GS_FACTIONS];
   gs_mode mode[GS_FACTIONS];
   bool flag_set[GS_FACTIONS];
@@ -239,6 +244,7 @@ uint32_t gs_hash(const gs_world *g);
 void gs_set_height(gs_world *g, int px, int pz, int h);
 int gs_spawn_walker(gs_world *g, int faction, float x, float z, int str);
 void gs_showcase(gs_world *g, int cx, int cz, bool few); /* a test's scene: a town by the shore (few: three homes of it) */
+void gs_enforce_slopes(gs_world *g); /* after the heights are written by hand: the slope rule, and the sea where it lies still */
 int gs_found(gs_world *g, int faction, int tx, int tz, int pop);
 
 extern const char *const GS_TIER_NAME[GS_TIERS + 1];

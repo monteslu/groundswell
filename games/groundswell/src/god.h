@@ -27,7 +27,20 @@ typedef struct gs_order {
   int power;       /* a power, at (px, pz) */
 } gs_order;
 
+/* a hand's ways: its level's (god.c), which a world of the campaign may bend (worlds.c) */
+typedef struct gs_manner {
+  float speed;                  /* tiles a second */
+  int press, rest, look;        /* ticks between two presses; ticks it rests after a project; places it looks at before it picks one */
+  int bridge, war;              /* the seconds at which it thinks of the sea, and of war */
+  float odds;                   /* how much stronger it wants to be */
+  int fight, peace;             /* seconds it fights, and keeps the peace */
+  bool rallies, grudge;         /* gathers its people first; makes no war on who has done it no harm */
+  uint8_t has;                  /* its powers: which, */
+  int from, gap, gather, thrift; /* from when (seconds), how long between, ticks its hand gathers one over the place, how it saves for one */
+} gs_manner;
+
 typedef struct gs_god {
+  gs_manner m;
   int f, level;
   float x, z, px, pz;  /* the hand (tile units), and a tick ago */
   int shaping;         /* +1, -1 while it works the land (fades over a few ticks) */

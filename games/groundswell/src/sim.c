@@ -375,6 +375,7 @@ void gs_new(gs_world *g, uint32_t seed) {
   memset(g->water_dirty, 1, sizeof g->water_dirty);
   memset(g->flow, 0xff, sizeof g->flow);
   g->claims_dirty = true;
+  g->allow[0] = g->allow[1] = 0xff, g->tools = GS_TOOL_ALL;
   g->winner = -1, g->sea = g->sea_was = GS_SEA, g->rise_s = GS_T_RISE;
   /* the first settlements and walkers */
   for (int f = 0; f < GS_FACTIONS; f++) {
@@ -1479,3 +1480,10 @@ void gsi_kill_walker(gs_world *g, int i) { kill_walker(g, i); }
 void gsi_ruin(gs_world *g, int i, int why, float share) { ruin(g, i, why, share); }
 void gsi_phase(gs_world *g, gs_phase p) { phase(g, p); }
 void gsi_wake(gs_world *g, int cx, int cz) { wake(g, cx, cz); }
+void gsi_begin(gs_world *g) {
+  claims(g);
+  for (int i = 0; i < g->nst; i++)
+    if (g->st[i].alive) g->st[i].tier = (uint8_t)gs_tier_of(g->st[i].fields);
+  sites(g, 0, GS_W);
+  for (int f = 0; f < GS_FACTIONS; f++) reach_of(g, f);
+}

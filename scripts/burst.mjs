@@ -21,7 +21,7 @@ const h = await openCart(opt('--app', 'groundswell'), { gpu: opt('--gpu', 'webgp
 try {
   for (const e of all('--env')) await h.command(`env ${e}`);
   await h.step(200);
-  if (opt('--app', 'groundswell') !== 'groundswell_auto') await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, ...(a.includes('--panel') ? [] : [{ frame: h.frame + 40, buttons: ['south'], until: h.frame + 44 }])], h.frame + 80) /* the title, then the panel a match begins with (--panel: stay on it) */;
+  if (opt('--app', 'groundswell') !== 'groundswell_auto') await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, ...(a.includes('--panel') ? [] : [{ frame: h.frame + 40, buttons: ['west'], until: h.frame + 44 }, { frame: h.frame + 100, buttons: ['south'], until: h.frame + 104 }])], h.frame + 140) /* the title, then the campaign's map, a single match, and its panel (--panel: stay on the map) */;
   for (const c of all('--first')) console.log(c, JSON.stringify(await h.command(c)));
   await h.step(PRE);
   for (const c of all('--cmd')) console.log(c, JSON.stringify(await h.command(c)));

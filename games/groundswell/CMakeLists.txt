@@ -2,8 +2,8 @@
 #   groundswell        the game
 #   groundswell_auto   the newcomer bot plays it through the pad (hosts that send no input, the gates, timing)
 #   groundswell_soak   the rules and the bot with no window and no GPU (native only; tests/groundswell-rules.mjs)
-set(GS_SIM src/sim.c src/powers.c src/god.c)
-set(GS_SRC src/main.c src/view.c src/models.c src/miniature.c src/fx.c src/sound.c src/hud.c ${GS_SIM})
+set(GS_SIM src/sim.c src/powers.c src/god.c src/worlds.c)
+set(GS_SRC src/main.c src/view.c src/models.c src/miniature.c src/fx.c src/sound.c src/hud.c src/campaign.c src/look.c ${GS_SIM})
 set(CW_PROGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/programs/groundswell.txt)
 cw_add_app(groundswell SOURCES ${GS_SRC} PACK ${CMAKE_CURRENT_SOURCE_DIR}/assets/roots.txt)
 cw_add_app(groundswell_auto SOURCES ${GS_SRC} PACK ${CMAKE_CURRENT_SOURCE_DIR}/assets/roots.txt)

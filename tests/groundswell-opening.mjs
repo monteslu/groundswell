@@ -14,7 +14,7 @@ const h = await openCart('groundswell', { gpu, seed: 1, tag: 'gs-opening' });
 const black = (f) => { const px = spawnSync('convert', [f, '-resize', '1920x1080!', '-crop', '960x700+480+150', '+repage', '-colorspace', 'Gray', '-depth', '8', 'gray:-'], { maxBuffer: 1 << 24 }).stdout; let n = 0; for (const v of px) if (v < 9) n++; return n; };
 try {
   await h.step(200);
-  await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, { frame: h.frame + 40, buttons: ['south'], until: h.frame + 44 }], h.frame + 80);
+  await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, { frame: h.frame + 40, buttons: ['west'], until: h.frame + 44 }, { frame: h.frame + 100, buttons: ['south'], until: h.frame + 104 }], h.frame + 140);
   await h.command('warp 150');
   await h.command('warp 20');
   await h.command('mini 0');

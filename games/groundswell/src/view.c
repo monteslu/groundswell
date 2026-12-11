@@ -34,6 +34,7 @@
 #include "models.h"
 #include "powers.h"
 #include "three.h"
+#include "worlds.h"
 
 #define PI 3.14159265f
 #define SUB 3
@@ -2095,6 +2096,35 @@ static float grown_share(const gs_world *g, int x, int z) {
   if (k < 1) CHANGING = true;
   return k < 0.03f ? 0.03f : k > 1 ? 1 : k;
 }
+/* the season (a world's look): what grows, and in what colour */
+static int SEASON = GW_COAST;
+static float LAMPS;
+void gv_season(int look, float lamps) {
+  if (look != SEASON) V.tree_key = ~V.tree_key;
+  SEASON = look, LAMPS = lamps;
+  if (HMATERIAL[7]) HMATERIAL[7]->emissive = rgb(0.20f + 1.15f * lamps, 0.11f + 0.52f * lamps, 0.035f + 0.12f * lamps);
+}
+/* a tree there, of the kind k: the kind this season has instead, and its leaves' colour */
+static int seasoned(int k, float a, float b, float c, t3_color *t) {
+  switch (SEASON) {
+  case GW_HIGHLAND: if (k < 9) k = 7 + (a > 0.5f) + (b > 0.62f ? 2 : 0); *t = rgb(t->r * 0.95f, t->g * 0.98f, t->b * 1.10f); break;
+  case GW_WOODLAND: if (k >= 5 && k < 7 && c < 0.8f) k = (int)(a * 2.99f); *t = rgb(t->r * 0.86f, t->g * 0.98f, t->b * 0.80f); break;
+  case GW_AUTUMN:
+    if (k >= 7 && k < 11 && b < 0.75f) k = (int)(a * 4.99f);
+    if (k < 5) { /* oaks to copper, birches to gold, a red one here and there */
+      static const t3_color FALL[5] = { { 2.5f, 0.92f, 0.30f }, { 2.2f, 1.25f, 0.36f }, { 2.8f, 0.60f, 0.26f }, { 2.0f, 1.45f, 0.42f }, { 1.7f, 0.80f, 0.34f } };
+      const t3_color *f = &FALL[(int)(c * 37.0f + a * 11.0f) % 5];
+      *t = rgb(t->r * f->r, t->g * f->g * 0.86f, t->b * f->b);
+    } else if (k == 11) *t = rgb(t->r * 1.8f, t->g * 1.15f, t->b * 0.5f);
+    break;
+  case GW_SNOW: if (k < 7 && b < 0.80f) k = 7 + (a > 0.5f); *t = rgb(t->r * 0.82f, t->g * 0.86f, t->b * 0.90f); break;
+  case GW_MARSH: if (k < 3 || (k >= 5 && k < 9)) k = b > 0.45f ? 11 : 3 + (a > 0.5f); *t = rgb(t->r * 1.05f, t->g * 0.96f, t->b * 0.86f); break;
+  case GW_DRY: if (k < 9 && b < 0.85f) k = 9 + (a > 0.5f); *t = rgb(t->r * 1.30f, t->g * 0.98f, t->b * 0.66f); break;
+  default: break;
+  }
+  return k;
+}
+
 static void frame_trees(const gs_world *g) {
   static int rest;
   if (V.heaving && !V.first && ++rest % 5) return; /* (while the ground heaves, a few times a second will do) */
@@ -2159,6 +2189,8 @@ static void frame_trees(const gs_world *g) {
       float hsh = hash2(x * 3 + 7, z * 5 + 1), gr = g->gr[z][x], a = hash2(x, z * 7), b = hash2(x * 11, z), c = hash2(x * 13, z * 17);
       float px = (float)x + 0.5f + (a - 0.5f) * 0.7f, pz = (float)z + 0.5f + (b - 0.5f) * 0.7f;
       t3_color t = rgb(0.86f + 0.26f * a, 0.90f + 0.18f * b, 0.86f + 0.1f * c);
+      static const t3_color LOW[GW_LOOKS] = { [GW_COAST] = { 1, 1, 1 }, [GW_HIGHLAND] = { 1.35f, 1.0f, 0.95f }, [GW_WOODLAND] = { 0.85f, 0.95f, 0.8f }, [GW_AUTUMN] = { 1.65f, 1.02f, 0.62f }, [GW_SNOW] = { 1.1f, 1.05f, 1.05f }, [GW_MARSH] = { 1.15f, 1.0f, 0.7f }, [GW_DRY] = { 2.1f, 1.25f, 0.62f }, [GW_DUSK] = { 1, 1, 1 }, [GW_NIGHT] = { 1, 1, 1 } };
+      t = rgb(t.r * LOW[SEASON].r, t.g * LOW[SEASON].g, t.b * LOW[SEASON].b);
       /* grass in tufts, near to only, off the fields and the yards */
       if (!claimed && d2 < 19 * 19 && Z < 1.25f && gr > 1.05f) {
         bool yard = false;
@@ -2229,12 +2261,16 @@ static void frame_trees(const gs_world *g) {
       bool screens = TAKEN[z][x] == 3;
       float thick = vnoise((float)x * 0.10f + 40, (float)z * 0.10f), zone = vnoise((float)x * 0.045f, (float)z * 0.045f + 9);
       float tree = thick > 0.62f ? 0.50f : thick > 0.48f ? 0.28f : 0.11f;
+      static const float THICK[GW_LOOKS] = { [GW_COAST] = 1, [GW_HIGHLAND] = 0.75f, [GW_WOODLAND] = 0.88f, [GW_AUTUMN] = 1, [GW_SNOW] = 1, [GW_MARSH] = 0.75f, [GW_DRY] = 0.40f, [GW_DUSK] = 1, [GW_NIGHT] = 1 };
+      tree *= THICK[SEASON];
       if (DENSE) tree = 0.92f, screens = false;
       if (hsh < tree && !screens) {
         int k = gr < 1.7f && c < 0.35f ? 11 : (zone > 0.64f && c > 0.12f) || gr > 5.2f ? 7 + (b > 0.5f) : zone > 0.54f && c < 0.45f ? 9 + (b > 0.5f) : c < 0.45f ? (int)(c * 6.6f) : c < 0.74f ? 3 + (a > 0.5f) : 5 + (a > 0.5f);
         if (k < 3 && c >= 0.45f) k = 0;
         float edge = thick < 0.62f ? 0.78f : 1.0f; /* smaller toward a wood's edge */
-        GROWN_AT(k, px, pz, edge * (0.72f + 0.42f * b), t);
+        t3_color leaf = t;
+        k = seasoned(k, a, b, c, &leaf);
+        GROWN_AT(k, px, pz, edge * (0.72f + 0.42f * b), leaf);
       } else if (c < 0.26f) GROWN_AT(12 + (a > 0.5f), px, pz, 0.75f + 0.5f * b, t);
       else if (c < 0.46f) GROWN_AT(17, px, pz, 0.7f + 0.3f * b, t);
       else if (c < 0.80f) GROWN_AT(16, px, pz, 0.8f + 0.4f * b, t);
@@ -2520,7 +2556,23 @@ static void pillar(int *n, float x, float y, float z, float w, float a, t3_quat 
     put_q(V.puff_add, (*n)++, x, y + h, z, q, w * 0.26f, w, 1, rgb(1.6f * b, 1.2f * b, 0.6f * b));
   }
 }
+/* what drifts in a season's air: snow, leaves off the trees, fireflies */
+static void frame_air(float dt) {
+  static float owed;
+  float rate = SEASON == GW_SNOW ? 26 : SEASON == GW_AUTUMN ? 6 : SEASON == GW_DUSK || SEASON == GW_NIGHT || SEASON == GW_MARSH ? 4 : 0;
+  owed = fminf(owed + rate * dt, 4);
+  for (; owed >= 1; owed--) {
+    float x = V.at[0] + OFF + (frand() - 0.5f) * 34 * Z, z = V.at[2] + OFF + (frand() - 0.5f) * 34 * Z, y;
+    if (x < 2 || z < 2 || x > GS_W - 2 || z > GS_W - 2) continue;
+    y = fmaxf(gv_ground(x, z), GS_SEA * GV_UNIT);
+    if (SEASON == GW_SNOW) add_puff(x, y + 5, z, 0.35f + frand() * 0.3f, -0.8f - frand() * 0.5f, 0.2f, 4.5f, 0.17f, rgb(0.95f, 0.97f, 1.0f), false);
+    else if (y < 1) continue;
+    else if (SEASON == GW_AUTUMN) add_puff(x, y + 2.6f, z, 0.5f + frand() * 0.5f, -0.35f - frand() * 0.2f, 0.4f * frand(), 4.0f, 0.17f, frand() < 0.5f ? rgb(0.80f, 0.30f, 0.05f) : rgb(0.85f, 0.52f, 0.08f), false);
+    else add_puff(x, y + 0.4f + frand() * 1.2f, z, (frand() - 0.5f) * 0.5f, 0.10f + frand() * 0.15f, (frand() - 0.5f) * 0.5f, 3.5f, 0.15f, rgb(1.0f, 0.82f, 0.30f), true);
+  }
+}
 static void frame_effects(float dt) {
+  frame_air(dt);
   int na = 0, nd = 0;
   float shx, shz, sh = fx_shaft(&shx, &shz);
   t3_quat pq = t3_quat_from_euler((t3_euler){ -PITCH, gv_yaw(), 0, T3_YXZ });
@@ -2659,6 +2711,11 @@ void gv_reset(void) {
   V.beacon_a = 0;
   memset(V.bborn, 0xff, sizeof V.bborn);
   memset(V.anim, 0, sizeof V.anim);
+}
+void gv_stone(float x, float z, bool fresh) {
+  if (NGRAVE >= GRAVES) return;
+  GRAVE[NGRAVE].x = x, GRAVE[NGRAVE].z = z, GRAVE[NGRAVE].yaw = PI * 0.25f + (frand() - 0.5f) * 0.4f, GRAVE[NGRAVE].t = V.time - (fresh ? 0 : 1000), GRAVE[NGRAVE].faction = 0;
+  NGRAVE++;
 }
 int gv_villagers(void) { return V.c_villagers; }
 void gv_part(const char *what, bool on) {
@@ -2906,17 +2963,17 @@ void gv_init(cw_node root) {
   V.paths->mag_filter = V.paths->min_filter = T3_LINEAR, V.paths->wrap_s = V.paths->wrap_t = T3_REPEAT;
   V.reach->mag_filter = V.reach->min_filter = T3_LINEAR;
   {
-    static const cw_surface_param sp[] = { { "wind", CW_SURFACE_VEC4, .value = { 0.05f, 0.4f, 1, 0 } }, { "time", CW_SURFACE_FLOAT }, { "at", CW_SURFACE_VEC4 }, { "eye", CW_SURFACE_VEC4 }, { "leaf", CW_SURFACE_TEXTURE } };
+    static const cw_surface_param sp[] = { { "wind", CW_SURFACE_VEC4, .value = { 0.05f, 0.4f, 1, 0 } }, { "time", CW_SURFACE_FLOAT }, { "at", CW_SURFACE_VEC4 }, { "eye", CW_SURFACE_VEC4 }, { "leaf", CW_SURFACE_TEXTURE }, { "frost", CW_SURFACE_FLOAT } };
     static const cw_surface_param kp[] = { { "noise", CW_SURFACE_TEXTURE } };
     cw_surface_register(&(cw_surface_desc){ .name = "gscloth", .params = kp, .param_count = 1 });
-    static const cw_surface_param gp[] = { { "at", CW_SURFACE_VEC4 }, { "eye", CW_SURFACE_VEC4 } };
-    cw_surface_register(&(cw_surface_desc){ .name = "gsghost", .params = gp, .param_count = 2 });
-    cw_surface_register(&(cw_surface_desc){ .name = "gssway", .params = sp, .param_count = 5, .moves_vertices = true });
+    static const cw_surface_param gp[] = { { "at", CW_SURFACE_VEC4 }, { "eye", CW_SURFACE_VEC4 }, { "frost", CW_SURFACE_FLOAT } };
+    cw_surface_register(&(cw_surface_desc){ .name = "gsghost", .params = gp, .param_count = 3 });
+    cw_surface_register(&(cw_surface_desc){ .name = "gssway", .params = sp, .param_count = 6, .moves_vertices = true });
   }
   /* the land */
   {
-    static const cw_surface_param lp[] = { { "noise", CW_SURFACE_TEXTURE }, { "reach", CW_SURFACE_TEXTURE }, { "lay", CW_SURFACE_TEXTURE }, { "grassc", CW_SURFACE_TEXTURE }, { "grassn", CW_SURFACE_TEXTURE }, { "rockc", CW_SURFACE_TEXTURE }, { "rockn", CW_SURFACE_TEXTURE }, { "soilc", CW_SURFACE_TEXTURE }, { "sandc", CW_SURFACE_TEXTURE }, { "unit", CW_SURFACE_VEC4, .value = { 0.78f, 0, 0, 0 } } };
-    cw_surface_register(&(cw_surface_desc){ .name = "gsland", .params = lp, .param_count = 10 });
+    static const cw_surface_param lp[] = { { "noise", CW_SURFACE_TEXTURE }, { "reach", CW_SURFACE_TEXTURE }, { "lay", CW_SURFACE_TEXTURE }, { "grassc", CW_SURFACE_TEXTURE }, { "grassn", CW_SURFACE_TEXTURE }, { "rockc", CW_SURFACE_TEXTURE }, { "rockn", CW_SURFACE_TEXTURE }, { "soilc", CW_SURFACE_TEXTURE }, { "sandc", CW_SURFACE_TEXTURE }, { "unit", CW_SURFACE_VEC4, .value = { 0.78f, 0, 0, 0 } }, { "turf", CW_SURFACE_VEC4 }, { "cover", CW_SURFACE_VEC4 } };
+    cw_surface_register(&(cw_surface_desc){ .name = "gsland", .params = lp, .param_count = 12 });
     V.land_mat = t3_mesh_standard_material_new(0xffffff);
     V.land_mat->roughness = 0.94f;
     cw_surface_apply(V.land_mat, "gsland");
@@ -2955,8 +3012,9 @@ void gv_init(cw_node root) {
       { "sea", CW_SURFACE_TEXTURE },
       { "reach", CW_SURFACE_TEXTURE },
       { "unit", CW_SURFACE_VEC4, .value = { 0.78f, 0, 0, 0 } },
+      { "air", CW_SURFACE_VEC4, .value = { 1, 1, 1, 0 } },
     };
-    cw_surface_register(&(cw_surface_desc){ .name = "gswater", .params = wp, .param_count = 7 });
+    cw_surface_register(&(cw_surface_desc){ .name = "gswater", .params = wp, .param_count = 8 });
     V.water_mat = t3_mesh_standard_material_new(0xffffff);
     V.water_mat->roughness = 0.42f, V.water_mat->metalness = 0;
     V.water_mat->transparent = true, V.water_mat->depth_write = true;

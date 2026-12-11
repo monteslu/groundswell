@@ -7,6 +7,7 @@
 //   lay              a window on the world, 128 tiles wide and wrapping: red paths, green wheat (how ripe), blue tilled
 //                    ground, alpha hay
 //   unit             x a level's height (m), y how bright the reach's line is (0..1), z how much the reach shows, w seconds
+//   turf             a world's own ground (look.c): its colour, and how much of that there is; cover: x snow, y dry, z mist
 //   grassc, grassn ... the photographs: colour (sRGB) and normals
 export const name = 'gsland';
 const photo = (srgb) => ({ texture: true, wrap: 'repeat', filter: 'linear', mipmaps: true, ...(srgb ? { srgb: true } : {}) });
@@ -14,7 +15,7 @@ export const params = {
   noise: { texture: true, wrap: 'repeat', filter: 'linear', mipmaps: true },
   reach: { texture: true, wrap: 'clamp', filter: 'linear' },
   lay: { texture: true, wrap: 'repeat', filter: 'linear' },
-  unit: 'vec4',
+  unit: 'vec4', turf: 'vec4', cover: 'vec4',
   grassc: photo(true), grassn: photo(false), rockc: photo(true), rockn: photo(false), soilc: photo(true), sandc: photo(true),
 };
 
@@ -50,7 +51,10 @@ export function surface({ TSL, p, base, caster }) {
   lush = mix(lush, vec3(0.290, 0.265, 0.095), smoothstep(4.4, 5.6, lv).mul(0.75));
   lush = mix(lush, vec3(0.300, 0.245, 0.135), smoothstep(6.4, 7.6, lv));
   lush = mix(lush, vec3(0.065, 0.200, 0.048), smoothstep(0.60, 0.36, nB.mul(0.55).add(nA.mul(0.45))).mul(0.55)); // clover in the hollows
-  const turf = mix(ga.mul(vec3(0.62, 0.80, 0.34)), lush.mul(gl.mul(1.25).add(0.42)), 0.72);
+  const green = mix(ga.mul(vec3(0.62, 0.80, 0.34)), lush.mul(gl.mul(1.25).add(0.42)), 0.72);
+  // (another world's: its own colour, in the same lights and darks, patchy as the green is)
+  const own = p.turf.rgb.mul(gl.mul(1.25).add(0.42)).mul(smoothstep(0.30, 0.75, nA).mul(0.45).add(0.78)).mul(mix(vec3(1.10, 0.96, 0.90), vec3(0.94, 1.04, 1.06), smoothstep(0.35, 0.65, nB)));
+  const turf = mix(green, own, p.turf.w);
   // the banks: earth and stone laid bare, the dark topsoil under the turf's lip, and the turf hanging ragged over it. The
   // photograph goes on from the side the bank faces
   const sx = smoothstep(0.35, 0.65, face.x.mul(face.x)).toVar();
@@ -83,7 +87,7 @@ export function surface({ TSL, p, base, caster }) {
   const sand = texture(p.sandc, P.xz.mul(0.40)).rgb.mul(vec3(1.18, 1.06, 0.86));
   const shore = smoothstep(1.02, 0.70, L.add(nB.sub(0.5).mul(0.7))).toVar();
   col = mix(col, sand.mul(mix(float(0.55), float(1.0), smoothstep(0.42, 0.70, deep))), shore.mul(float(1).sub(bare.mul(0.75)))); // (wet by the water)
-  col = mix(col, vec3(0.80, 0.83, 0.88), smoothstep(8.6, 9.6, L.add(nB.sub(0.5))).mul(smoothstep(0.6, 0.85, up)));
+  col = mix(col, vec3(0.80, 0.83, 0.88), smoothstep(8.6, 9.6, L.add(nB.sub(0.5))).mul(smoothstep(0.6, 0.85, up)).mul(p.cover.y.oneMinus())); // (no snow on a dry land's heights)
   // what is grown
   const lay = texture(p.lay, P.xz.mul(0.0078125)).toVar();
   const open = float(1).sub(bank);
@@ -108,12 +112,21 @@ export function surface({ TSL, p, base, caster }) {
   // paths, yards and trodden corners
   const worn = smoothstep(0.30, 0.60, lay.x.add(rag.mul(0.8))).mul(smoothstep(0.6, 0.9, L)).toVar();
   col = mix(col, mix(soil.mul(vec3(1.75, 1.45, 1.10)), clay.mul(1.15), bank), worn.mul(0.86));
+  // dry ground: cracked and stony between the tufts
+  const bareK = smoothstep(0.50, 0.70, nB.mul(0.6).add(nC.mul(0.4))).mul(p.cover.y).mul(smoothstep(0.6, 0.9, L)).toVar();
+  col = mix(col, soil.mul(vec3(2.05, 1.55, 1.02)), bareK.mul(0.55).mul(float(1).sub(bank)));
+  // snow: on all that lies open to the sky, thin on the paths and where the wind takes it
+  const snowK = p.cover.x.mul(float(1).sub(smoothstep(0.04, 0.42, bare))).mul(smoothstep(0.62, 0.86, up)).mul(smoothstep(0.62, 0.95, L)).mul(float(1).sub(worn.mul(0.55))).mul(smoothstep(0.26, 0.46, nB.mul(0.5).add(nC.mul(0.5)).add(0.16)).mul(0.75).add(0.25)).toVar();
+  col = mix(col, vec3(0.70, 0.74, 0.82).mul(nC.mul(0.16).add(0.90)), snowK);
   // under the sea
   const web = texture(p.noise, P.xz.mul(0.31).add(vec2(t.mul(0.021), t.mul(0.013)))).x.sub(nB.mul(0.5).add(nC.mul(0.5)));
   const under = smoothstep(0.50, 0.25, L);
   col = mix(col, sand.mul(0.62), smoothstep(0.50, 0.30, L).mul(0.85));
   col = col.add(vec3(0.30, 0.30, 0.22).mul(smoothstep(0.10, 0.0, abs(web))).mul(under).mul(smoothstep(-2.6, 0.2, deep)).mul(0.5));
   col = mix(col, vec3(0.055, 0.105, 0.105), smoothstep(0.4, -2.2, deep).mul(0.85));
+  // mist on the low ground, drifting
+  const mistK = smoothstep(2.6, 0.5, L.sub(web.mul(1.4))).mul(smoothstep(0.28, 0.62, nA.mul(0.55).add(nB.mul(0.45)).add(web.mul(0.5)))).mul(p.cover.z).mul(smoothstep(0.2, 0.7, L)).mul(0.42);
+  col = mix(col, vec3(0.50, 0.53, 0.50), mistK);
   // the light the ground sees of the sky
   col = col.mul(mix(float(1), clamp(gs.y, 0.60, 1.18), smoothstep(0.30, 0.55, L)));
   // the reach

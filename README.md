@@ -40,6 +40,24 @@ citadel. Woods, scrub and stones are no field until you shape the ground or clea
 sends out a walker to settle somewhere new, if there is room for one. Every person adds to your mana, and shaping the
 land spends it; land raised out of the sea costs double. You shape only where your own people are near.
 
+### The voyage
+
+Play opens a map of the sea and twenty islands, each a world to win; winning one opens the next, and the cart keeps
+what has been won. Six families sail from one to the next. They are the first to settle every world, and their homes are
+known by name; when a home of theirs is stormed, or burned, or swallowed, somebody may not get out, and from then on a
+stone for them goes wherever the others do. A world lost can be tried again at once, and costs nothing.
+
+| Worlds | |
+|---|---|
+| Landfall, The Skerries | land, homes and mana, and a god who is slow to wake |
+| Long Valley, The Ring | the rally flag, and the four things your people can be told to do |
+| Narrow Neck, Broken Cliffs, Deepwood, White Shore | raiders, and land that helps or hinders them |
+| Table Rock, Sallow Fen, Hearthmoor, The Kettle, Low Country, Far Lights | the six powers, one at a time, each on land made for it |
+| Lantern Lakes, Winter Wall, The Dry Steps, Two Roads, The Last Wood, The Old Country | everything there is |
+
+They are played on cliffs, rings, fens, lakes and one long valley, by day, at dusk, by moonlight, in autumn and in snow.
+A single match against a rival of your choice is a press away from the map.
+
 ### The six powers
 
 When there is mana enough, a power in the bar lights. Choose it, aim it with the cursor (it shows what it would reach, and
@@ -80,6 +98,7 @@ home empties, and both peoples march to one last battle.
 scripts/fetch-deps.sh               # the pinned engine SDKs (scripts/deps.lock)
 scripts/build.sh                    # this machine's build and the cart (build/cart-wgpu/carts/groundswell.wasc)
 node tests/groundswell-rules.mjs    # the rules, with no GPU
+node tests/groundswell-campaign.mjs # every world of the voyage, played by a bot
 ```
 
 ## Credits

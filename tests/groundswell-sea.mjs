@@ -62,7 +62,7 @@ const h = await openCart('groundswell', { gpu, seed: 1, tag: 'gs-sea' });
 try {
   await h.command('env GROUNDSWELL_NO_HUD=1');
   await h.step(200);
-  await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, { frame: h.frame + 40, buttons: ['south'], until: h.frame + 44 }], h.frame + 80);
+  await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, { frame: h.frame + 40, buttons: ['west'], until: h.frame + 44 }, { frame: h.frame + 100, buttons: ['south'], until: h.frame + 104 }], h.frame + 140);
   await h.command('mini 0');
   for (const [name, stepN, Z] of ZOOMS) {
     await h.command(`step ${stepN}`);

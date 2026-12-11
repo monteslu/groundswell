@@ -25,6 +25,25 @@ try {
     console.log(`${b.length || worst.checked < 100 ? 'FAIL' : 'ok  '} grounding at frame ${h.frame}: ${JSON.stringify(worst)}${b.length ? ` floating: ${b}` : ''}`);
     if (b.length || worst.checked < 100) failed++;
   }
+  /* worlds of the campaign: cliffs, tables, fen, snow, the ring; and its map */
+  for (const w of [4, 6, 8, 9, 10, 'map']) {
+    await h.command(w === 'map' ? 'chart 20' : `world ${w}`);
+    if (w !== 'map') await h.command('warp 140');
+    await h.step(240);
+    const c = (await h.state()), worst = { checked: 0 }, x0 = Math.round(c['cursor.x']), z0 = Math.round(c['cursor.z']);
+    for (const [dx, dz] of w === 'map' ? [[0, 0]] : [[0, 0], [14, 0], [-14, 8], [0, -16]]) {
+      if (w !== 'map') await h.command(`goto ${x0 + dx} ${z0 + dz}`), await h.step(12);
+      const g = { ...(await h.command('grounding')), checked: 0 };
+      worst.checked += (await h.command('grounding')).checked;
+      for (const k of Object.keys(KINDS)) worst[k] = Math.max(worst[k] ?? -9, g[k] ?? -9);
+    }
+    const b = bad(worst);
+    console.log(`${b.length || worst.checked < 20 ? 'FAIL' : 'ok  '} grounding in world ${w}: ${JSON.stringify(worst)}${b.length ? ` floating: ${b}` : ''}`);
+    if (b.length || worst.checked < 20) failed++;
+  }
+  await h.command('world 1');
+  await h.command('warp 60');
+  await h.step(120);
   const c = await h.command('grounding 0.6');
   console.log(`${bad(c).length ? 'ok   control fails as it must' : 'FAIL control passed'}: ${JSON.stringify(c)}`);
   if (!bad(c).length) failed++;

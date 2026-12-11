@@ -1,10 +1,11 @@
 /* groundswell_soak: the rules with no window and no GPU. Plays a world for a while and prints what happened, as JSON
  * lines (tests/groundswell-rules.mjs and tests/groundswell-matches.mjs read them).
  *
- *   groundswell_soak [--seed n] [--seconds s] [--player newcomer|gentle|fair|fierce|idle] [--rival none|gentle|fair|fierce]
+ *   groundswell_soak [--seed n] [--seconds s] [--player newcomer|gentle|fair|fierce|idle] [--world n] [--rival none|gentle|fair|fierce]
  *                    [--scenario match|channel|flag] [--every seconds] [--profile 1]
  *     match    the player's god (newcomer: the hints on the screen, at a person's pace; idle: nobody shapes) against the
  *              rival's, to the end (or --seconds)
+ *              (--world n: in that world of the campaign, against its own rival; --powers m: the player's powers, a bit each)
  *     channel  a channel is dug from the shore inland, a point at a time: how far the sea runs up it
  *     flag     the flag set on the island and the mode rally: how many walkers reach it
  *     quake|mire|hero|mount|tide|call   both gods play to --at seconds; then the player's casts that power on the rival's most
@@ -18,6 +19,7 @@
 #include <time.h>
 #include "god.h"
 #include "powers.h"
+#include "worlds.h"
 
 static gs_world W;
 static gs_god P, R;
@@ -91,7 +93,7 @@ int main(int argc, char **argv) {
   uint32_t seed = 1;
   int seconds = 1800, every = 30, profile = 0;
   const char *player = "newcomer", *rival = "none", *scen = "match", *answer = "";
-  int at = 300;
+  int at = 300, world = -1, mask = -1;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (!strcmp(argv[i], "--seed")) seed = (uint32_t)strtoul(argv[i + 1], NULL, 10);
     else if (!strcmp(argv[i], "--seconds")) seconds = atoi(argv[i + 1]);
@@ -101,13 +103,30 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--every")) every = atoi(argv[i + 1]);
     else if (!strcmp(argv[i], "--at")) at = atoi(argv[i + 1]);
     else if (!strcmp(argv[i], "--answer")) answer = argv[i + 1];
+    else if (!strcmp(argv[i], "--names")) {
+      for (int k = 0; k < GW_WORLDS; k++) {
+        uint8_t was = k ? GW[k - 1].powers : 0, now = GW[k].powers & (uint8_t)~was;
+        int brings = -1;
+        for (int q = 0; q < GS_POWERS && GW[k].brings; q++)
+          if (now >> q & 1) brings = q;
+        printf("{\"name\":\"%s\",\"powers\":%d,\"brings\":%d}\n", GW[k].name, GW[k].powers, brings);
+      }
+      return 0;
+    }
+    else if (!strcmp(argv[i], "--world")) world = atoi(argv[i + 1]);
+    else if (!strcmp(argv[i], "--powers")) mask = atoi(argv[i + 1]);
     else if (!strcmp(argv[i], "--profile")) profile = atoi(argv[i + 1]);
   }
   gs_world *g = &W;
-  gs_new(g, seed);
+  if (world >= 0) gw_make(g, world), g->rng ^= seed * 2654435761u;
+  else gs_new(g, seed);
+  if (mask >= 0) g->allow[0] = (uint8_t)mask;
   int pl = level_of(player), rl = level_of(rival);
   if (pl >= 0) gs_god_init(&P, g, 0, (gs_level)pl);
-  if (rl >= 0) gs_god_init(&R, g, 1, (gs_level)rl);
+  if (world >= 0 && strcmp(rival, "quiet")) gw_rival(&R, g, world), rl = 0;
+  else if (rl >= 0) gs_god_init(&R, g, 1, (gs_level)rl);
+  if (world >= 0) P.rng ^= seed * 747796405u, R.rng ^= seed * 1013904223u; /* (a world is one land: the seed is how the gods play it) */
+  P.m.has = 0xff;
   gs_hints hints = { 0 };
   int max_tier = 0, first_tier[GS_TIERS + 1] = { 0 }, full_mana = 0, met = -1, live = 0, hint_s[GS_HINTS] = { 0 };
   int channel_x = -1, channel_z = g->start_z[0];
@@ -197,9 +216,9 @@ int main(int argc, char **argv) {
   }
 #define C(f, p) g->casts[f][p]
 #define S(f, p) g->struck[f][p]
-  printf("{\"end\":1,\"seed\":%u,\"player\":\"%s\",\"rival\":\"%s\",\"winner\":%d,\"seconds\":%d,\"over\":%d,\"peak\":[%d,%d],\"max_tier\":%d,\"first_tier\":[%d,%d,%d,%d,%d],"
+  printf("{\"end\":1,\"seed\":%u,\"player\":\"%s\",\"rival\":\"%s\",\"winner\":%d,\"seconds\":%d,\"over\":%d,\"taken\":[%d,%d],\"peak\":[%d,%d],\"max_tier\":%d,\"first_tier\":[%d,%d,%d,%d,%d],"
          "\"hash\":%u,\"mana_full\":%.2f,\"met\":%d,\"clash\":%d,\"hints\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d],\"casts\":[[%d,%d,%d,%d,%d,%d],[%d,%d,%d,%d,%d,%d]],\"struck\":[[%d,%d,%d,%d],[%d,%d,%d,%d]],\"worst_ms\":%.2f,\"mean_ms\":%.3f}\n",
-         seed, player, rival, (int)g->winner, t / GS_TPS, g->phase == GS_OVER, (int)g->peak[0], (int)g->peak[1], max_tier, first_tier[1], first_tier[2], first_tier[3],
+         seed, player, rival, (int)g->winner, t / GS_TPS, g->phase == GS_OVER, g->taken_by[0], g->taken_by[1], (int)g->peak[0], (int)g->peak[1], max_tier, first_tier[1], first_tier[2], first_tier[3],
          first_tier[4], first_tier[5], gs_hash(g), live ? (double)full_mana / live : 0, met, t / GS_TPS >= GS_T_CLASH, hint_s[0], hint_s[1], hint_s[2], hint_s[3], hint_s[4],
          hint_s[5], hint_s[6], hint_s[7], hint_s[8], hint_s[9], hint_s[10],
          C(0, 0), C(0, 1), C(0, 2), C(0, 3), C(0, 4), C(0, 5), C(1, 0), C(1, 1), C(1, 2), C(1, 3), C(1, 4), C(1, 5), S(0, 0), S(0, 1), S(0, 2), S(0, 3), S(1, 0), S(1, 1), S(1, 2), S(1, 3), worst, live ? sum / live : 0);

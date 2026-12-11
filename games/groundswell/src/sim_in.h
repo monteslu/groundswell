@@ -12,5 +12,7 @@ void gsi_kill_walker(gs_world *g, int i);
 /* a home lost: 0 its ground broke, 1 drowned, 2 quake, 3 swallowed by a bog, 4 burned. share: how much of its people get out */
 void gsi_ruin(gs_world *g, int i, int why, float share);
 void gsi_phase(gs_world *g, gs_phase p);
+/* a world laid down by hand (worlds.c) is ready to play: the fields, the room and the reaches worked out */
+void gsi_begin(gs_world *g);
 void gsi_wake(gs_world *g, int cx, int cz);
 #endif

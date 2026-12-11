@@ -6,6 +6,7 @@
 //   sun              xyz toward the sun (unit), w the time in seconds
 //   sea              two fields of soft noise (red, green) whose lattices are turned every way (view.c), read at two scales
 //                    and slants of no common measure: no grid and no repeat to it
+//   air              the sky's light in it (rgb), and the mist on it (w)
 //   reach, unit: as the land's (gsland.mjs)
 export const name = 'gswater';
 export const params = {
@@ -14,6 +15,7 @@ export const params = {
   ripples: { texture: true, wrap: 'repeat', filter: 'linear', mipmaps: true },
   reach: { texture: true, wrap: 'clamp', filter: 'linear' },
   unit: 'vec4',
+  air: 'vec4',
 };
 
 export function surface({ TSL, p, base, caster }) {
@@ -74,10 +76,10 @@ export function surface({ TSL, p, base, caster }) {
   const fres = float(0.03).add(pow(float(1).sub(ndv), 4).mul(0.40));
   const R = normalize(cameraWorldMatrix.mul(vec4(reflect(V.negate(), n), 0)).xyz);
   const g = max(dot(R, p.sun.xyz), 0);
-  const sky = mix(vec3(0.40, 0.52, 0.60), vec3(0.14, 0.28, 0.44), smoothstep(0.0, 0.8, R.y));
+  const sky = mix(vec3(0.40, 0.52, 0.60), vec3(0.14, 0.28, 0.44), smoothstep(0.0, 0.8, R.y)).mul(p.air.rgb);
   const road = smoothstep(0.47, 0.66, nA.y).mul(smoothstep(0.30, 0.60, drifts)).toVar(); // (where the sun lies on it: in patches)
   const ridge = smoothstep(0.10, 0.42, heave).mul(road.mul(0.85).add(0.15)).toVar(); // (along the backs of the waves there)
-  const glint = vec3(1.0, 0.88, 0.66).mul(pow(g, 48).mul(0.35).add(pow(g, 260).mul(1.3)).mul(ridge));
+  const glint = vec3(1.0, 0.88, 0.66).mul(p.air.rgb).mul(pow(g, 48).mul(0.35).add(pow(g, 260).mul(1.3)).mul(ridge));
   // the swell rolling in: crests that run up toward the shore, a line of foam on each, and the wash at the edge
   // (its lace wanders by the same soft noise as all the rest: no tile of it shows, however broad the foam)
   const fn = texture(p.sea, turned(1.13, 0.315).sub(flow.mul(ph1.mul(reachF).mul(0.3))).add(bend.mul(0.85)).add(vec2(t.mul(0.02), t.mul(0.015)))).x.mul(0.66).add(nB.y.mul(0.34)).toVar();
@@ -93,7 +95,8 @@ export function surface({ TSL, p, base, caster }) {
   const spark = texture(p.ripples, vec2(xz.x.add(xz.y).mul(0.28), xz.x.sub(xz.y).mul(0.95)).add(vec2(t.mul(0.031), t.mul(0.017)))).x.add(fine.y).add(texture(p.ripples, turned(1.31, 1.9).add(vec2(t.mul(-0.05), t.mul(0.04)))).x.sub(0.5).mul(1.1));
   // (in a broad swathe down the water where the sun lies on it, and in patches; nowhere else)
   const glitter = smoothstep(1.16, 1.62, spark.add(heave.mul(0.10))).mul(smoothstep(0.15, 0.8, depth)).mul(ridge);
-  let col = mix(tint.add(sky.mul(fres)), vec3(0.88, 0.94, 0.97), foam);
+  let col = mix(tint.add(sky.mul(fres)), vec3(0.88, 0.94, 0.97).mul(p.air.rgb.min(1).mul(0.6).add(0.4)), foam);
+  col = mix(col, vec3(0.33, 0.37, 0.34), smoothstep(0.35, 0.65, nA.x.mul(0.5).add(nB.y.mul(0.5))).mul(p.air.w).mul(0.22));
   const rt = texture(p.reach, xz.mul(0.00390625).add(0.5)).toVar();
   const far = smoothstep(0.52, 0.44, rt.x).mul(p.unit.z).mul(p.unit.y);
   col = mix(col, col.mul(0.75).add(vec3(0.012, 0.016, 0.026)), far.mul(0.5));
@@ -103,7 +106,7 @@ export function surface({ TSL, p, base, caster }) {
     color: vec4(col.mul(base.color.rgb), 1),
     opacity: alpha.mul(base.opacity),
     normal: n,
-    emissive: base.emissive.add(sky.mul(fres).mul(0.15)).add(glint).add(vec3(1.0, 0.95, 0.85).mul(glitter.mul(0.9))).add(tint.mul(0.06)).add(foam.mul(0.10)).add(vec3(0.16, 0.50, 1.10).mul(line)),
+    emissive: base.emissive.add(sky.mul(fres).mul(0.15)).add(glint).add(vec3(1.0, 0.95, 0.85).mul(p.air.rgb).mul(glitter.mul(0.9))).add(tint.mul(0.06)).add(foam.mul(0.10)).add(vec3(0.16, 0.50, 1.10).mul(line)),
     roughness: mix(base.roughness, float(0.7), foam),
   };
 }

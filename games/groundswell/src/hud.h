@@ -23,6 +23,7 @@ typedef struct hud_state {
   const gv_ui *ui;
   cw_font serif, sans;
   bool bar_focus, overview, placing, levelling;
+  bool campaign;               /* a world of the campaign: its panels are campaign.c's */
   bool round, over;            /* the panel a match begins with; the one it ends with */
   int level;                   /* the rival picked */
   const gs_god *rival;         /* NULL: none */
@@ -45,6 +46,8 @@ typedef struct hud_state {
   float dt;
 } hud_state;
 
+/* a bar item the player has in this world */
+bool hud_has(const gs_world *g, int item);
 void hud_draw(const hud_state *h);
 /* on the round panel: 0..2 a rival, 3 begin; -1 elsewhere */
 int hud_round_at(float x, float y);

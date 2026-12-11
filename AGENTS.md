@@ -9,6 +9,11 @@ pinned in `scripts/deps.lock`, shipped as one dual GL + WebGPU cart (`build/cart
 | `games/groundswell/src/powers.c` | the six powers' rules: what each does, what it costs, its warning, what the land does about it |
 | `games/groundswell/src/fx.c` | what they look like: clouds and flame (one sorted draw), falling rock, the lava's sheet, the tear in the shown ground, the ground's paint |
 | `games/groundswell/src/god.c` | a god that is not the player: the newcomer bot (the hints on the screen and nothing else), the hints, and the rival god, whose levels are the table `GOD`: a hand's speed, its rests, what it looks at, when it crosses the sea and when it fights; never anything the player does not have |
+| `games/groundswell/src/worlds.c` | the campaign's twenty worlds: the table (`GW`), each shape of land, who the rival is (a level of god.c, bent: `gs_manner`), and the map's islands; rules only |
+| `games/groundswell/src/campaign.c` | the voyage: the six families, what is saved (`gc_save`, which only grows at its end; written by `gc_keep` and committed at once), the map, the panels, the ending, and all the words |
+| `games/groundswell/src/look.c` | what a world looks like: light, ground, water, leaves, snow, lamps, as a few numbers into the same programs (`gv_season` in view.c: what grows) |
+| `tests/groundswell-campaign.mjs` | every world played by the newcomer bot: each ends in 5 to 18 minutes, can be won, and is lost by doing nothing |
+| `tests/groundswell-save.mjs` | the save, through a power off, on romdev (unseeded: a seeded run starts with no save) |
 | `tests/groundswell-matches.mjs` | whole matches, the newcomer bot against each rival: win rates and lengths |
 | `tests/groundswell-sea.mjs` | no grid or repeat in the sea, at every zoom (its picture against itself) |
 | `games/groundswell/src/models.c` | the people, beasts, trees, crops and flags, built in code |
@@ -36,6 +41,8 @@ Rules for changes:
   clothes, flags and trim. Every picture in the README is refreshed with a change of the look (`scripts/make-art.sh <set>`, a new set name each time).
   `showcase` (a debug command) sets the town the look is judged on.
 - No screen shake (the pad rumbles and the land moves); no strobe (every flash swells and fades).
+- The campaign is light on words: one line where one will do, and said of a person. A win or a loss is about who lived.
+- Debug: `world <n>`, `chart [n worlds won]`, `ending`; `GROUNDSWELL_WORLD=<n>` starts in one.
 - Everything stands on the shown ground (`gv_ground`), never on the lattice's own height.
 - The rules are deterministic and run at 60 ticks a second; the view interpolates.
 - Perf bar 8.33 ms a frame on the Radeon 890M at 1080p.

@@ -37,6 +37,10 @@ typedef struct gv_ui {
 
 void gv_init(cw_node root);
 void gv_reset(void);
+/* (after gv_reset) a stone for somebody lost in another world; fresh: some of theirs stand by it a while */
+void gv_stone(float x, float z, bool fresh);
+/* the season what grows is in (a gw_look), and how lit the windows are (0..1) */
+void gv_season(int look, float lamps);
 /* every rendered frame: alpha is the fraction of a tick since the last, dt seconds */
 void gv_frame(const gs_world *g, const gv_ui *ui, float alpha, float dt);
 /* the rules' events of a tick (sparkles, dust, splashes, rings) */

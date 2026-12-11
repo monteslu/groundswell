@@ -28,7 +28,7 @@ static const struct { uint8_t has; int from, gap, gather, thrift; } ARTS[GS_LEVE
   [GS_FIERCE] = { 0x3f, 380, 30, 4 * GS_TPS, 14 },
   [GS_NEWCOMER] = { 0x1f, 0, 30, 1 * GS_TPS, 0 },
 };
-float gs_god_gathers(const gs_god *d) { return d->pw < 0 || d->pw_t <= 0 ? 0 : fminf(1, (float)d->pw_t / (float)ARTS[d->level].gather); }
+float gs_god_gathers(const gs_god *d) { return d->pw < 0 || d->pw_t <= 0 ? 0 : fminf(1, (float)d->pw_t / (float)d->m.gather); }
 
 static uint32_t rnd(gs_god *d) {
   uint32_t x = d->rng;
@@ -39,6 +39,9 @@ static int imin(int a, int b) { return a < b ? a : b; }
 
 void gs_god_init(gs_god *d, const gs_world *g, int faction, gs_level level) {
   memset(d, 0, sizeof *d);
+  d->m = (gs_manner){ .speed = GOD[level].speed, .press = GOD[level].press, .rest = GOD[level].rest, .look = GOD[level].look, .bridge = GOD[level].bridge, .war = GOD[level].war, .odds = GOD[level].odds,
+                      .fight = GOD[level].fight, .peace = GOD[level].peace, .rallies = GOD[level].rallies, .has = ARTS[level].has, .from = ARTS[level].from, .gap = ARTS[level].gap, .gather = ARTS[level].gather,
+                      .thrift = ARTS[level].thrift };
   d->f = faction, d->level = level, d->rng = g->seed * 747796405u + 2891336453u * (uint32_t)(faction + 1);
   if (!d->rng) d->rng = 7;
   d->x = d->px = (float)g->start_x[faction] + 3, d->z = d->pz = (float)g->start_z[faction] + 1;
@@ -55,7 +58,7 @@ static bool pick_home(gs_god *d, const gs_world *g) {
   if (!n) return false;
   int best = -1;
   float bs = -1e9f;
-  for (int k = 0; k < GOD[d->level].look; k++) {
+  for (int k = 0; k < d->m.look; k++) {
     int i = mine[rnd(d) % (uint32_t)n];
     const gs_settle *s = &g->st[i];
     int px, pz, dir, off = 0;
@@ -80,7 +83,7 @@ static bool pick_room(gs_god *d, const gs_world *g) {
   if (!n) return false;
   float bs = 1e9f;
   bool got = false;
-  for (int k = 0; k < GOD[d->level].look * 4; k++) {
+  for (int k = 0; k < d->m.look * 4; k++) {
     const gs_settle *s = &g->st[mine[rnd(d) % (uint32_t)n]];
     float a = (float)(rnd(d) % 628) * 0.01f, r = 4.5f + (float)(rnd(d) % 60) * 0.1f;
     int tx = s->tx + (int)lroundf(cosf(a) * r), tz = s->tz + (int)lroundf(sinf(a) * r);
@@ -139,7 +142,7 @@ static bool pick_place(gs_god *d, const gs_world *g, int power) {
   if (power == GS_P_HERO) return true;
   for (int i = 0; i < g->nst; i++)
     if (g->st[i].alive && g->st[i].faction != d->f) theirs[n++] = i;
-  for (int k = 0; k < GOD[d->level].look * (d->level == GS_NEWCOMER ? 1 : 2) && n; k++) {
+  for (int k = 0; k < d->m.look * (d->level == GS_NEWCOMER ? 1 : 2) && n; k++) {
     const gs_settle *s = &g->st[theirs[rnd(d) % (uint32_t)n]];
     float x = (float)s->tx + 0.5f, z = (float)s->tz + 0.5f;
     if (x < 19 || z < 19 || x > GS_W - 19 || z > GS_W - 19) continue;
@@ -152,7 +155,7 @@ static bool pick_place(gs_god *d, const gs_world *g, int power) {
 /* its powers, once a second: the one it has set its heart on, as soon as it can pay for it */
 static void arts(gs_god *d, const gs_world *g) {
   int sec = (int)(g->tick / GS_TPS);
-  uint8_t has = ARTS[d->level].has;
+  uint8_t has = d->m.has & g->allow[d->f];
   if (d->pw >= 0 || g->phase >= GS_RISING) return;
   if (d->level == GS_NEWCOMER) { /* the power the hint speaks of */
     if (d->hint != GS_HINT_POWER) return;
@@ -160,7 +163,7 @@ static void arts(gs_god *d, const gs_world *g) {
       if ((has >> k & 1) && gs_power_test(g, d->f, k, GS_MID, GS_MID) > 0 && pick_place(d, g, k)) { d->pw = k, d->pw_t = 0; return; }
     return;
   }
-  if (sec < ARTS[d->level].from || sec < d->pw_at) return;
+  if (!has || sec < d->m.from || sec < d->pw_at) return;
   if (d->pw_want < 0) {
     /* one it has, the cheap ones oftener; a while into the match, the great ones */
     for (int t = 0; t < 12 && d->pw_want < 0; t++) {
@@ -178,6 +181,12 @@ static void arts(gs_god *d, const gs_world *g) {
   if (GS_POWER_R[d->pw] <= 0) d->pw_x = d->x, d->pw_z = d->z;
 }
 
+/* the other people have done it harm: cast on it, or taken a home of its own */
+static bool wronged(const gs_god *d, const gs_world *g) {
+  int n = g->taken_by[1 - d->f];
+  for (int k = 0; k < GS_POWERS; k++) n += k != GS_P_CALL ? g->casts[1 - d->f][k] : 0;
+  return n > 0;
+}
 /* the follower mode and the flag, once a second */
 static void think(gs_god *d, const gs_world *g) {
   int sec = (int)(g->tick / GS_TPS), f = d->f, o = 1 - f;
@@ -200,9 +209,9 @@ static void think(gs_god *d, const gs_world *g) {
   if (d->war == 0) {
     if (met && near >= 6 && d->level >= GS_FAIR && sec > d->war_t + 15) { /* defend */
       d->war = 3, d->war_t = sec, d->want_mode = GS_MODE_FIGHT;
-    } else if (met && sec >= GOD[d->level].war && sec > d->war_t + GOD[d->level].peace && (float)g->pop[f] >= (float)g->pop[o] * GOD[d->level].odds) {
+    } else if (met && (!d->m.grudge || wronged(d, g)) && sec >= d->m.war && sec > d->war_t + d->m.peace && (float)g->pop[f] >= (float)g->pop[o] * d->m.odds) {
       d->war_t = sec;
-      if (GOD[d->level].rallies) {
+      if (d->m.rallies) {
         /* its people meet at the home of theirs nearest the enemy, then strike together */
         int best = -1, bd = GS_FAR;
         for (int i = 0; i < g->nst; i++)
@@ -214,7 +223,7 @@ static void think(gs_god *d, const gs_world *g) {
   } else if (d->war == 1) {
     if (sec > d->war_t + 35) d->war = 2, d->war_t = sec, d->want_mode = GS_MODE_FIGHT;
   } else {
-    bool over = sec > d->war_t + (d->war == 3 ? 25 : GOD[d->level].fight) || (float)g->pop[f] < (float)g->pop[o] * 0.6f;
+    bool over = sec > d->war_t + (d->war == 3 ? 25 : d->m.fight) || (float)g->pop[f] < (float)g->pop[o] * 0.6f;
     /* winning: no reason to stop */
     if (d->war == 2 && (float)g->pop[f] > (float)g->pop[o] * 1.3f) over = false;
     if (over) d->war = 0, d->war_t = sec, d->want_mode = GS_MODE_SETTLE;
@@ -241,7 +250,7 @@ bool gs_god_plan(gs_god *d, const gs_world *g, float hx, float hz, gs_order *o) 
   gs_intent calm = d->war == 1 ? GS_INTENT_RALLY : d->war == 2 ? GS_INTENT_WAR : d->war == 3 ? GS_INTENT_DEFEND : GS_INTENT_REST;
   if (t < d->rest_until) { d->intent = calm; return false; }
   if (!d->proj) {
-    bool sea = d->level == GS_NEWCOMER ? d->hint == GS_HINT_BRIDGE || (d->bridged && g->foe_steps[d->f] >= GS_FAR) : t > GOD[d->level].bridge * GS_TPS && g->foe_steps[d->f] >= GS_FAR;
+    bool sea = d->level == GS_NEWCOMER ? d->hint == GS_HINT_BRIDGE || (d->bridged && g->foe_steps[d->f] >= GS_FAR) : t > d->m.bridge * GS_TPS && g->foe_steps[d->f] >= GS_FAR;
     bool room = g->full[d->f] * 3 >= g->settles[d->f];
     if (d->level == GS_NEWCOMER) room = d->hint == GS_HINT_ROOM || d->hint == GS_HINT_FEW || (room && d->hint >= GS_HINT_BRIDGE);
     bool got = false;
@@ -259,7 +268,7 @@ bool gs_god_plan(gs_god *d, const gs_world *g, float hx, float hz, gs_order *o) 
   if (t - d->proj_t > 45 * GS_TPS || !gs_level_next(g, d->f, d->tx, d->tz, d->r, d->h, d->proj == 3, hx, hz, &o->px, &o->pz, &dir, NULL)) {
     /* done, or as done as it can be */
     if (d->proj == 3) d->bridged++;
-    d->proj = 0, d->done++, d->rest_until = t + (d->bridged && g->foe_steps[d->f] >= GS_FAR ? GOD[d->level].rest / 3 : GOD[d->level].rest);
+    d->proj = 0, d->done++, d->rest_until = t + (d->bridged && g->foe_steps[d->f] >= GS_FAR ? d->m.rest / 3 : d->m.rest);
     return false;
   }
   float cost;
@@ -283,7 +292,7 @@ void gs_god_tick(gs_god *d, gs_world *g) {
     d->want_flag = 0;
     return;
   }
-  float dx = (float)o.px - d->x, dz = (float)o.pz - d->z, l = sqrtf(dx * dx + dz * dz), sp = GOD[d->level].speed / GS_TPS;
+  float dx = (float)o.px - d->x, dz = (float)o.pz - d->z, l = sqrtf(dx * dx + dz * dz), sp = d->m.speed / GS_TPS;
   if (l > 0.3f) {
     if (sp > l) sp = l;
     if (o.kind == GS_DO_POWER) sp *= 2.5f; /* (it has its mind made up) */
@@ -293,16 +302,16 @@ void gs_god_tick(gs_god *d, gs_world *g) {
     return;
   }
   if (o.kind == GS_DO_POWER) {
-    if (++d->pw_t < ARTS[d->level].gather) return;
+    if (++d->pw_t < d->m.gather) return;
     gs_cast(g, d->f, o.power, d->pw_x, d->pw_z);
-    d->pw = -1, d->pw_at = (int)(g->tick / GS_TPS) + ARTS[d->level].gap;
+    d->pw = -1, d->pw_at = (int)(g->tick / GS_TPS) + d->m.gap;
     return;
   }
   if (d->press > 0) { d->press--; return; }
   if (gs_shape(g, d->f, o.px, o.pz, o.dir, false) > 0) d->shaping = o.dir ? o.dir : 1, d->shaping_t = 24;
-  d->press = GOD[d->level].press;
+  d->press = d->m.press;
   /* (it has its heart set on a power: it spends its mana by the spoonful till it has enough) */
-  if (d->pw_want >= 0 && g->mana[d->f] < GS_POWER_PRICE[d->pw_want] && d->press < ARTS[d->level].thrift) d->press = ARTS[d->level].thrift;
+  if (d->pw_want >= 0 && g->mana[d->f] < GS_POWER_PRICE[d->pw_want] && d->press < d->m.thrift) d->press = d->m.thrift;
 }
 
 /* ── the hints ───────────────────────────────────────────────────────── */
@@ -326,7 +335,7 @@ gs_hint gs_hints_next(gs_hints *h, const gs_world *g) {
     return GS_HINT_POWER;
   }
   h->power_t = 0;
-  bool met = g->foe_steps[0] < GS_FAR, room = g->settles[0] > 2 && g->full[0] * 2 >= g->settles[0];
+  bool modes = g->tools & GS_TOOL_MODES, met = g->foe_steps[0] < GS_FAR, room = g->settles[0] > 2 && g->full[0] * 2 >= g->settles[0];
   switch (h->stage) {
   case 0: /* the first thing: the land moves */
     if (g->shaped_by[0] >= 3) NEXT(1);
@@ -338,6 +347,7 @@ gs_hint gs_hints_next(gs_hints *h, const gs_world *g) {
     return GS_HINT_FLATTEN;
   }
   case 2: /* the flag */
+    if (!(g->tools & GS_TOOL_FLAG)) { NEXT(4); return GS_HINT_NONE; }
     if (g->flag_set[0]) NEXT(3);
     else if (sec > 45) NEXT(4);
     return GS_HINT_FLAG;
@@ -360,10 +370,10 @@ gs_hint gs_hints_next(gs_hints *h, const gs_world *g) {
     if (g->st[i].alive && g->st[i].faction == 0 && g->st[i].sink > 20) { h->drain = i; return GS_HINT_DRAIN; }
   if (g->mode[0] == GS_MODE_FIGHT && !met) return GS_MATCH && !room ? GS_HINT_BRIDGE : GS_HINT_ROOM; /* (they want war: the way to it) */
   if (g->mode[0] == GS_MODE_FLAG && !met && t > 300 * GS_TPS) return GS_HINT_SETTLE;
-  if (GS_MATCH && met && g->pop[0] > 60 && (float)g->pop[0] > (float)g->pop[1] * 1.25f) return GS_HINT_FIGHT;
+  if (GS_MATCH && modes && met && g->pop[0] > 60 && (float)g->pop[0] > (float)g->pop[1] * 1.25f) return GS_HINT_FIGHT;
   if (room) return GS_HINT_ROOM;
   if (!GS_MATCH) return GS_HINT_NONE;
-  if (!met && t > 260 * GS_TPS) return GS_HINT_BRIDGE;
+  if (modes && !met && t > 260 * GS_TPS) return GS_HINT_BRIDGE;
   if ((float)g->pop[0] < (float)g->pop[1] * 0.85f) return GS_HINT_FEW;
   return GS_HINT_NONE;
 }

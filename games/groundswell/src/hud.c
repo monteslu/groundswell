@@ -35,6 +35,11 @@ static cw_rect item_rect(int i) {
   if (i <= HUD_MODE3) return cw_rect_make(896 + (float)(i - HUD_MODE0) * 154, BAR_Y + 10, 146, 92);
   return cw_rect_make(1522 + (float)(i - HUD_FLAG) * 122, BAR_Y + 10, 114, 92);
 }
+bool hud_has(const gs_world *g, int i) {
+  if (i <= HUD_POWER5) return g->allow[0] >> (i - HUD_POWER0) & 1;
+  if (i <= HUD_MODE3) return i - HUD_MODE0 == GS_MODE_FLAG ? (g->tools & GS_TOOL_FLAG) != 0 : (g->tools & GS_TOOL_MODES) != 0;
+  return i != HUD_FLAG || (g->tools & GS_TOOL_FLAG);
+}
 int hud_item_at(float x, float y) {
   for (int i = 0; i < HUD_ITEMS; i++) {
     cw_rect r = item_rect(i);
@@ -159,12 +164,14 @@ static void bar(const hud_state *h) {
   float f = g->mana[0] / GS_MANA_MAX;
   if (f > 0.01f) cw_r2d_round_rect(cw_rect_make(x, by, fmaxf(26, w * f), bh), 13, 0, rgba(1.0f, 0.76f, 0.28f, 0.95f));
   for (int i = 0; i < 6; i++) {
+    if (!hud_has(g, HUD_POWER0 + i)) continue;
     float mx = x + w * GS_POWER_PRICE[i] / GS_MANA_MAX;
     cw_r2d_rect(cw_rect_make(mx - 1.5f, by - 5, 3, bh + 10), rgba(1, 1, 1, g->mana[0] >= GS_POWER_PRICE[i] ? 0.8f : 0.3f));
   }
   text(h->sans, "your people's faith fills it", x, by + 34, 18, QUIET, CW_ALIGN_LEFT);
   /* the powers, in order of price: each fills as the mana comes up to it, and lights */
   for (int i = HUD_POWER0; i <= HUD_POWER5; i++) {
+    if (!hud_has(g, i)) continue;
     cw_rect r = item_rect(i);
     cw_vec2 c = { r.x + r.w * 0.5f, r.y + r.h * 0.5f };
     bool sel = h->bar_focus && h->item == i;
@@ -180,6 +187,7 @@ static void bar(const hud_state *h) {
   }
   /* the modes */
   for (int i = HUD_MODE0; i <= HUD_MODE3; i++) {
+    if (!hud_has(g, i)) continue;
     cw_rect r = item_rect(i);
     bool on = (int)g->mode[0] == i - HUD_MODE0;
     bool sel = h->bar_focus && h->item == i;
@@ -191,6 +199,7 @@ static void bar(const hud_state *h) {
   }
   /* the tools */
   for (int i = HUD_FLAG; i <= HUD_MAP; i++) {
+    if (!hud_has(g, i)) continue;
     cw_rect r = item_rect(i);
     bool sel = h->bar_focus && h->item == i;
     bool on = (i == HUD_FLAG && h->placing) || (i == HUD_LEVEL && h->levelling);
@@ -543,7 +552,7 @@ static void round_panel(const hud_state *h) {
 }
 
 void hud_draw(const hud_state *h) {
-  if (h->round) { round_panel(h); return; }
+  if (h->round) { if (!h->campaign) round_panel(h); return; }
   intents(h);
   if (h->overview) { overview(h); return; }
   marks(h);

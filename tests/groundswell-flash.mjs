@@ -13,7 +13,7 @@ for (const p of only) {
   const h = await openCart('groundswell', { gpu, seed: 1, tag: `gs-flash-${p}` });
   try {
     await h.step(200);
-    await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, { frame: h.frame + 40, buttons: ['south'], until: h.frame + 44 }], h.frame + 80);
+    await h.timeline([{ frame: h.frame + 2, buttons: ['south'], until: h.frame + 8 }, { frame: h.frame + 40, buttons: ['west'], until: h.frame + 44 }, { frame: h.frame + 100, buttons: ['south'], until: h.frame + 104 }], h.frame + 140);
     await h.command('showcase');
     await h.step(200);
     await h.command(`power ${p} 66 130 1`);
