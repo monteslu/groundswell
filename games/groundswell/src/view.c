@@ -149,6 +149,7 @@ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v;
 #define LIP 0.66f
 /* the terrace's height (levels) at a field's value */
 static float cut(float b) {
+  if (b < 0) return b; /* (under the sea, no steps: its bed shelves away) */
   float f = floorf(b), t = (b - f - FOOT) / (LIP - FOOT);
   t = t < 0 ? 0 : t > 1 ? 1 : t;
   return f + t * t * (3 - 2 * t);
@@ -301,13 +302,13 @@ static void land_verts(int cx, int cz, int i0, int i1, int j0, int j1) {
       int k = (j - cj) * CV + (i - ci);
       float x = (float)i * step, z = (float)j * step, gx, gz, b = field(x, z, &gx, &gz), l2 = gx * gx + gz * gz;
       /* near a bank's foot or its lip the vertex slides onto it, up or down the climb */
-      if (l2 > 0.12f) {
+      if (l2 > 0.12f && b > 0) {
         float t = b - floorf(b), to = t < (FOOT + LIP) * 0.5f ? FOOT + 0.03f : LIP - 0.03f, s = (to - t) / l2, far = s * s * l2;
         if (far < 0.14f * 0.14f) x += gx * s, z += gz * s, b = field(x, z, &gx, &gz);
       }
       float y = cut(b);
       pos[k * 3] = x - OFF, pos[k * 3 + 1] = y * GV_UNIT, pos[k * 3 + 2] = z - OFF;
-      float t = (b - floorf(b) - FOOT) / (LIP - FOOT), st = t <= 0 || t >= 1 ? 0 : 6 * t * (1 - t) / (LIP - FOOT) * GV_UNIT, dx = gx * st, dz = gz * st, l = sqrtf(dx * dx + 1 + dz * dz);
+      float t = (b - floorf(b) - FOOT) / (LIP - FOOT), st = b < 0 ? GV_UNIT : t <= 0 || t >= 1 ? 0 : 6 * t * (1 - t) / (LIP - FOOT) * GV_UNIT, dx = gx * st, dz = gz * st, l = sqrtf(dx * dx + 1 + dz * dz);
       nor[k * 3] = -dx / l, nor[k * 3 + 1] = 1 / l, nor[k * 3 + 2] = -dz / l;
       int ri = i * SUB / MS, rj = j * SUB / MS;
       float round = (rh(ri - 1, rj) + rh(ri + 1, rj) + rh(ri, rj - 1) + rh(ri, rj + 1) + rh(ri - 2, rj) + rh(ri + 2, rj) + rh(ri, rj - 2) + rh(ri, rj + 2)) * 0.125f;

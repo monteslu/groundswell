@@ -63,7 +63,7 @@ export function surface({ TSL, p, base, caster }) {
   const lipAt = float(0.86).sub(strand.sub(0.35).mul(0.36)).sub(smoothstep(0.50, 0.75, nB).mul(0.30)).toVar();
   const footAt = float(0.14).add(nC.sub(0.5).mul(0.26)).add(smoothstep(0.50, 0.25, nB).mul(0.18)).toVar();
   const steep = smoothstep(0.35, 0.75, rate).mul(smoothstep(0.30, 0.55, L)).toVar(); // (none of it under the sea)
-  const deep = min(gs.z.add(0.30), L.add(0.4)).toVar(); // (the sea's bed shows as one soft slope, not its steps)
+  const deep = gs.z.add(nB.sub(0.5).mul(0.6)).toVar(); // (the sea's bed shows as one soft slope, not its steps)
   const bare = smoothstep(footAt.sub(0.05), footAt.add(0.07), h).mul(float(1).sub(smoothstep(lipAt.sub(0.025), lipAt.add(0.045), h))).mul(steep).toVar();
   const bank = smoothstep(0.02, 0.2, h).mul(float(1).sub(smoothstep(0.80, 0.98, h))).mul(steep).toVar();
   const wl = luma(wall).toVar();
