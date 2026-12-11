@@ -715,6 +715,11 @@ static void person(const figure *f0) {
     t3_vec3 at = AT(0.05f * s, 0.87f * tall, 0.16f * s);
     add_puff(at.x, at.y, at.z, 0.05f, 0.22f, 0.02f, 1.9f, 0.11f, rgb(0.80f, 0.80f, 0.82f), false);
   }
+  /* what is held in both hands: how far up the arms reach to it (as a raise), the pitch of its handle, a thrust */
+  const float ARM = 0.295f;
+  bool strike = fight && (f->carry == CARRY_SPEAR || f->carry == CARRY_FORK), pole = hoe || strike || (f->carry == CARRY_FORK && !moving), two = (pole || f->carry == CARRY_SHEAF) && wild <= 0;
+  pole = pole && two;
+  float reach = hoe ? -2.15f + 1.45f * dig : strike ? -1.05f : f->carry == CARRY_SHEAF ? -1.25f : -0.75f, pitch = hoe ? -0.35f + 2.45f * dig : strike ? 1.30f : 0.75f, thrust = strike ? 0.07f * s * sinf(t) : 0;
   for (int l = 0; l < 2; l++) {
     float hip = (l ? GM_HIP_X : -GM_HIP_X) * wide;
     float raise = l ? -swing : swing;
@@ -726,13 +731,22 @@ static void person(const figure *f0) {
     if (f->point && l) raise = -1.5f;
     if (f->hold) raise = -1.2f;
     if (wild > 0) raise += (-2.7f + 0.3f * sinf(V.time * 16.0f + (float)(l * 2)) - raise) * wild;
-    t3_quat aq = t3_quat_multiply(up, t3_quat_from_euler((t3_euler){ raise, 0, (l ? 0.16f : -0.16f), 0 }));
     t3_vec3 sh = AT((l ? GM_SHOULDER_X : -GM_SHOULDER_X) * wide, GM_SHOULDER * tall, 0);
-    put_q(V.arms, n * 2 + l, sh.x, sh.y, sh.z, aq, s, s, s, skin);
-    put_q(V.sleeve, n * 2 + l, sh.x, sh.y, sh.z, aq, s, s, s, cloth);
-    /* where the hand is: an arm's length down the arm's own way */
-    float fw = -0.295f * s * sinf(raise);
-    hand[l] = (t3_vec3){ sh.x + st * fw, sh.y - 0.295f * s * cosf(raise), sh.z + ct * fw };
+    /* where the hand is, across, up and forward of the shoulder: an arm's length down the arm's own way, or on what both
+     * hands hold (pole: along a handle pitched so, either side of its middle; else side by side) */
+    float roll = l ? 0.16f : -0.16f, hx = sinf(roll) * ARM * s, hy_ = -cosf(roll) * cosf(raise) * ARM * s, hz = -cosf(roll) * sinf(raise) * ARM * s;
+    if (two) {
+      float along = pole ? (l ? 0.10f : -0.10f) * s : 0;
+      hx = (l ? -GM_SHOULDER_X : GM_SHOULDER_X) * wide + (pole ? 0 : (l ? 0.085f : -0.085f) * s);
+      hy_ = -cosf(reach) * 0.265f * s + cosf(pitch) * along, hz = -sinf(reach) * 0.265f * s + sinf(pitch) * along + thrust;
+    }
+    float far = sqrtf(hx * hx + hy_ * hy_ + hz * hz) + 1e-5f, ux = hx / far, uy = hy_ / far, uz = hz / far, qn = sqrtf(uz * uz + ux * ux + (1 - uy) * (1 - uy));
+    t3_quat down = qn > 1e-3f ? (t3_quat){ -uz / qn, 0, ux / qn, (1 - uy) / qn } : (t3_quat){ 1, 0, 0, 0 }; /* from hanging straight to that way */
+    t3_quat aq = t3_quat_multiply(up, down);
+    float k = far / (ARM * s);
+    put_q(V.arms, n * 2 + l, sh.x, sh.y, sh.z, aq, s, s * k, s, skin);
+    put_q(V.sleeve, n * 2 + l, sh.x, sh.y, sh.z, aq, s, s * k, s, cloth);
+    hand[l] = (t3_vec3){ sh.x + hx * ct + hz * st, sh.y + hy_, sh.z - hx * st + hz * ct };
     t3_quat lq = t3_quat_multiply(up, t3_quat_from_euler((t3_euler){ l ? swing : -swing, 0, 0, 0 }));
     put_q(V.legs, n * 2 + l, f->x + ct * hip, hy, f->z - st * hip, lq, s, OLD_POSE ? s : tall, s, TROUSERS[(id >> 5) % 4]);
   }
@@ -740,14 +754,22 @@ static void person(const figure *f0) {
 #define HELD(im, k, hx, hy_, hz, grip, pitch) put_q(im, k, (hx) - st * sinf(pitch) * (grip) * s, (hy_) - cosf(pitch) * (grip) * s, (hz) - ct * sinf(pitch) * (grip) * s, t3_quat_multiply(up, t3_quat_from_euler((t3_euler){ (pitch), 0, 0, 0 })), s, s, s, rgb(1, 1, 1))
   t3_vec3 both = { (hand[0].x + hand[1].x) * 0.5f, (hand[0].y + hand[1].y) * 0.5f, (hand[0].z + hand[1].z) * 0.5f };
   switch (f->carry) {
-  case CARRY_SPEAR: HELD(V.spear, P_SPEAR, hand[0].x, hand[0].y, hand[0].z, fight ? 0.35f : 0.52f, fight ? 1.30f : 0.06f), P_SPEAR++; break;
+  case CARRY_SPEAR:
+    if (pole) HELD(V.spear, P_SPEAR, both.x, both.y, both.z, 0.45f, pitch);
+    else HELD(V.spear, P_SPEAR, hand[0].x, hand[0].y, hand[0].z, 0.52f, 0.06f);
+    P_SPEAR++;
+    break;
   case CARRY_HOE:
-    if (hoe) HELD(V.hoe, P_HOE, both.x, both.y, both.z, -0.10f, 0.75f + 1.45f * dig);
+    if (pole) HELD(V.hoe, P_HOE, both.x, both.y, both.z, -0.12f, pitch);
     else HELD(V.hoe, P_HOE, hand[0].x, hand[0].y, hand[0].z, 0.0f, -0.95f); /* over the shoulder */
     P_HOE++;
     break;
   case CARRY_SHEAF: HELD(V.sheaf, P_SHEAF, both.x, both.y, both.z, 0.10f, 0.15f), P_SHEAF++; break;
-  case CARRY_FORK: HELD(V.fork, P_FORK, hand[0].x, hand[0].y, hand[0].z, 0.0f, moving ? 0.25f : 0.75f), P_FORK++; break;
+  case CARRY_FORK:
+    if (pole) HELD(V.fork, P_FORK, both.x, both.y, both.z, 0.0f, pitch);
+    else HELD(V.fork, P_FORK, hand[0].x, hand[0].y, hand[0].z, 0.0f, 0.25f);
+    P_FORK++;
+    break;
   case CARRY_BUCKET: HELD(V.bucket, P_BUCKET, hand[0].x, hand[0].y, hand[0].z, 0.17f, 0), P_BUCKET++; break;
   case CARRY_PACK: put_q(V.pack, P_PACK++, bx, by, bz, q, s, tall, s, rgb(1, 1, 1)); break;
   default: break;
@@ -1159,11 +1181,11 @@ static void frame_poses(void) {
   const struct { float step; int carry, work; float pose; uint32_t id; float s; } P[] = {
     { 0, 0, 0, 0, 12, 1 }, { H, 0, 0, 0, 25, 1 }, { 2 * H, 0, 0, 0, 33, 1 }, { 3 * H, 0, 0, 0, 47, 1 }, { -1, CARRY_HOE, 1, -H, 58, 1 }, { -1, CARRY_HOE, 1, H, 61, 1 }, { -1, CARRY_SPEAR, 2, H, 70, 1 }, { -1, CARRY_SPEAR, 2, -H, 83, 1 },
     { -1, 0, 3, 0, 94, 1 }, { H, CARRY_SPEAR, 0, 0, 101, 1 }, { H, CARRY_HOE, 0, 0, 117, 1 }, { H, CARRY_SHEAF, 0, 0, 129, 1 }, { H, CARRY_PACK, 0, 0, 130, 1 }, { H, CARRY_BUCKET, 0, 0, 148, 1 },
-    { -1, CARRY_HOE, 1, H, lo, 1 }, { -1, CARRY_HOE, 1, H, hi, 1 }, { H, 0, 0, 0, kid, 0.68f }, { -1, 0, 0, 0, 160, 1 } };
+    { -1, CARRY_HOE, 1, H, lo, 1 }, { -1, CARRY_HOE, 1, H, hi, 1 }, { H, 0, 0, 0, kid, 0.68f }, { -1, 0, 0, 0, 160, 1 }, { -1, CARRY_HOE, 1, 0, 171, 1 }, { -1, CARRY_FORK, 0, 0, 182, 1 }, { -1, CARRY_FORK, 2, H, 193, 1 } };
   float cy = cosf(V.yaw), sy = sinf(V.yaw);
   for (int row = 0; row < 4; row++)
     for (int k = 0; k < (int)(sizeof P / sizeof P[0]); k++) {
-      float u = ((float)(k % 9) - 4) * 0.95f, w = ((float)(row * 2 + k / 9) - 3.5f) * 1.35f;
+      float u = ((float)(k % 11) - 5) * 0.80f, w = ((float)(row * 2 + k / 11) - 3.5f) * 1.15f;
       person(&(figure){ POSE_X + cy * u + sy * w, POSE_Z - sy * u + cy * w, V.yaw + (float)row * H, P[k].step, 0, P[k].carry, P[k].work, P[k].s, P[k].id, k % 2, true, P[k].pose });
     }
 }
@@ -1211,7 +1233,7 @@ static void frame_villagers(const gs_world *g) {
         int q = (m * 7 + c * 11 + k * 5) % 24, fx = s->tx + RING[q][0], fz = s->tz + RING[q][1];
         if (fx < 1 || fz < 1 || fx >= GS_W - 1 || fz >= GS_W - 1 || g->claim[fz][fx] != i + 1) continue;
         tx = (float)fx + 0.25f + 0.5f * hash2((int)id, k), tz = (float)fz + 0.25f + 0.5f * hash2(k, (int)id);
-        field = fabsf(tx - hx) > edge || fabsf(tz - hz) > edge; /* (not in under the walls) */
+        field = crop_of(g, fx, fz) > 0 && (fabsf(tx - hx) > edge || fabsf(tz - hz) > edge); /* (nobody hoes a lawn; */ /* (not in under the walls) */
       }
       figure f = { hx, hz, 0, -1, s->faction, CARRY_NONE, 0, child ? 0.68f : 1.0f, id, true };
       float stride = V.time * (child ? 13.0f : 9.0f) + (float)(id % 97);

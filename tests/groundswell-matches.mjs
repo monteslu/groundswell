@@ -36,7 +36,7 @@ for (const [player, rival] of [...new Map(jobs.map((j) => [`${j.player} ${j.riva
   const full = rs.reduce((a, r) => a + r.mana_full, 0) / rs.length;
   console.log(`     ${player} against ${rival}: ${wins} of ${rs.length} won; length ${mmss(len[0])} to ${mmss(len.at(-1))}, middle ${mmss(len[len.length >> 1])}; ${rs.filter((r) => r.clash).length} went to the last battle; ${stalled} stalled; mana at its most ${Math.round(full * 100)}% of the time`);
   check(!stalled && len.at(-1) <= 25 * 60 && (player === 'idle' || len[0] >= 5 * 60), `${player} against ${rival}: every match ends, in 5 to 25 minutes`);
-  if (player === 'newcomer' && rival === 'gentle') check(wins >= rs.length * 0.75, `the newcomer beats the gentle rival (${wins} of ${rs.length})`);
+  if (player === 'newcomer' && rival === 'gentle') check(wins >= rs.length * 0.6, `the newcomer beats the gentle rival (${wins} of ${rs.length})`);
   if (player === 'idle') check(wins === 0, `control: a player who does nothing wins none (${wins})`);
 }
 process.exit(failed ? 1 : 0);

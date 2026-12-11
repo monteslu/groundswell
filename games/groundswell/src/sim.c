@@ -17,7 +17,7 @@ static const float RATE[GS_TIERS + 1] = { 0, 0.02f, 0.03f, 0.07f, 0.17f, 0.34f }
 #define FLOW_BUDGET 3000       /* tiles of a distance field a tick */
 #define REACH_HOME 10          /* tiles a home's people let their god reach */
 #define REACH_WALK 6           /* and a walker */
-#define WEARY_T (80 * GS_TPS)  /* ticks a walker goes without a home before it tires */
+#define WEARY_T (150 * GS_TPS)  /* ticks a walker goes without a home before it tires */
 #define WATER_K 0.21f
 #define WATER_DAMP 0.985f
 
@@ -959,7 +959,8 @@ static void take(gs_world *g, int i, int s) {
   int was = t->faction;
   t->faction = w->faction, t->born = (int32_t)g->tick, t->siege = 0, t->grow = 0;
   int in = g->phase == GS_CLASH ? 0 : imax(1, imin(w->str / 3, CAP[t->tier]));
-  t->pop = (int16_t)in, w->str = (int16_t)(w->str - in);
+  int join = g->phase == GS_CLASH ? 0 : CAP[t->tier] / 2; /* some of its people go over to whoever took it */
+  t->pop = (int16_t)imin(in + join, CAP[t->tier]), w->str = (int16_t)(w->str - in);
   g->taken_by[w->faction]++;
   g->claims_dirty = true, g->settle_ver++;
   claim_dirty(g, t);
@@ -979,7 +980,10 @@ static void siege_tick(gs_world *g, int i) {
   t->siege = 30;
   if (++w->timer % 16) return;
   /* the walls help those inside */
-  float p = (float)w->str / ((float)w->str + (float)t->pop * 1.25f + 1);
+  int all = 0; /* every band at its walls counts */
+  for (int k = 0; k < g->nwk; k++)
+    if (g->wk[k].alive && g->wk[k].state == GS_W_SIEGE && g->wk[k].foe == s) all += g->wk[k].str;
+  float p = (float)all / ((float)all + (float)t->pop * 1.0f + 1);
   if (frnd(g) < p) t->pop = (int16_t)(t->pop - blow(w));
   else w->str = (int16_t)(w->str - 1 - t->pop / 24);
   if (w->str <= 0) {
@@ -1350,6 +1354,13 @@ void gs_tick(gs_world *g) {
   for (int f = 0; f < GS_FACTIONS; f++) {
     if (g->pop[f] > g->peak[f]) g->peak[f] = g->pop[f];
     if (g->phase < GS_CLASH) g->mana[f] = fminf(GS_MANA_MAX, g->mana[f] + gs_mana_rate(g->pop[f]) / GS_TPS);
+  }
+  /* the last battle cannot go on for ever: a band cut off where none can reach it is lost, with the smaller people */
+  if (g->phase == GS_CLASH && (int32_t)g->tick - g->phase_t > 240 * GS_TPS && g->pop[0] && g->pop[1]) {
+    int f = g->pop[0] > g->pop[1] ? 1 : 0;
+    for (int i = 0; i < g->nwk; i++)
+      if (g->wk[i].alive && g->wk[i].faction == f) kill_walker(g, i);
+    g->pop[f] = 0;
   }
   if (GS_MATCH && g->phase != GS_OVER && (!g->pop[0] || !g->pop[1])) {
     g->winner = g->pop[0] ? 0 : 1;

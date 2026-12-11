@@ -5,12 +5,12 @@ anyone an order. You raise and lower the land, and your people find the flat gro
 fields, and spread. Plant the rally flag and they come to it. Across the sea another god is doing the same for its own
 people, and the world is not big enough for both.
 
-![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/hearth-1.jpg)
+![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/lane-1.jpg)
 
 | | |
 |---|---|
-| ![Close: the people of a homestead and their children](games/groundswell/art/hearth-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/hearth-3.jpg) |
-| ![The Groundswell: everyone left fights for the hill in the middle of the world](games/groundswell/art/hearth-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/hearth-5.jpg) |
+| ![Close: the people of a homestead and their children](games/groundswell/art/lane-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/lane-3.jpg) |
+| ![The Groundswell: everyone left fights for the hill in the middle of the world](games/groundswell/art/lane-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/lane-5.jpg) |
 
 It ships as one cart, `groundswell.wasc`: the same file runs on WebGPU where a host has it and on GL where it does
 not. It is played on a pad (a touch host draws one on screen).
@@ -43,11 +43,11 @@ how clever the hand is, never in what it is given.
 | Rival | |
 |---|---|
 | gentle | a slow hand that rests often; crosses the sea after eight minutes and seldom fights |
-| fair | a person's pace; crosses after five and a half minutes, and fights when it is the stronger |
-| fierce | a quick hand that hardly rests; crosses after three and a half, and gathers its people before it strikes |
+| fair | a person's pace; crosses after six minutes, and fights when it is the stronger |
+| fierce | a quick hand that hardly rests; builds for five and a half minutes, then crosses, and gathers its people before it strikes |
 
-Raise a bridge of land to reach it, or wait for its own. Set your people to Fight and they storm its homes; a home
-taken is yours. Leave the rival no people and you have won; lose all of yours and it has. A match cannot go on for
+Raise a bridge of land to reach it, or wait for its own. Set your people to Fight and they storm its homes; every band at
+a home's walls counts, so strike together. A home taken is yours, and some of its people with it. Leave the rival no people and you have won; lose all of yours and it has. A match cannot go on for
 ever: after sixteen minutes the Groundswell comes. A hill heaves up out of the sea in the middle of the world, every
 home empties, and both peoples march to one last battle.
 

@@ -13,9 +13,9 @@ const char *const GS_INTENT_SAYS[GS_INTENTS] = { "resting", "making fields", "ma
  * at before it picks one; then the seconds at which it thinks of the sea and of war, how much stronger it wants to be,
  * and how long it fights and keeps the peace (seconds) */
 static const struct { float speed; int press, rest, look, bridge, war; float odds; int fight, peace; bool rallies; } GOD[GS_LEVELS + 1] = {
-  [GS_GENTLE] = { 6, 30, 420, 2, 480, 720, 1.5f, 40, 170, false },
-  [GS_FAIR] = { 10, 16, 120, 5, 330, 480, 1.2f, 70, 110, true },
-  [GS_FIERCE] = { 17, 8, 20, 12, 210, 330, 1.0f, 90, 60, true },
+  [GS_GENTLE] = { 8, 26, 320, 2, 480, 660, 1.4f, 45, 160, false },
+  [GS_FAIR] = { 8, 21, 180, 4, 365, 510, 1.2f, 65, 120, true },
+  [GS_FIERCE] = { 20, 6, 10, 14, 330, 420, 1.15f, 90, 60, true },
   [GS_NEWCOMER] = { 8, 12, 60, 3, 0, 0, 1, 60, 60, false },
 };
 
@@ -76,7 +76,7 @@ static bool pick_room(gs_god *d, const gs_world *g) {
     bool taken = false;
     for (int z = tz - 3; z <= tz + 3 && !taken; z++)
       for (int x = tx - 3; x <= tx + 3; x++)
-        if (g->occ[z][x] || (g->claim[z][x] && abs(x - tx) <= 1 && abs(z - tz) <= 1)) { taken = true; break; }
+        if (g->occ[z][x] || (g->claim[z][x] && abs(x - tx) <= 2 && abs(z - tz) <= 2)) { taken = true; break; }
     if (taken) continue;
     int sum = 0;
     for (int z = tz - 2; z <= tz + 3; z++)
@@ -157,7 +157,7 @@ static void think(gs_god *d, const gs_world *g) {
   } else {
     bool over = sec > d->war_t + (d->war == 3 ? 25 : GOD[d->level].fight) || (float)g->pop[f] < (float)g->pop[o] * 0.6f;
     /* winning: no reason to stop */
-    if (d->war == 2 && (float)g->pop[f] > (float)g->pop[o] * 3.0f) over = false;
+    if (d->war == 2 && (float)g->pop[f] > (float)g->pop[o] * 1.3f) over = false;
     if (over) d->war = 0, d->war_t = sec, d->want_mode = GS_MODE_SETTLE;
   }
 }

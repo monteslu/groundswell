@@ -16,11 +16,11 @@ $B art-wide --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd showcase --cmd "step 2" --
 $B art-battle --pre 10 --cmd "seed 2" --cmd "rival 1" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 150" --cmd "warp 70" --cmd "goto 128 128" --settle 1500 --frames 2 --every 2 >/dev/null
 $B art-map --pre 10 --cmd "seed 2" --cmd "rival 1" --cmd "warp 150" --cmd "warp 150" --cmd "warp 60" --settle 30 --pad "select@4;@20" --frames 1 --every 24 >/dev/null
 pick() { ls out/burst/"$1"/*.png | tail -1; }
-convert "$(pick art-town)" -quality 90 "$A/hearth-1.jpg"
-convert "$(pick art-close)" -quality 90 "$A/hearth-2.jpg"
-convert "$(pick art-wide)" -quality 90 "$A/hearth-3.jpg"
-convert "$(pick art-battle)" -quality 90 "$A/hearth-4.jpg"
-convert "$(pick art-map)" -quality 90 "$A/hearth-5.jpg"
+convert "$(pick art-town)" -quality 90 "$A/lane-1.jpg"
+convert "$(pick art-close)" -quality 90 "$A/lane-2.jpg"
+convert "$(pick art-wide)" -quality 90 "$A/lane-3.jpg"
+convert "$(pick art-battle)" -quality 90 "$A/lane-4.jpg"
+convert "$(pick art-map)" -quality 90 "$A/lane-5.jpg"
 C="$(pick art-clean)"
 convert "$C" -quality 90 "$A/background.jpg"
 FONT=games/groundswell/assets/fonts/Cinzel.ttf
@@ -40,11 +40,11 @@ cat > "$A/art.json" <<'JSON'
   "logo": "logo.png",
   "title": "title.jpg",
   "screenshots": [
-    { "path": "hearth-1.jpg", "label": "A town by the shore: castles, tiled houses and the people at work in their fields" },
-    { "path": "hearth-2.jpg", "label": "Close: the people of a homestead, their children and their dog" },
-    { "path": "hearth-3.jpg", "label": "Wide: the whole shore and its villages" },
-    { "path": "hearth-4.jpg", "label": "The Groundswell: a hill heaved up out of the sea, and everyone left in the world fighting for it" },
-    { "path": "hearth-5.jpg", "label": "The overview map of the world: two islands, two peoples" }
+    { "path": "lane-1.jpg", "label": "A town by the shore: castles, tiled houses and the people at work in their fields" },
+    { "path": "lane-2.jpg", "label": "Close: the people of a homestead, their children and their dog" },
+    { "path": "lane-3.jpg", "label": "Wide: the whole shore and its villages" },
+    { "path": "lane-4.jpg", "label": "The Groundswell: a hill heaved up out of the sea, and everyone left in the world fighting for it" },
+    { "path": "lane-5.jpg", "label": "The overview map of the world: two islands, two peoples" }
   ]
 }
 JSON
