@@ -82,11 +82,13 @@ export function surface({ TSL, p, base, caster }) {
   // (its lace wanders by the same soft noise as all the rest: no tile of it shows, however broad the foam)
   const fn = texture(p.sea, turned(1.13, 0.315).sub(flow.mul(ph1.mul(reachF).mul(0.3))).add(bend.mul(0.85)).add(vec2(t.mul(0.02), t.mul(0.015)))).x.mul(0.66).add(nB.y.mul(0.34)).toVar();
   const fm = texture(p.sea, xz.mul(0.07)).x;
-  const roll = sin(lie.mul(9.0).add(t.mul(1.15)).add(fm.mul(9.0)));
-  const near = smoothstep(0.85, 0.15, lie);
-  const crest = smoothstep(0.80, 0.99, roll).mul(near).mul(smoothstep(0.25, 0.6, fn));
-  const wash = float(1).sub(smoothstep(0.02, 0.13, depth.add(sin(t.mul(0.9).add(fm.mul(12.0))).mul(0.035))));
-  const foam = clamp(crest.mul(0.38).add(wash.mul(fn.mul(0.9).add(0.25))).add(fast.mul(smoothstep(0.38, 0.62, fn)).mul(0.8)), 0, 1).mul(smoothstep(0.0, 0.01, depth)).toVar();
+  const roll = sin(depth.mul(11.0).add(t.mul(1.15)).add(fm.mul(8.0)));
+  const near = smoothstep(0.62, 0.12, depth);
+  const lace = smoothstep(0.40, 0.62, fn.add(fine.x.sub(0.5).mul(0.55))).toVar(); // (foam's own holes)
+  const crest = smoothstep(0.55, 1.0, roll).mul(near).mul(lace);
+  const run_ = depth.add(sin(t.mul(0.9).add(fm.mul(12.0))).mul(0.045)).add(fn.sub(0.5).mul(0.16)).toVar();
+  const wash = float(1).sub(smoothstep(0.0, 0.09, run_)).add(float(1).sub(smoothstep(0.05, 0.26, run_)).mul(lace).mul(0.75)).min(1);
+  const foam = clamp(crest.mul(0.38).add(wash.mul(fn.mul(0.5).add(0.45))).add(fast.mul(smoothstep(0.38, 0.62, fn)).mul(0.8)), 0, 1).mul(smoothstep(0.0, 0.01, depth)).toVar();
   // the sun's sparkle: specks that come and go
   const spark = texture(p.ripples, vec2(xz.x.add(xz.y).mul(0.28), xz.x.sub(xz.y).mul(0.95)).add(vec2(t.mul(0.031), t.mul(0.017)))).x.add(fine.y).add(texture(p.ripples, turned(1.31, 1.9).add(vec2(t.mul(-0.05), t.mul(0.04)))).x.sub(0.5).mul(1.1));
   // (in a broad swathe down the water where the sun lies on it, and in patches; nowhere else)

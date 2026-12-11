@@ -53,6 +53,9 @@ t3_geometry *gm_bellpost(void); /* a post with an arm, its bell hung at GM_BELL 
 #define GM_BELL_Y 0.98f
 t3_geometry *gm_doorway(void);  /* a door's dark opening, its foot at the origin, looking along +z */
 t3_geometry *gm_fork(void);  /* a pitchfork, gripped at the origin */
+t3_geometry *gm_ladder(void); /* stands on y 0, its head leaning back along -z */
+t3_geometry *gm_planks(void); /* a stack of them, along x */
+t3_geometry *gm_patch(void);  /* new boards on a roof, flat on y 0, 0.4 m */
 t3_geometry *gm_grave(void); /* a stone, flowers at its foot */
 t3_geometry *gm_pole(void);     /* a metre tall */
 t3_geometry *gm_cloth(void);    /* a flag's cloth, a metre long along x from its pole, 0.6 tall about y 0 */

@@ -5,17 +5,17 @@ anyone an order. You raise and lower the land, and your people find the flat gro
 fields, and spread. Plant the rally flag and they come to it. Across the sea another god is doing the same for its own
 people, and the world is not big enough for both.
 
-![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/folk-1.jpg)
+![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/shore2-1.jpg)
 
 | | |
 |---|---|
-| ![Close: the people of a homestead dance on their green](games/groundswell/art/folk-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/folk-3.jpg) |
-| ![The Groundswell: everyone left fights for the hill in the middle of the world](games/groundswell/art/folk-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/folk-5.jpg) |
+| ![Close: the people of a homestead dance on their green](games/groundswell/art/shore2-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/shore2-3.jpg) |
+| ![The Groundswell: everyone left fights for the hill in the middle of the world](games/groundswell/art/shore2-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/shore2-5.jpg) |
 
 | | |
 |---|---|
-| ![The Firemount: lava runs down a new mountain to the sea, and the woods burn](games/groundswell/art/folk-power-3.jpg) | ![The Great Tide: the sea comes in over the low land and its homes](games/groundswell/art/folk-power-4.jpg) |
-| ![The Landbreak: the ground torn open under a town](games/groundswell/art/folk-power-1.jpg) | ![The Mire: homes going under in a bog](games/groundswell/art/folk-power-2.jpg) |
+| ![The Firemount: lava runs down a new mountain to the sea, and the woods burn](games/groundswell/art/shore2-power-3.jpg) | ![The Great Tide: the sea comes in over the low land and its homes](games/groundswell/art/shore2-power-4.jpg) |
+| ![The Landbreak: the ground torn open under a town](games/groundswell/art/shore2-power-1.jpg) | ![The Mire: homes going under in a bog](games/groundswell/art/shore2-power-2.jpg) |
 
 It ships as one cart, `groundswell.wasc`: the same file runs on WebGPU where a host has it and on GL where it does
 not. It is played on a pad (a touch host draws one on screen).

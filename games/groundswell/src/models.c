@@ -801,6 +801,21 @@ t3_geometry *gm_fork(void) {
   for (int i = -1; i <= 1; i++) round_((float)i * 0.065f, 0.72f, 0, 0.011f, 0.004f, 0.22f, 4, 0, rgb(0.35f, 0.36f, 0.38f), rgb(0.5f, 0.5f, 0.52f));
   return done();
 }
+t3_geometry *gm_ladder(void) {
+  col w = rgb(0.46f, 0.31f, 0.16f);
+  for (int i = -1; i <= 1; i += 2) limb((v3){ (float)i * 0.085f, -0.04f, 0.36f }, (v3){ (float)i * 0.075f, 1.35f, 0 }, 0.016f, 0.014f, (v3){ 0, 0, 0 }, L_PLAIN, w);
+  for (int i = 0; i < 8; i++) { float t = (0.6f + (float)i) / 8.2f; box(0, -0.04f + 1.39f * t, 0.36f * (1 - t), 0.16f, 0.020f, 0.022f, 0, dim(w, i & 1 ? 1.1f : 0.95f)); }
+  return done();
+}
+t3_geometry *gm_planks(void) {
+  for (int i = 0; i < 7; i++) box(0.04f * (hashf(i, 3) - 0.5f), 0.035f * (float)(i / 3), -0.10f + 0.095f * (float)(i % 3) + 0.03f * (float)(i / 3), 0.62f + 0.1f * hashf(i, 5), 0.032f, 0.085f, 0.06f * (hashf(i, 9) - 0.5f), dim(rgb(0.52f, 0.36f, 0.19f), 0.85f + 0.3f * hashf(i, 2)));
+  return done();
+}
+t3_geometry *gm_patch(void) {
+  for (int i = 0; i < 4; i++) box(0.02f * (hashf(i, 4) - 0.5f), -0.02f, -0.15f + 0.10f * (float)i, 0.40f + 0.06f * hashf(i, 8), 0.045f, 0.092f, 0.05f * (hashf(i, 1) - 0.5f), dim(rgb(0.62f, 0.44f, 0.24f), 0.85f + 0.3f * hashf(i, 6)));
+  for (int i = 0; i < 8; i++) box((i & 1 ? 0.15f : -0.15f), 0.024f, -0.15f + 0.10f * (float)(i / 2), 0.014f, 0.008f, 0.014f, 0, rgb(0.08f, 0.08f, 0.09f));
+  return done();
+}
 t3_geometry *gm_grave(void) { /* a wooden marker at the head of a low mound, wild flowers laid on it */
   col w = rgb(0.24f, 0.16f, 0.09f);
   box(0, -0.2f, 0, 0.055f, 0.62f, 0.045f, 0.05f, w);
