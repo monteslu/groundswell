@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Groundswell's launcher art and README shots from the cart itself, through romdev (scripts/burst.mjs): the town by the
 # shore (the showcase command) with the HUD for the shots, without it for the background, title, cover and icon; close
-# and wide; the last battle of a match; the overview map. ROMDEV_URL picks the server.
+# and wide; the last battle of a match; the small map with the focus on it. ROMDEV_URL picks the server.
 #   scripts/make-art.sh <set>     the README shots are named for the set (art/<set>-1.jpg ...): a new one each time, as
 #                                 browsers keep the old pictures; the last set goes, and the README names the new one
 set -euo pipefail
@@ -17,7 +17,7 @@ $B art-clean --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd showcase --settle 760 --f
 $B art-close --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd "showcase few" --cmd "goto 72.2 127.2" --cmd "step 0" --settle 2560 --frames 2 --every 2 >/dev/null
 $B art-wide --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd showcase --cmd "step 2" --settle 760 --frames 2 --every 2 >/dev/null
 $B art-battle --pre 10 --cmd "seed 3" --cmd "step 0" --cmd "clash 40 40 12" --settle 900 --frames 2 --every 2 >/dev/null
-$B art-map --pre 10 --cmd "seed 2" --cmd "rival 1" --cmd "warp 150" --cmd "warp 150" --cmd "warp 60" --settle 30 --pad "west@4;@16;west@4;@20" --frames 1 --every 44 >/dev/null
+$B art-map --pre 10 --cmd "seed 2" --cmd "rival 1" --cmd "warp 150" --cmd "warp 150" --cmd "warp 60" --settle 30 --pad "west@4;@16;west@4;@16;right@24;@10" --frames 1 --every 74 >/dev/null
 P() { n=$1; shift; $B art-$n --env GROUNDSWELL_NO_HUD=1 --pre 10 --cmd showcase --settle 200 "$@" --every "${@: -1}" >/dev/null; }
 P quake --then "power 0 66 130 1" --frames 300
 P mire --then "power 1 66 130 1" --frames 700

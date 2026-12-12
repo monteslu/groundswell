@@ -12,6 +12,8 @@
 //   --clash     only the last battle, two hosts of 65 bands meeting on the hill
 //   --woods     only a wood on every tile, at the three zooms
 //   --parts [--partlist a,b]   the late wide view with a part of the picture off, each in turn
+//   --minimap   only what the small map costs: a town from the normal view and a full world from the wide one, each timed
+//               without it and with it, turn about, four times (the part command), and the last battle the same
 //   --passes    on WebGPU, each render pass's GPU ms under every scene (the engine's own timers, its 16-frame means)
 //   node tests/groundswell-perf.mjs [--gpu gl|webgpu|both] [--frames n]
 import { openCart, call } from './lib/romdev.mjs';
@@ -75,6 +77,27 @@ for (const gpu of gpus) {
         console.log(`  world ${w}: ${s['game.settlements']} homes, ${s['game.walkers']} walking, rival ${s['game.rival_pop']}, ${s['view.trees']} things grow`);
         await measure(h, gpu, `world ${w}`);
       }
+      continue;
+    }
+    if (argv.includes('--minimap')) {
+      const pair = async (name) => {
+        const off = [], on = [];
+        for (let r = 0; r < 4; r++)
+          for (const side of r % 2 ? [1, 0] : [0, 1]) {
+            await h.command(`part minimap ${side}`);
+            await h.step(40);
+            (side ? on : off).push(mean((await measure(h, gpu, `${name} ${side ? 'map' : 'no map'}`)).g));
+          }
+        const sc = scaleOf(gpu), toRef = (ms) => (sc && sc.b ? Math.max(0, (ms - (sc.a || 0)) / sc.b) : ms);
+        console.log(`MINIMAP ${gpu} ${name}: without ${f2(mean(off))} ms, with ${f2(mean(on))} ms, the small map costs ${(mean(on) - mean(off)).toFixed(3)} ms on this card (rounds: ${on.map((v, i) => (v - off[i]).toFixed(3)).join(', ')})${sc ? `; in 890M units without ${f2(toRef(mean(off)))}, with ${f2(toRef(mean(on)))}` : ''}`);
+      };
+      await pair('town');
+      for (const c of ['seed 2', 'rival 1', 'calls 0', 'warp 150', 'warp 150', 'warp 150', 'warp 150', 'warp 150', 'step 2']) await h.command(c);
+      await h.step(150);
+      await pair('late wide');
+      for (const c of ['step 1', 'seed 2', 'clash 65 65 20']) await h.command(c);
+      await h.step(420);
+      await pair('clash');
       continue;
     }
     if (argv.includes('--woods')) { // a wood on every tile, at the three zooms

@@ -2,10 +2,10 @@
  *
  *   play     the d-pad or the left stick (alike) moves the cursor over the land, and the view follows when it nears
  *            the edge. A held raises the ground at the cursor, B held lowers it, faster the longer. X goes round:
- *            the bottom bar (the follower modes, the powers, the rally flag, the level tool), then the overview map (its
- *            cursor moves fast; A jumps the view there), then the land again; B goes back to the land from either. Time
- *            slows while there. Y jumps to the next point of interest; the shoulders step the view out and in (close, normal, wide); select opens the
- *            overview map; start pauses. A match is against the rival god (god.c), chosen as it begins. The keyboard is pad 0 (every host maps it); a touch host draws the pad, and the bar can be tapped.
+ *            the bottom bar (the follower modes, the powers, the rally flag, the level tool), then the small map in the
+ *            corner (it grows; its cursor moves fast; A jumps the view there), then the land again; B goes back to the land
+ *            from either. Time slows while there. Y jumps to the next point of interest; the shoulders step the view out and
+ *            in (close, normal, wide); start pauses. A tap on the small map goes there. A match is against the rival god (god.c), chosen as it begins. The keyboard is pad 0 (every host maps it); a touch host draws the pad, and the bar can be tapped.
  *   groundswell_auto plays itself through the same pad with the newcomer bot (god.c): the hints on the screen and nothing else.
  * Debug commands: "goto <x> <z>", "mana <n>", "level <x> <z> <r> <h>" (flatten a square), "mode <0..3>",
  * "flag <x> <z>", "quarter <n>", "seed <n>", "speed <n>" (rules ticks a frame tick), "rival <0..2|none>", "clock
@@ -46,12 +46,12 @@
 #define GROUNDSWELL_AUTOPILOT 0
 #endif
 
-typedef enum { F_MAP, F_BAR, F_OVERVIEW, F_ROUND, F_CHART, F_END } focus_t; /* F_ROUND: the panel that begins and ends a match; F_CHART: the campaign's map; F_END: its ending */
+typedef enum { F_MAP, F_BAR, F_MINI, F_ROUND, F_CHART, F_END } focus_t; /* F_MAP: the land; F_MINI: the small map in the corner; F_ROUND: the panel that begins and ends a match; F_CHART: the campaign's map; F_END: its ending */
 
 static struct {
   gs_world g;
   bool in_match, built;
-  cw_action mv[4], raise, lower, bar, poi, view_out, view_in, map;
+  cw_action mv[4], raise, lower, bar, poi, view_out, view_in;
   /* the cursor, the view, the focus */
   float cur_x, cur_z, cam_x, cam_z;
   int quarter;                      /* the view's quarter turns (a debug command's: play looks one way) */
@@ -94,9 +94,6 @@ static struct {
   float warn_a;
   char tip1[96], tip2[96];
   float tip_x, tip_y;
-  cw_texture map_tex;
-  uint8_t map_px[GS_W * GS_W * 4];
-  uint32_t map_tick;
   gv_ui ui;
   /* debug fields */
   int32_t d_playing, d_pop, d_rival, d_settles, d_walkers, d_mana, d_mode, d_flag, d_fx, d_fz, d_cx, d_cz, d_quarter, d_step, d_focus, d_item, d_tick, d_shaped,
@@ -105,10 +102,12 @@ static struct {
       d_met, d_people, d_world, d_at;
   float d_hand_x, d_hand_z;
   float d_cur_x, d_cur_z;
+  int32_t d_shaped_mine;
   uint32_t d_hash;
 } G;
 
 static cw_font serif, sans;
+static bool no_minimap; /* (the part command: what the small map costs) */
 
 static void bot_reset(void);
 static void clamp_cam(void);
@@ -410,7 +409,7 @@ static void use_item(int i) {
   } else if (i == HUD_LEVEL) {
     G.levelling = true, G.placing = false, G.lev_on = false, G.focus = F_MAP;
   } else if (i == HUD_MAP) {
-    G.focus = F_OVERVIEW, G.map_x = G.cur_x, G.map_z = G.cur_z;
+    G.focus = F_MINI, G.map_x = G.cur_x, G.map_z = G.cur_z;
   } else {
     int r = gs_power_test(&G.g, 0, i, GS_MID, GS_MID);
     if (r <= 0) { power_refused(r, i); return; }
@@ -449,6 +448,7 @@ static const char *hint_text(void) {
   if (G.placing) return "Move to where you want them, then {raise} plants the flag.  {lower} cancels.";
   if (G.levelling) return "Hold {raise} to level the square.  {lower} puts the tool away.";
   if (G.focus == F_BAR) return "{move_left|move_right} choose   {raise} use   {lower} back to the land   {bar} the map";
+  if (G.focus == F_MINI) return "{move_left|move_right|move_up|move_down} pick a place on the map   {raise} go there   {lower} back to the land";
   switch (G.hint) {
   case GS_HINT_SHAPE: return "Hold {raise} to raise the land, hold {lower} to lower it.";
   case GS_HINT_FLATTEN: return "Level and clear the ground round your homes: each tile is a field, and more fields make a bigger home.";
@@ -505,7 +505,7 @@ static const char *held_hint(void) {
   static uint32_t frame, shown_at, cand_at;
   frame++;
   const char *s = hint_text();
-  bool asked = G.focus < F_ROUND && ((G.power >= 0 && G.focus == F_MAP) || G.placing || G.levelling || G.focus == F_BAR);
+  bool asked = G.focus < F_ROUND && ((G.power >= 0 && G.focus == F_MAP) || G.placing || G.levelling || G.focus == F_BAR || G.focus == F_MINI);
   hint_key(s, now_key, sizeof now_key);
   if ((s != NULL) != cand_any || strcmp(now_key, cand_key)) memcpy(cand_key, now_key, sizeof cand_key), cand_any = s != NULL, cand_at = frame;
   bool same = (s != NULL) == any && !strcmp(now_key, shown_key);
@@ -524,7 +524,7 @@ static void publish(void) {
   G.d_pop = g->pop[0], G.d_rival = g->pop[1], G.d_settles = g->settles[0], G.d_walkers = g->walkers[0], G.d_mana = (int32_t)g->mana[0];
   G.d_mode = (int32_t)g->mode[0], G.d_flag = g->flag_set[0], G.d_fx = g->flag_x[0], G.d_fz = g->flag_z[0];
   G.d_cx = (int32_t)lroundf(G.cur_x), G.d_cz = (int32_t)lroundf(G.cur_z), G.d_quarter = G.quarter, G.d_step = G.step, G.d_focus = (int32_t)G.focus, G.d_item = G.item;
-  G.d_tick = (int32_t)g->tick, G.d_shaped = g->shaped_points, G.d_placing = G.placing;
+  G.d_tick = (int32_t)g->tick, G.d_shaped = g->shaped_points, G.d_shaped_mine = g->shaped_by[0], G.d_placing = G.placing;
   G.d_tier_max = 0;
   for (int t = 0; t <= GS_TIERS; t++) {
     G.d_tiers[t] = g->tiers[0][t];
@@ -652,7 +652,7 @@ static void fixed_update(void *u, double dt) {
   if (pt.present && pt.pressed) {
     cw_vec2 p = cw_r2d_window_to_canvas(pt.pos);
     float mx, mz;
-    if (G.focus == F_OVERVIEW && hud_map_at(p.x, p.y, &mx, &mz)) jump_to(mx, mz), G.focus = F_MAP;
+    if (G.focus <= F_MINI && hud_mini_at(p.x, p.y, &mx, &mz)) jump_to(mx, mz), G.focus = F_MAP; /* (the small map tapped: the view goes there) */
     else {
       int it = hud_item_at(p.x, p.y);
       if (G.focus == F_CHART || G.focus == F_END || (G.focus == F_ROUND && gc_world() >= 0)) jp_raise = true;
@@ -660,7 +660,7 @@ static void fixed_update(void *u, double dt) {
         int lv = hud_round_at(p.x, p.y);
         if (lv >= 0 && lv < GS_LEVELS) G.level = lv;
         else if (lv == GS_LEVELS) jp_raise = true;
-      } else if (it >= 0 && G.focus != F_OVERVIEW && hud_has(&G.g, it)) G.item = it, use_item(it);
+      } else if (it >= 0 && hud_has(&G.g, it)) G.item = it, use_item(it);
       else if (G.focus == F_MAP) {
         float x, z;
         if (gv_pick(p.x, p.y, &x, &z)) {
@@ -702,27 +702,28 @@ static void fixed_update(void *u, double dt) {
       G.shape_dir = 1;
     }
     break;
-  case F_OVERVIEW: /* (the bar button goes round: the land, the bar, the map, the land) */
-    if (cw_action_just_pressed(0, G.map) || jp_lower || jp_bar) { G.focus = F_MAP; break; }
-    if (jp_raise) { jump_to(G.map_x, G.map_z); G.focus = F_MAP; break; }
+  case F_MINI: /* (the bar button goes round: the land, the bar, the small map, the land) */
+    if (jp_lower || jp_bar) { G.focus = F_MAP; break; }
+    if (jp_raise) { jump_to(G.map_x, G.map_z); G.focus = F_MAP, G.shape_wait = 20, G.shape_dir = 1; break; } /* (this press shapes nothing) */
     {
-      /* the map's cursor moves on the map's own axes, quickly, and quicker held (the world across in two seconds) */
+      /* the map lies as the view does, so its cursor moves the way the stick is pushed; quickly, and quicker held: the
+       * world from corner to corner in a second and a quarter, and a short push still a short way */
       static int held;
       held = v.x * v.x + v.y * v.y > 0.01f ? held + 1 : 0;
-      float ramp = fminf(1, (float)held / 45.0f), sp = (40.0f + 90.0f * ramp * ramp) / GS_TPS;
-      G.map_x = fminf(fmaxf(G.map_x + v.x * sp, 1), GS_W - 1), G.map_z = fminf(fmaxf(G.map_z + v.y * sp, 1), GS_W - 1);
+      float ramp = fminf(1, (float)held / 18.0f), sp = (120.0f + 200.0f * ramp * ramp) / GS_TPS;
+      float rx, rz, fx, fz;
+      ground_dirs(&rx, &rz, &fx, &fz);
+      G.map_x = fminf(fmaxf(G.map_x + (rx * v.x - fx * v.y) * sp, 1), GS_W - 1), G.map_z = fminf(fmaxf(G.map_z + (rz * v.x - fz * v.y) * sp, 1), GS_W - 1);
     }
     break;
   case F_BAR:
     if (jp_lower) { G.focus = F_MAP; break; }
-    if (jp_bar) { G.focus = F_OVERVIEW, G.map_x = G.cur_x, G.map_z = G.cur_z; break; }
+    if (jp_bar) { G.focus = F_MINI, G.map_x = G.cur_x, G.map_z = G.cur_z; break; }
     if (cw_action_just_pressed(0, G.mv[0])) do G.item = (G.item + HUD_ITEMS - 1) % HUD_ITEMS; while (!hud_has(&G.g, G.item));
     if (cw_action_just_pressed(0, G.mv[1])) do G.item = (G.item + 1) % HUD_ITEMS; while (!hud_has(&G.g, G.item));
-    if (cw_action_just_pressed(0, G.map)) { G.focus = F_OVERVIEW, G.map_x = G.cur_x, G.map_z = G.cur_z; break; }
     if (jp_raise) use_item(G.item);
     break;
   default:
-    if (cw_action_just_pressed(0, G.map)) { G.focus = F_OVERVIEW, G.map_x = G.cur_x, G.map_z = G.cur_z; break; }
     if (jp_bar) { G.focus = F_BAR, G.placing = G.levelling = false, G.power = -1; break; }
     if (cw_action_just_pressed(0, G.poi)) next_poi();
     move_cursor(v, 1.0f / GS_TPS);
@@ -748,7 +749,7 @@ static void fixed_update(void *u, double dt) {
     memset(G.g.reach[0], 255, sizeof G.g.reach[0]);
     gs_shape(&G.g, 0, (int)lroundf(G.cur_x), (int)lroundf(G.cur_z), (G.ticks / 60) & 1 ? 1 : -1, true);
   }
-  /* time slows while the bar or the overview has the focus */
+  /* time slows while the bar or the small map has the focus */
   const char *said = gc_said();
   if (said) warn(said), G.warn_a = 6;
   bool slow = G.focus != F_MAP && G.focus < F_CHART;
@@ -888,9 +889,9 @@ static void render(void *u, double alpha) {
     G.look_now = false;
     gl_frame(dt);
     gv_frame(&G.g, &G.ui, a, dt);
-    /* the miniature: sharp about the cursor's depth, soft above and below it; not under the overview map */
+    /* the miniature: sharp about the cursor's depth, soft above and below it */
     const char *mt = cw_test_env("GROUNDSWELL_MINI");
-    bool mini = (mt ? *mt != '0' : G.mini) && (int)cw_quality_get() >= (int)CW_QUALITY_MEDIUM && G.focus != F_OVERVIEW;
+    bool mini = (mt ? *mt != '0' : G.mini) && (int)cw_quality_get() >= (int)CW_QUALITY_MEDIUM;
     float mood = gv_mood();
     bool alarm, fight;
     gv_trouble(&alarm, &fight);
@@ -914,18 +915,15 @@ static void render(void *u, double alpha) {
   }
   if (G.warn_a > 0) G.warn_a -= dt;
   if (G.in_match && cw_shell_hud_shown() && !cw_test_env("GROUNDSWELL_NO_HUD")) {
-    if (G.focus == F_OVERVIEW && (!G.map_tick || G.g.tick - G.map_tick > 30)) {
-      hud_map_pixels(&G.g, G.map_px);
-      if (!G.map_tex.id) G.map_tex = cw_texture_from_pixels(GS_W, GS_W, G.map_px, &(cw_texture_desc){ 0 });
-      else cw_texture_update(G.map_tex, G.map_px);
-      G.map_tick = G.g.tick ? G.g.tick : 1;
-    }
+    /* the small map: in play, not under a panel, the campaign's map or its ending */
+    bool mini = G.focus <= F_MINI && !no_minimap;
+    if (mini) hud_mini_update(&G.g, G.quarter);
     tooltip();
-    hud_state hs = { .g = &G.g, .ui = &G.ui, .serif = serif, .sans = sans, .bar_focus = G.focus == F_BAR, .overview = G.focus == F_OVERVIEW,
+    hud_state hs = { .g = &G.g, .ui = &G.ui, .serif = serif, .sans = sans, .bar_focus = G.focus == F_BAR, .mini = mini, .mini_focus = G.focus == F_MINI,
                      .power = G.power, .placing = G.placing, .levelling = G.levelling, .campaign = gc_world() >= 0, .round = G.focus >= F_ROUND, .over = G.over_t > 0, .level = G.level, .rival = G.has_rival ? &G.rival : NULL,
                      .banner = G.banner, .banner2 = G.banner2, .banner_a = G.banner_a, .guard = G.guard, .point = G.hint == GS_HINT_BRIDGE,
                      .acts = { G.raise, G.lower, G.bar, G.poi }, .item = G.item, .map_x = G.map_x, .map_z = G.map_z, .hint = held_hint(), .warn = G.warn, .warn_a = G.warn_a,
-                     .tip1 = G.tip1[0] ? G.tip1 : NULL, .tip2 = G.tip2[0] ? G.tip2 : NULL, .tip_x = G.tip_x, .tip_y = G.tip_y, .map = G.map_tex, .dt = dt };
+                     .tip1 = G.tip1[0] ? G.tip1 : NULL, .tip2 = G.tip2[0] ? G.tip2 : NULL, .tip_x = G.tip_x, .tip_y = G.tip_y, .dt = dt };
     if (G.focus >= F_CHART) hs.campaign = true; /* (none of the hud) */
     cw_r2d_begin(NULL);
     hud_draw(&hs);
@@ -988,7 +986,7 @@ static void bot_filter(cw_raw_input *in, uint64_t frame, void *u) {
     }
     return;
   }
-  if (G.focus == F_BAR || G.focus == F_OVERVIEW) { TAP(CW_PAD_EAST); return; } /* (back to the land: the bar button goes on to the map) */
+  if (G.focus == F_BAR || G.focus == F_MINI) { TAP(CW_PAD_EAST); return; } /* (back to the land: the bar button goes on to the map) */
   if (!got || (o.kind != GS_DO_SHAPE && o.kind != GS_DO_POWER)) return;
   float dx = (float)o.px - G.cur_x, dz = (float)o.pz - G.cur_z;
   if (fabsf(dx) > 0.35f || fabsf(dz) > 0.35f) {
@@ -1184,6 +1182,7 @@ static void cmd_part(int argc, const char **argv, cw_reply *r) {
   bool on = argc > 2 && atoi(argv[2]);
   if (!strcmp(w, "ssao")) ps->ssao = on;
   else if (!strcmp(w, "prepass")) ps->depth_prepass = on;
+  else if (!strcmp(w, "minimap")) no_minimap = !on;
   else gv_part(w, on);
   cw_reply_printf(r, "{\"part\":%d}", on);
 }
@@ -1307,7 +1306,7 @@ static void init(void *u) {
   const char *mv[4] = { "move_left", "move_right", "move_up", "move_down" };
   for (int i = 0; i < 4; i++) G.mv[i] = cw_action_find(mv[i]);
   G.raise = cw_action_find("raise"), G.lower = cw_action_find("lower"), G.bar = cw_action_find("bar"), G.poi = cw_action_find("poi");
-  G.view_out = cw_action_find("zoom_out"), G.view_in = cw_action_find("zoom_in"), G.map = cw_action_find("map");
+  G.view_out = cw_action_find("zoom_out"), G.view_in = cw_action_find("zoom_in");
   serif = cw_font_load("fonts/Cinzel.ttf", &(cw_font_desc){ .sdf_padding = 8 });
   sans = cw_ui_font_sans();
   cw_prompt_set_font(sans);
@@ -1341,6 +1340,7 @@ static void init(void *u) {
   cw_debug_field("game.tiers", G.d_tiers, CW_DBG_I32, GS_TIERS + 1);
   cw_debug_f32("cursor.fx", &G.d_cur_x);
   cw_debug_f32("cursor.fz", &G.d_cur_z);
+  cw_debug_i32("game.shaped_mine", &G.d_shaped_mine);
   cw_debug_f32("ui.map_x", &G.map_x);
   cw_debug_f32("ui.map_z", &G.map_z);
   cw_debug_f32("rival.x", &G.d_hand_x);

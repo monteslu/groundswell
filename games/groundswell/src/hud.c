@@ -218,7 +218,7 @@ static void bar(const hud_state *h) {
                        : h->item == HUD_MODE3 ? "walkers go to the rally flag"
                        : h->item == HUD_FLAG  ? "place it: the next press plants it on the map"
                        : h->item == HUD_LEVEL ? "makes the ground under the cursor level"
-                                              : "the whole world at a glance";
+                                              : "the small map: pick a place and go there";
     cw_rect r = item_rect(h->item);
     float w1 = cw_font_measure(h->serif, name, &(cw_text_style){ .size = 32 }).width, w2 = cw_font_measure(h->sans, what, &(cw_text_style){ .size = 22 }).width;
     float cx = r.x + r.w * 0.5f, tw = fmaxf(380, fmaxf(w1, w2) + 56); /* (never narrower than what it says) */
@@ -293,7 +293,6 @@ static void balance(const hud_state *h) {
 static float HINT_LEFT = 1920; /* the hint's left edge on the line over the bar, 1920 when there is none there */
 static void hint(const hud_state *h) {
   HINT_LEFT = 1920;
-  if (h->overview) return;
   if (h->hint) {
     cw_vec2 sz = cw_prompt_text_size(h->sans, h->hint, -1, 34);
     float w = sz.x + 64, x = 960 - w * 0.5f, y = BAR_Y - (h->bar_focus ? 214 : 88);
@@ -312,7 +311,7 @@ static void hint(const hud_state *h) {
 
 static void tooltip(const hud_state *h) {
   /* what is under the cursor, in the corner over the bar: never over the people it speaks of */
-  if (!h->tip1 || h->overview || h->bar_focus) return;
+  if (!h->tip1 || h->mini_focus || h->bar_focus) return;
   float w1 = cw_font_measure(h->serif, h->tip1, &(cw_text_style){ .size = 30 }).width;
   float w2 = h->tip2 ? cw_font_measure(h->sans, h->tip2, &(cw_text_style){ .size = 24 }).width : 0;
   float w = fmaxf(w1, w2) + 44, hh = h->tip2 ? 92 : 58, x = 24, y = BAR_Y - 18 - hh;
@@ -324,7 +323,7 @@ static void tooltip(const hud_state *h) {
 
 /* what the walkers near the cursor are doing, a small mark over each head */
 static void intents(const hud_state *h) {
-  if (h->overview || h->round) return;
+  if (h->round) return;
   const gs_world *g = h->g;
   /* homes that are full, their people with nowhere to go: a mark over the roof */
   int marks = 0;
@@ -356,126 +355,204 @@ static void intents(const hud_state *h) {
   }
 }
 
-/* ── the overview ────────────────────────────────────────────────────── */
-#define MAP_X 460.0f
-#define MAP_Y 80.0f
-#define MAP_S 860.0f
-bool hud_map_at(float x, float y, float *tx, float *tz) {
-  if (x < MAP_X || y < MAP_Y || x > MAP_X + MAP_S || y > MAP_Y + MAP_S) return false;
-  *tx = (x - MAP_X) / MAP_S * GS_W, *tz = (y - MAP_Y) / MAP_S * GS_W;
+/* ── the small map ───────────────────────────────────────────────────── */
+/* The whole world in the corner under the controls, turned the way the view looks (so the stick's right is its right)
+ * and a little flattened as the view flattens the ground: a lozenge. One texture holds the land, the sea, whose ground
+ * is whose, the homes and the people; a few rows of it are made again each frame, and it goes to the GPU when a pass
+ * over it is done (about twice a second). Over it, drawn each frame: what the view sees (a frame), the rally flag, the
+ * hill once it is called, and with the focus on it the cursor that raise goes to. */
+#define MM_TW 384
+#define MM_TH 300
+#define MM_SQ ((float)MM_TH / (float)MM_TW) /* how flat it lies */
+#define MM_HALF 181.02f                     /* tiles from the middle of the world to a corner */
+#define MM_HW 165.0f                        /* half its width on the canvas, at rest */
+#define MM_GROW 0.45f                       /* how much bigger with the focus on it */
+#define MM_RIGHT 1884.0f
+#define MM_ROWS 12                          /* rows made again a frame */
+static struct {
+  uint8_t land[MM_TW * MM_TH * 4], px[MM_TW * MM_TH * 4];
+  cw_texture tex;
+  int row, quarter;
+  uint32_t tick;
+  bool made;
+  /* where it was last drawn (a tap is read against it) */
+  float cx, cy, hw, grow;
+  bool shown;
+} MM;
+static void mm_dirs(int quarter, float *rx, float *rz, float *fx, float *fz) {
+  float yaw = 0.78539816f + (float)quarter * 1.57079633f;
+  *fx = -sinf(yaw), *fz = -cosf(yaw);
+  *rx = -*fz, *rz = *fx;
+}
+/* a tile's colour on it: the sea by its depth (and thin, so the world shows through), the shore, the land by its
+ * height and lit from one side, tinted with its people's colour where it is somebody's */
+static void mm_tile(const gs_world *g, int x, int z, uint8_t *p) {
+  float gr = g->gr[z][x], w = g->w[z][x], r, gg, b, a;
+  if (w > 0.1f) {
+    float k = fminf(1, w / 2.5f);
+    r = 0.20f - 0.12f * k, gg = 0.44f - 0.22f * k, b = 0.62f - 0.18f * k, a = 0.54f;
+  } else {
+    a = 0.92f;
+    if (gr < 1.2f) r = 0.80f, gg = 0.73f, b = 0.52f;
+    else {
+      float k = fminf(1, (gr - 1) / 9.0f);
+      r = 0.30f + 0.46f * k, gg = 0.52f + 0.16f * k, b = 0.20f + 0.46f * k;
+      if (gr > 9.5f) r = gg = b = 0.94f;
+    }
+    float d = x > 0 && z > 0 ? gr - g->gr[z - 1][x - 1] : 0, lit = 1 + 0.16f * fmaxf(-1, fminf(1, d));
+    r *= lit, gg *= lit, b *= lit;
+    int c = g->claim[z][x];
+    if (c) {
+      const cw_color *t = &TEAM[g->st[c - 1].faction];
+      r = r * 0.62f + t->r * 0.38f, gg = gg * 0.62f + t->g * 0.38f, b = b * 0.62f + t->b * 0.38f;
+    }
+  }
+  /* its rim fades out: a soft edge */
+  int e = x < z ? x : z, e2 = GS_W - 1 - (x > z ? x : z);
+  if (e2 < e) e = e2;
+  if (e < 4) a *= ((float)e + 0.5f) / 4.5f;
+  p[0] = (uint8_t)(255 * fminf(1, r)), p[1] = (uint8_t)(255 * fminf(1, gg)), p[2] = (uint8_t)(255 * fminf(1, b)), p[3] = (uint8_t)(255 * a);
+}
+static void mm_rows(const gs_world *g, int from, int n) {
+  float rx, rz, fx, fz;
+  mm_dirs(MM.quarter, &rx, &rz, &fx, &fz);
+  for (int j = from; j < from + n && j < MM_TH; j++) {
+    float v = ((float)j + 0.5f - MM_TH * 0.5f) / (MM_TH * 0.5f) * MM_HALF;
+    for (int i = 0; i < MM_TW; i++) {
+      float u = ((float)i + 0.5f - MM_TW * 0.5f) / (MM_TW * 0.5f) * MM_HALF;
+      int x = (int)floorf(GS_MID + rx * u - fx * v), z = (int)floorf(GS_MID + rz * u - fz * v);
+      uint8_t *p = MM.land + (j * MM_TW + i) * 4;
+      if (x < 0 || z < 0 || x >= GS_W || z >= GS_W) p[0] = p[1] = p[2] = p[3] = 0;
+      else mm_tile(g, x, z, p);
+    }
+  }
+}
+/* a tile on the texture */
+static void mm_texel(float tx, float tz, float *i, float *j) {
+  float rx, rz, fx, fz;
+  mm_dirs(MM.quarter, &rx, &rz, &fx, &fz);
+  float dx = tx - GS_MID, dz = tz - GS_MID;
+  *i = MM_TW * 0.5f + (dx * rx + dz * rz) / MM_HALF * MM_TW * 0.5f, *j = MM_TH * 0.5f - (dx * fx + dz * fz) / MM_HALF * MM_TH * 0.5f;
+}
+/* a round mark: its colour, and a dark rim round it (rim texels wide) */
+static void mm_dot(float ci, float cj, float r, float rim, cw_color k) {
+  float ro = r + rim;
+  for (int j = (int)floorf(cj - ro); j <= (int)ceilf(cj + ro); j++)
+    for (int i = (int)floorf(ci - ro); i <= (int)ceilf(ci + ro); i++) {
+      if (i < 0 || j < 0 || i >= MM_TW || j >= MM_TH) continue;
+      float dx = (float)i + 0.5f - ci, dy = (float)j + 0.5f - cj, d = sqrtf(dx * dx + dy * dy);
+      if (d > ro) continue;
+      uint8_t *p = MM.px + (j * MM_TW + i) * 4;
+      if (d <= r) p[0] = (uint8_t)(255 * k.r), p[1] = (uint8_t)(255 * k.g), p[2] = (uint8_t)(255 * k.b), p[3] = 255;
+      else p[0] = (uint8_t)(p[0] * 0.3f), p[1] = (uint8_t)(p[1] * 0.3f), p[2] = (uint8_t)(p[2] * 0.3f), p[3] = p[3] > 215 ? p[3] : 215;
+    }
+}
+/* the land's pass is done: the homes and the people over it (the people first: a home is the bigger mark), and to the GPU */
+static void mm_finish(const gs_world *g) {
+  memcpy(MM.px, MM.land, sizeof MM.px);
+  float i, j;
+  for (int n = 0; n < g->nwk; n++) {
+    const gs_walker *w = &g->wk[n];
+    if (!w->alive) continue;
+    mm_texel(w->x, w->z, &i, &j);
+    mm_dot(i, j, 1.3f, 0, w->faction ? rgba(1.0f, 0.66f, 0.58f, 1) : rgba(0.72f, 0.86f, 1.0f, 1));
+  }
+  for (int n = 0; n < g->nst; n++) {
+    const gs_settle *s = &g->st[n];
+    if (!s->alive) continue;
+    mm_texel((float)s->tx + 0.5f, (float)s->tz + 0.5f, &i, &j);
+    mm_dot(i, j, 1.8f + 0.45f * (float)s->tier, 0.9f, TEAM[s->faction]);
+  }
+  if (!MM.tex.id) MM.tex = cw_texture_from_pixels(MM_TW, MM_TH, MM.px, &(cw_texture_desc){ .standalone = true });
+  else cw_texture_update(MM.tex, MM.px);
+}
+void hud_mini_update(const gs_world *g, int quarter) {
+  if (!MM.made || quarter != MM.quarter || g->tick < MM.tick) { /* (the first of a world: all of it at once) */
+    MM.quarter = quarter, MM.made = true, MM.row = 0;
+    mm_rows(g, 0, MM_TH);
+    mm_finish(g);
+  } else {
+    mm_rows(g, MM.row, MM_ROWS);
+    MM.row += MM_ROWS;
+    if (MM.row >= MM_TH) MM.row = 0, mm_finish(g);
+  }
+  MM.tick = g->tick;
+}
+static cw_vec2 mm_pt(float tx, float tz) {
+  float rx, rz, fx, fz, s = MM.hw / MM_HALF;
+  mm_dirs(MM.quarter, &rx, &rz, &fx, &fz);
+  float dx = tx - GS_MID, dz = tz - GS_MID;
+  return cw_v2(MM.cx + (dx * rx + dz * rz) * s, MM.cy - (dx * fx + dz * fz) * s * MM_SQ);
+}
+bool hud_mini_at(float x, float y, float *tx, float *tz) {
+  if (!MM.shown) return false;
+  float rx, rz, fx, fz, s = MM.hw / MM_HALF;
+  mm_dirs(MM.quarter, &rx, &rz, &fx, &fz);
+  float u = (x - MM.cx) / s, v = (y - MM.cy) / (s * MM_SQ);
+  float px = GS_MID + rx * u - fx * v, pz = GS_MID + rz * u - fz * v;
+  if (px < 0 || pz < 0 || px > GS_W || pz > GS_W) return false;
+  *tx = fminf(fmaxf(px, 1), GS_W - 1), *tz = fminf(fmaxf(pz, 1), GS_W - 1);
   return true;
 }
-static cw_vec2 map_pt(float tx, float tz) { return cw_v2(MAP_X + tx / GS_W * MAP_S, MAP_Y + tz / GS_W * MAP_S); }
-/* a panel the world shows through, its edge soft: a few rounded shadows, each a little wider and fainter */
-static void soft_panel(float x, float y, float w, float hh, float r, float a) {
-  for (int i = 5; i >= 1; i--) {
-    float e = (float)i * 5;
-    cw_r2d_round_rect(cw_rect_make(x - e, y - e, w + 2 * e, hh + 2 * e), r + e, 0, rgba(0.03f, 0.04f, 0.07f, 0.07f));
-  }
-  cw_r2d_round_rect(cw_rect_make(x, y, w, hh), r, 0, rgba(0.04f, 0.05f, 0.08f, a));
-  cw_r2d_round_rect_lines(cw_rect_make(x, y, w, hh), r, 2, 0, rgba(1, 0.92f, 0.75f, 0.30f));
+/* the lozenge, e canvas pixels wider all round */
+static void mm_lozenge(float e, cw_vec2 q[4]) {
+  float hw = MM.hw + e, hh = MM.hw * MM_SQ + e * MM_SQ;
+  q[0] = cw_v2(MM.cx, MM.cy - hh), q[1] = cw_v2(MM.cx + hw, MM.cy), q[2] = cw_v2(MM.cx, MM.cy + hh), q[3] = cw_v2(MM.cx - hw, MM.cy);
 }
-/* the overview: the whole world at a glance, the land showing through it; homes and people by whose, the hill, where
- * the view is (a frame) and the map's own cursor (raise goes there) */
-static void overview(const hud_state *h) {
+static void minimap(const hud_state *h) {
   const gs_world *g = h->g;
-  soft_panel(MAP_X - 16, MAP_Y - 16, MAP_S + 32, MAP_S + 32, 20, 0.22f);
-  cw_r2d_sprite(&(cw_sprite){ .texture = h->map, .pos = cw_v2(MAP_X, MAP_Y), .size = cw_v2(MAP_S, MAP_S), .color = rgba(1, 1, 1, 0.68f) });
-  for (int i = 0; i < g->nst; i++) {
-    const gs_settle *s = &g->st[i];
-    if (!s->alive) continue;
-    cw_vec2 c = map_pt((float)s->tx + 0.5f, (float)s->tz + 0.5f);
-    cw_color k = TEAM[s->faction];
-    cw_r2d_circle(c, 3.0f + (float)s->tier * 1.1f, 0, rgba(0, 0, 0, 0.6f));
-    cw_r2d_circle(c, 2.0f + (float)s->tier * 1.1f, 0, k);
-  }
-  for (int i = 0; i < g->nwk; i++) {
-    const gs_walker *w = &g->wk[i];
-    if (!w->alive) continue;
-    cw_vec2 c = map_pt(w->x, w->z);
-    cw_r2d_rect(cw_rect_make(c.x - 1.5f, c.y - 1.5f, 3, 3), rgba(TEAM[w->faction].r, TEAM[w->faction].g, TEAM[w->faction].b, 0.9f));
-  }
-  for (int f = 0; f < GS_FACTIONS; f++)
-    if (g->flag_set[f]) pic_flag(map_pt((float)g->flag_x[f] + 0.5f, (float)g->flag_z[f] + 0.5f), 34, f ? TEAM[1] : GOLD);
-  if (g->phase >= GS_OMEN) cw_r2d_circle_lines(map_pt(GS_MID, GS_MID), 34 + 6 * sinf((float)g->tick * 0.05f), 4, 0, GOLD);
-  else if (g->phase == GS_PLAYING) cw_r2d_circle_lines(map_pt(GS_MID, GS_MID), 30, 2, 0, rgba(1, 0.85f, 0.5f, 0.45f)); /* (where the hill would rise, were it called) */
-  if (h->rival && h->ui->hand) {
-    cw_vec2 p = map_pt(h->rival->x, h->rival->z);
-    cw_r2d_circle(p, 18, 0, rgba(0.05f, 0.03f, 0.03f, 0.85f));
-    pic_hand(p, 28, TEAM[1]);
-  }
-  /* where the view looks, a diamond turned with it, and the map's own cursor */
-  cw_vec2 v = map_pt(h->ui->cam_x, h->ui->cam_z);
-  float yw = 0.7853982f + (float)h->ui->quarter * 1.5707963f, rx = 15.0f * h->ui->zoom / GS_W * MAP_S, rz = 10.0f * h->ui->zoom / GS_W * MAP_S;
+  /* it grows with the focus on it, and goes while a banner has the middle of the screen */
+  MM.grow += ((h->mini_focus ? 1.0f : 0.0f) - MM.grow) * fminf(1, h->dt * 10);
+  float ba = h->banner && h->banner_a > 0 ? fminf(1, fminf(h->banner_a, (7.0f - h->banner_a) * 1.5f)) : 0;
+  float a = 1 - fmaxf(0, fminf(1, ba * 1.5f));
+  MM.shown = a > 0.5f && MM.tex.id;
+  if (a <= 0.01f || !MM.tex.id) return;
+  MM.hw = MM_HW * (1 + MM_GROW * MM.grow);
+  MM.cx = MM_RIGHT - MM.hw, MM.cy = (cw_shell_prompts_shown() ? 150.0f : 30.0f) + MM.hw * MM_SQ;
   cw_vec2 q[4];
-  for (int i = 0; i < 4; i++) {
-    float ax = (i == 0 || i == 3 ? -1 : 1) * rx, az = (i < 2 ? -1 : 1) * rz;
-    q[i] = cw_v2(v.x + cosf(yw) * ax + sinf(yw) * az, v.y - sinf(yw) * ax + cosf(yw) * az);
+  for (int i = 4; i >= 1; i--) mm_lozenge((float)i * 5, q), cw_r2d_polygon(q, 4, rgba(0.03f, 0.04f, 0.07f, 0.07f * a));
+  mm_lozenge(3, q);
+  cw_r2d_polygon(q, 4, rgba(0.04f, 0.05f, 0.08f, (0.30f + 0.20f * MM.grow) * a));
+  cw_r2d_sprite(&(cw_sprite){ .texture = MM.tex, .pos = cw_v2(MM.cx - MM.hw, MM.cy - MM.hw * MM_SQ), .size = cw_v2(MM.hw * 2, MM.hw * MM_SQ * 2), .color = rgba(1, 1, 1, a) });
+  cw_r2d_polyline(q, 4, 1.5f + 1.5f * MM.grow, true, rgba(1, 0.92f - 0.12f * MM.grow, 0.75f - 0.40f * MM.grow, (0.30f + 0.65f * MM.grow) * a));
+  /* the hill, once it is called: a ring that swells and eases */
+  if (g->phase >= GS_OMEN && g->phase < GS_OVER) {
+    cw_vec2 c = mm_pt(GS_MID, GS_MID);
+    float r = 9 + 2.5f * sinf((float)g->tick * 0.05f);
+    cw_r2d_circle_lines(c, r + 1, 5, 0, rgba(0, 0, 0, 0.45f * a)), cw_r2d_circle_lines(c, r, 2.5f, 0, rgba(GOLD.r, GOLD.g, GOLD.b, a));
   }
-  cw_r2d_polyline(q, 4, 5.5f, true, rgba(0, 0, 0, 0.45f));
-  cw_r2d_polyline(q, 4, 2.5f, true, rgba(1, 1, 1, 0.9f));
-  cw_vec2 m = map_pt(h->map_x, h->map_z);
-  cw_r2d_circle_lines(m, 12, 3, 0, GOLD);
-  cw_r2d_line(cw_v2(m.x - 20, m.y), cw_v2(m.x - 8, m.y), 2, GOLD), cw_r2d_line(cw_v2(m.x + 8, m.y), cw_v2(m.x + 20, m.y), 2, GOLD);
-  cw_r2d_line(cw_v2(m.x, m.y - 20), cw_v2(m.x, m.y - 8), 2, GOLD), cw_r2d_line(cw_v2(m.x, m.y + 8), cw_v2(m.x, m.y + 20), 2, GOLD);
-  /* what it shows, and the buttons, in a panel of their own to the left */
-  soft_panel(40, 80, 380, h->rival ? 470 : 430, 18, 0.62f);
-  text(h->serif, "The world", 64, 96, 48, INK, CW_ALIGN_LEFT);
-  static const char *const LINES[] = { "{raise} go there", "{lower} or {bar} back" };
-  for (int i = 0; i < 2; i++) cw_prompt_text(h->sans, LINES[i], -1, cw_v2(64, 170 + (float)i * 46), 28, INK, CW_ALIGN_LEFT);
-  for (int f = 0; f < GS_FACTIONS; f++) {
-    float y = 284 + (float)f * 40;
-    cw_r2d_circle(cw_v2(78, y + 14), 10, 0, rgba(0, 0, 0, 0.6f)), cw_r2d_circle(cw_v2(78, y + 14), 8, 0, TEAM[f]);
-    cw_r2d_rect(cw_rect_make(98, y + 12, 4, 4), TEAM[f]), cw_r2d_rect(cw_rect_make(106, y + 16, 4, 4), TEAM[f]);
-    text(h->sans, f ? "the rival's homes, people" : "your homes, people", 120, y, 24, INK, CW_ALIGN_LEFT);
+  if (g->flag_set[0]) pic_flag(mm_pt((float)g->flag_x[0] + 0.5f, (float)g->flag_z[0] + 0.5f), 20, rgba(GOLD.r, GOLD.g, GOLD.b, a));
+  /* what the view sees now: the map lies as the view does, so a plain frame */
+  cw_vec2 v = mm_pt(h->ui->cam_x, h->ui->cam_z);
+  float s = MM.hw / MM_HALF, fw = fmaxf(7, 15.0f * h->ui->zoom * s), fh = fmaxf(5, 10.0f * h->ui->zoom * s * MM_SQ);
+  cw_r2d_rect_lines(cw_rect_make(v.x - fw - 1.5f, v.y - fh - 1.5f, fw * 2 + 3, fh * 2 + 3), 4.5f, rgba(0, 0, 0, 0.40f * a));
+  cw_r2d_rect_lines(cw_rect_make(v.x - fw, v.y - fh, fw * 2, fh * 2), 2, rgba(1, 1, 1, 0.95f * a));
+  /* with the focus on it: the cursor raise goes to */
+  if (MM.grow > 0.3f) {
+    cw_vec2 m = mm_pt(h->map_x, h->map_z);
+    cw_color k = rgba(GOLD.r, GOLD.g, GOLD.b, MM.grow * a), d = rgba(0, 0, 0, 0.5f * MM.grow * a);
+    /* what the view will see from there (it stops short of the world's rim, as the view does) */
+    cw_vec2 l = mm_pt(fminf(fmaxf(h->map_x, 8), GS_W - 8), fminf(fmaxf(h->map_z, 8), GS_W - 8));
+    cw_r2d_rect_lines(cw_rect_make(l.x - fw - 1.5f, l.y - fh - 1.5f, fw * 2 + 3, fh * 2 + 3), 4.5f, rgba(0, 0, 0, 0.35f * MM.grow * a));
+    cw_r2d_rect_lines(cw_rect_make(l.x - fw, l.y - fh, fw * 2, fh * 2), 2, k);
+    cw_r2d_circle_lines(m, 5, 5, 0, d), cw_r2d_circle_lines(m, 5, 2.5f, 0, k);
   }
-  cw_r2d_circle_lines(cw_v2(78, 378), 11, 2, 0, g->phase >= GS_OMEN ? GOLD : rgba(1, 0.85f, 0.5f, 0.7f));
-  text(h->sans, g->phase >= GS_OMEN ? "the hill: the last battle" : "where the hill would rise", 120, 364, 24, INK, CW_ALIGN_LEFT);
-  cw_r2d_polyline((cw_vec2[4]){ { 66, 410 }, { 90, 404 }, { 92, 424 }, { 68, 430 } }, 4, 2.5f, true, rgba(1, 1, 1, 0.9f));
-  text(h->sans, "what you see now", 120, 404, 24, INK, CW_ALIGN_LEFT);
-  if (h->rival) pic_hand(cw_v2(78, 458), 24, TEAM[1]), text(h->sans, "the rival's hand", 120, 444, 24, INK, CW_ALIGN_LEFT);
-}
-
-void hud_map_pixels(const gs_world *g, uint8_t *px) {
-  for (int z = 0; z < GS_W; z++)
-    for (int x = 0; x < GS_W; x++) {
-      uint8_t *p = px + (z * GS_W + x) * 4;
-      float gr = g->gr[z][x], w = g->w[z][x];
-      float r, gg, b;
-      if (w > 0.1f) {
-        float k = fminf(1, w / 2.5f);
-        r = 0.28f - 0.2f * k, gg = 0.58f - 0.32f * k, b = 0.74f - 0.2f * k;
-      } else if (gr < 1.2f) r = 0.78f, gg = 0.70f, b = 0.48f;
-      else {
-        float k = fminf(1, (gr - 1) / 9.0f);
-        r = 0.26f + 0.5f * k, gg = 0.48f + 0.2f * k, b = 0.16f + 0.5f * k;
-        if (gr > 9.5f) r = gg = b = 0.94f;
-        /* light from the north-west, so the hills stand out */
-        float dx = x > 0 && z > 0 ? gr - g->gr[z - 1][x - 1] : 0;
-        float lit = 1 + 0.14f * fmaxf(-1, fminf(1, dx));
-        r *= lit, gg *= lit, b *= lit;
-      }
-      int c = g->claim[z][x];
-      if (c) {
-        bool mine = g->st[c - 1].faction == 0;
-        r = r * 0.6f + (mine ? 0.35f : 0.42f), gg = gg * 0.6f + (mine ? 0.28f : 0.14f), b = b * 0.6f + (mine ? 0.10f : 0.10f);
-      }
-      p[0] = (uint8_t)(255 * fminf(1, r)), p[1] = (uint8_t)(255 * fminf(1, gg)), p[2] = (uint8_t)(255 * fminf(1, b)), p[3] = 255;
-    }
 }
 
 /* ── the controls, in a row ──────────────────────────────────────────── */
 /* each face button's glyph (the one to press solid) with what it does now; whichever is down turns gold */
 static void pad_row(const hud_state *h) {
-  const char *says[4] = { h->power >= 0 && !h->bar_focus ? "cast" : h->placing ? "plant" : h->levelling ? "level" : h->bar_focus ? "use" : "raise", (h->power >= 0 && !h->bar_focus) || h->placing ? "cancel" : h->levelling ? "done" : h->bar_focus ? "back" : "lower",
-                          h->bar_focus ? "map" : "bar", "next" };
+  bool field = !h->bar_focus && !h->mini_focus;
+  const char *says[4] = { h->mini_focus ? "go" : h->power >= 0 && field ? "cast" : h->placing ? "plant" : h->levelling ? "level" : h->bar_focus ? "use" : "raise",
+                          h->mini_focus ? "back" : (h->power >= 0 && field) || h->placing ? "cancel" : h->levelling ? "done" : h->bar_focus ? "back" : "lower",
+                          h->mini_focus ? "land" : h->bar_focus ? "map" : "bar", "next" };
   const float G = 46, T = 28, H = 112;
   float w = 28;
   for (int i = 0; i < 4; i++) w += cw_prompt_action_size(h->acts[i], 0, G).x + 10 + cw_font_measure(h->sans, says[i], &(cw_text_style){ .size = T }).width + 26;
   float x = 1896 - w, y = 24;
   panel(x, y, w, H, 18);
   x += 20;
-  cw_prompt_text(h->sans, "{zoom_out} out  {zoom_in} in   {map} map   {pause} pause", 0, cw_v2(x + 4, y + 68), T, INK, CW_ALIGN_LEFT);
+  cw_prompt_text(h->sans, "{zoom_out} out  {zoom_in} in   {pause} pause", 0, cw_v2(x + 4, y + 68), T, INK, CW_ALIGN_LEFT);
   for (int i = 0; i < 4; i++) {
     bool down = cw_action_pressed(0, h->acts[i]);
     cw_vec2 sz = cw_prompt_action(h->acts[i], 0, cw_v2(x, y + 9), G, down ? GOLD : rgba(1, 1, 1, 1));
@@ -584,13 +661,14 @@ static void round_panel(const hud_state *h) {
 void hud_draw(const hud_state *h) {
   if (h->round) { if (!h->campaign) round_panel(h); return; }
   intents(h);
-  if (h->overview) { overview(h); return; }
   marks(h);
   counts(h);
   if (GS_MATCH) balance(h);
   bar(h);
   hint(h);
   tooltip(h);
+  if (h->mini) minimap(h);
+  else MM.shown = false;
   banner(h);
   /* the controls, at the top right, unless the player turned them off (Settings, Show controls); the hints stay */
   if (cw_shell_prompts_shown()) pad_row(h);

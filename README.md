@@ -5,18 +5,18 @@ anyone an order. You raise and lower the land, and your people find the flat gro
 fields, and spread. Plant the rally flag and they come to it. Across the sea another god is doing the same for its own
 people, and the world is not big enough for both.
 
-![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/called-1.jpg)
+![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/corner-1.jpg)
 
 | | |
 |---|---|
-| ![Close: the people of a homestead dance on their green](games/groundswell/art/called-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/called-3.jpg) |
-| ![The last battle: two peoples meet in ranks on the hill in the middle of the world](games/groundswell/art/called-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/called-5.jpg) |
+| ![Close: the people of a homestead dance on their green](games/groundswell/art/corner-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/corner-3.jpg) |
+| ![The last battle: two peoples meet in ranks on the hill in the middle of the world](games/groundswell/art/corner-4.jpg) | ![The small map with the focus on it: its cursor and the frame the view will go to](games/groundswell/art/corner-5.jpg) |
 
 | | |
 |---|---|
-| ![The Firemount: lava runs down a new mountain to the sea, and the woods burn](games/groundswell/art/called-power-3.jpg) | ![The Great Tide: the sea comes in over the low land and its homes](games/groundswell/art/called-power-4.jpg) |
-| ![The Landbreak: the ground torn open under a town](games/groundswell/art/called-power-1.jpg) | ![The Mire: homes going under in a bog](games/groundswell/art/called-power-2.jpg) |
-| ![The Champion: one of the enemy made a hero, sword alight, at a castle gate](games/groundswell/art/called-power-5.jpg) | ![The Call: the hill at the heart of the sea heaves up early](games/groundswell/art/called-power-6.jpg) |
+| ![The Firemount: lava runs down a new mountain to the sea, and the woods burn](games/groundswell/art/corner-power-3.jpg) | ![The Great Tide: the sea comes in over the low land and its homes](games/groundswell/art/corner-power-4.jpg) |
+| ![The Landbreak: the ground torn open under a town](games/groundswell/art/corner-power-1.jpg) | ![The Mire: homes going under in a bog](games/groundswell/art/corner-power-2.jpg) |
+| ![The Champion: one of the enemy made a hero, sword alight, at a castle gate](games/groundswell/art/corner-power-5.jpg) | ![The Call: the hill at the heart of the sea heaves up early](games/groundswell/art/corner-power-6.jpg) |
 
 It ships as one cart, `groundswell.wasc`: the same file runs on WebGPU where a host has it and on GL where it does
 not. It is played on a pad (a touch host draws one on screen).
@@ -28,11 +28,16 @@ not. It is played on a pad (a touch host draws one on screen).
 | d-pad or left stick | move the cursor (the view follows near the edges) |
 | A (hold) | raise the land, up to three levels a press |
 | B (hold) | lower the land |
-| X | goes round: the bottom bar (what your people should do, the powers, the rally flag, the Level tool), then the map of the whole world, then the land again; B comes back from either |
+| X | goes round: the bottom bar (what your people should do, the powers, the rally flag, the Level tool), then the small map, then the land again; B comes back from either |
 | Y | jump to the next place that matters (the flag, your leader, a battle, your homes) |
 | left shoulder, right shoulder | step the view out and in: close, normal, wide |
-| select | the map of the whole world: the stick moves its cursor, A takes the view there |
 | start | pause |
+
+The small map in the corner shows the whole world as you shape it: land and sea, your homes and people in blue, the
+rival's in red, the hill once it is called, and a frame round what you see now. It is the quick way to anywhere: X
+twice puts the focus on it, the stick runs its cursor across the world in about a second (a gold frame shows what you
+will see from there), and A takes the view there at once and gives you the land again. A tap or a click on it goes
+straight there.
 
 Your people settle flat ground. The flat tiles round a home at its own height are its fields, and the more fields a
 home has, the bigger it grows: a camp, a lodge, a homestead, a hall, and with a whole level square round it, a

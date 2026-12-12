@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.8.0
+
+- A small map of the whole world, always in view while you play: in the corner at the top right, under the controls. It
+  lies the way the view looks (so the stick's right is its right), a little flattened as the view flattens the
+  ground, and the world shows through its sea. It shows the land and the sea as you shape them, whose ground is whose,
+  your homes and people in blue and the rival's in red, your rally flag, the hill once it is called (a gold ring), and a
+  white frame round what the view sees now.
+- It is the quick way to anywhere. X goes round the three places the focus can be, the land, the bar and the small
+  map; with the focus on it the map grows by half and its rim turns gold, the world stays in view and slows as it does
+  for the bar, the cursor starts where the view is, and a gold frame shows what you will see from there. A takes the
+  view there at once and gives you the land again; B or X goes back. That press shapes nothing where it lands.
+- Its cursor is fast: from one corner of the world to the other in a second and a quarter (before, the big map's took
+  2.3 seconds to cross the world from side to side and 3.1 from corner to corner), and a short push is still a short
+  way. A whole jump over 160 tiles, X, X, the stick, A, takes one second from the first press (three presses); on
+  0.7.0's map the same took about 1.9.
+- A tap or a click on the small map takes the view there at once, from the land or the bar.
+- The big map in the middle of the screen is gone: the small one does its work without hiding the world, and two maps
+  were one too many. Select does nothing now: the way to the map is X, like the bar.
+- The small map is not drawn over the round's panel, the voyage's map, the ending or the pause menu, and it steps
+  aside while a banner has the middle of the screen. In the last battle it stays: it covers nothing of the battle's.
+- What it costs: one texture (384 by 300), a few rows of it made again each frame and sent to the GPU about twice a
+  second, drawn as one quad with a frame and a ring over it. Timed with it and without it, turn
+  about, in a town, in a full world from the wide view and in the last battle: about a hundredth of a millisecond a
+  frame on a Radeon RX 7600 on WebGPU and on GL alike (0.006 to 0.010 ms in the town and the full world; in the battle
+  the difference is lost in the fight's own changes), which is two or three hundredths on a Radeon 780M.
+- `tests/groundswell-pad.mjs` goes round the three, checks that the map's cursor starts at the view and covers over a
+  hundred tiles in three quarters of a second, times a whole jump (it must land where the cursor was, on the land,
+  within a second and a half of the first press), checks that the press that jumps raises nothing (and that the same
+  press on the land does), that a tap on the small map goes to that tile, and that select is no second way in.
+  `tests/groundswell-perf.mjs --minimap` times scenes with and without it, turn about.
+- New README pictures.
+
 ## 0.7.1 (patch)
 
 - Faster frames, with the same picture. On a Radeon 780M at 1080p a full world seen from the wide view, the dearest

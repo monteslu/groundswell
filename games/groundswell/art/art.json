@@ -5,11 +5,11 @@
   "logo": "logo.png",
   "title": "title.jpg",
   "screenshots": [
-    { "path": "called-1.jpg", "label": "A town by the shore: castles, tiled houses and the people at work in their fields" },
-    { "path": "called-2.jpg", "label": "Close: the people of a homestead in a ring on their green, the wash on the line" },
-    { "path": "called-4.jpg", "label": "The last battle: two peoples meet in ranks on a hill heaved up out of the sea" },
-    { "path": "called-power-3.jpg", "label": "The Firemount: a mountain heaves up under a town and lava runs down it to the sea" },
-    { "path": "called-power-4.jpg", "label": "The Great Tide: the sea over the low land" },
-    { "path": "called-power-1.jpg", "label": "The Landbreak: the ground torn open under a town" }
+    { "path": "corner-1.jpg", "label": "A town by the shore: castles, tiled houses and the people at work in their fields" },
+    { "path": "corner-2.jpg", "label": "Close: the people of a homestead in a ring on their green, the wash on the line" },
+    { "path": "corner-4.jpg", "label": "The last battle: two peoples meet in ranks on a hill heaved up out of the sea" },
+    { "path": "corner-power-3.jpg", "label": "The Firemount: a mountain heaves up under a town and lava runs down it to the sea" },
+    { "path": "corner-power-4.jpg", "label": "The Great Tide: the sea over the low land" },
+    { "path": "corner-power-1.jpg", "label": "The Landbreak: the ground torn open under a town" }
   ]
 }
