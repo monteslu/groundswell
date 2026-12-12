@@ -13,7 +13,7 @@
  *   Great Tide  the sea itself rises over all the lowest land in the world, yours and theirs, and drains away; the fields
  *               of the homes it took lie under wreckage till they are cleared. Its
  *               answer: live a level up, or ring the low homes with raised ground.
- *   The Call    the Groundswell comes early.
+ *   The Call    the Groundswell: a minute on the hill rises and everyone fights for it. It comes no other way.
  *
  * Every one gives warning (its omen) before it strikes, people run from what they see coming, and a people with
  * hardly anything left cannot be struck at all (GS_NO_MERCY): a match ends by fighting. */

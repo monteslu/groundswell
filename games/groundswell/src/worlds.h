@@ -57,7 +57,6 @@ typedef struct gw_world {
   uint32_t seed;
   uint8_t tools;
   uint8_t powers, theirs; /* a bit a power */
-  int rise;              /* seconds to the Groundswell */
   uint8_t homes[2];      /* homes each starts with, besides the first */
   int mana;              /* the player's, at the start */
   float pace;            /* the rival's hand: 1 its level's own, more is slower (0: 1) */

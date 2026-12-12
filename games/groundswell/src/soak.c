@@ -16,8 +16,9 @@
  *   --share p --then who   the last battle alone: both play to --at seconds, the hill rises, and as it begins the peoples are
  *              made p (0 to 1) the player's and the rest the rival's, and the player's hand is who's from then on (idle:
  *              nobody's; --rthen: the rival's)
- *   --lay w [--hold 1]   with it: the ground of the battle laid level, w points wide from one people to the other with the
+ *   --lay w [--hold 1|2]   with it: the ground of the battle laid level, w points wide from one people to the other with the
  *              sea on both sides (0: open ground), the same height all over; hold: the player's flag is planted where its host stands
+ *              (2: and the rival's behind where its host stands: both stand apart)
  * --rm, --pm: the rival's hand bent, and the player's (gs_manner: "war=420,odds=1.2")
  * --profile: the slowest tick and the mean, in milliseconds */
 #include <math.h>
@@ -128,7 +129,7 @@ static void bend(gs_manner *m, const char *s) {
     float v = (float)atof(eq + 1);
 #define BEND(k, t) if (!strncmp(p, #k "=", sizeof #k)) m->k = (t)v
     BEND(speed, float); BEND(press, int); BEND(rest, int); BEND(look, int); BEND(bridge, int); BEND(war, int); BEND(odds, float); BEND(fight, int); BEND(peace, int);
-    BEND(has, uint8_t); BEND(from, int); BEND(gap, int); BEND(gather, int); BEND(thrift, int);
+    BEND(has, uint8_t); BEND(from, int); BEND(gap, int); BEND(gather, int); BEND(thrift, int); BEND(call_from, int); BEND(patience, int); BEND(grace, int); BEND(call_odds, float);
   }
 }
 
@@ -194,6 +195,8 @@ int main(int argc, char **argv) {
   for (int k = 0; k < GS_POWERS; k++)
     if (!strcmp(scen, PW[k])) power = k;
   if (power >= 0) P.pw_at = R.pw_at = 1 << 30, hints.taught = 0xff; /* (nobody casts but the test) */
+  if (power >= 0) P.m.call_from = R.m.call_from = 0; /* (nor calls: the test does, --at) */
+  if (share >= 0) P.m.call_held = R.m.call_held = true; /* (they play as for a Call, but the test makes it, --at) */
   int dug = 0, t, clash_at = 0;
   bool shared = false, verbose = getenv("SOAK_CLASH") != NULL;
   float clash_mana[2] = { 0 };
@@ -226,7 +229,11 @@ int main(int argc, char **argv) {
       pl = rl = -1;
       gs_set_mode(g, 0, GS_MODE_SETTLE), gs_set_mode(g, 1, GS_MODE_SETTLE);
     }
-    if (share >= 0 && t == at * GS_TPS) g->rise_s = at;
+    if (share >= 0 && t == at * GS_TPS) { /* called, and the minute gone: by whichever god was putting mana by for it, which pays for it */
+      int by = R.pw_want == GS_P_CALL && (P.pw_want != GS_P_CALL || g->mana[1] > g->mana[0]) ? 1 : 0;
+      if (by || P.pw_want == GS_P_CALL) g->mana[by] = fmaxf(0, g->mana[by] - GS_POWER_PRICE[GS_P_CALL]);
+      g->rise_s = at, g->caller = (int8_t)by;
+    }
     if (share >= 0 && g->phase == GS_CLASH && !shared) {
       shared = true;
       /* the same people in all, shared out so (a band or a home at a time, what is over to the next) */
@@ -254,7 +261,11 @@ int main(int argc, char **argv) {
       if (rthen) { uint32_t r = R.rng; rl = level_of(rthen); if (rl >= 0) gs_god_init(&R, g, 1, (gs_level)rl), R.rng = r; }
     }
     if (shared && way >= 0) lay(g, way), way = -1;
-    if (shared && hold && t > clash_at + 5 * GS_TPS && clash_at) gs_set_flag(g, 0, (int)g->host[0].x, (int)g->host[0].z), gs_set_mode(g, 0, GS_MODE_FLAG), hold = 0;
+    if (shared && hold && t > clash_at + 5 * GS_TPS && clash_at) {
+      gs_set_flag(g, 0, (int)g->host[0].x, (int)g->host[0].z), gs_set_mode(g, 0, GS_MODE_FLAG);
+      if (hold == 2) gs_set_flag(g, 1, (int)(g->host[1].x - g->host[1].dx * 6), (int)(g->host[1].z - g->host[1].dz * 6)), gs_set_mode(g, 1, GS_MODE_FLAG); /* (both stand, apart) */
+      hold = 0;
+    }
     if (g->phase == GS_CLASH && !clash_at) clash_at = t;
     if (verbose && g->phase == GS_CLASH && t % (5 * GS_TPS) == 0)
       printf("{\"clash_t\":%d,\"pop\":[%d,%d],\"here\":[%d,%d],\"bands\":[%d,%d],\"fighting\":[%d,%d],\"high\":%.2f,\"room\":[%.1f,%.1f],\"press\":[%.2f,%.2f],\"mana\":[%.0f,%.0f],\"at\":[[%.1f,%.1f],[%.1f,%.1f]],\"shaped\":[%d,%d],\"top\":%d}\n", (t - clash_at) / GS_TPS, g->pop[0], g->pop[1], g->host[0].str, g->host[1].str, g->host[0].n, g->host[1].n, g->host[0].contact, g->host[1].contact, g->high, g->host[0].room, g->host[1].room, g->host[0].press, g->host[1].press, g->mana[0], g->mana[1], g->host[0].x, g->host[0].z, g->host[1].x, g->host[1].z, g->shaped_by[0], g->shaped_by[1], g->h[GS_MID][GS_MID]);
@@ -314,10 +325,10 @@ int main(int argc, char **argv) {
 #define C(f, p) g->casts[f][p]
 #define S(f, p) g->struck[f][p]
   printf("{\"end\":1,\"seed\":%u,\"player\":\"%s\",\"rival\":\"%s\",\"winner\":%d,\"seconds\":%d,\"over\":%d,\"taken\":[%d,%d],\"peak\":[%d,%d],\"clash_pop\":[%d,%d],\"max_tier\":%d,\"first_tier\":[%d,%d,%d,%d,%d],"
-         "\"hash\":%u,\"mana_full\":%.2f,\"met\":%d,\"clash\":%d,\"fought\":%.1f,\"met_after\":%.1f,\"left\":[%d,%d],\"clash_mana\":[%.0f,%.0f],\"hints\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d],\"casts\":[[%d,%d,%d,%d,%d,%d],[%d,%d,%d,%d,%d,%d]],\"struck\":[[%d,%d,%d,%d,%d],[%d,%d,%d,%d,%d]],\"worst_ms\":%.2f,\"mean_ms\":%.3f}\n",
+         "\"hash\":%u,\"mana_full\":%.2f,\"met\":%d,\"clash\":%d,\"fought\":%.1f,\"met_after\":%.1f,\"left\":[%d,%d],\"clash_mana\":[%.0f,%.0f],\"hints\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d],\"casts\":[[%d,%d,%d,%d,%d,%d],[%d,%d,%d,%d,%d,%d]],\"struck\":[[%d,%d,%d,%d,%d],[%d,%d,%d,%d,%d]],\"worst_ms\":%.2f,\"mean_ms\":%.3f,\"caller\":%d,\"called\":%d}\n",
          seed, player, rival, (int)g->winner, t / GS_TPS, g->phase == GS_OVER, g->taken_by[0], g->taken_by[1], (int)g->peak[0], (int)g->peak[1], clash_pop[0], clash_pop[1], max_tier, first_tier[1], first_tier[2], first_tier[3],
          first_tier[4], first_tier[5], gs_hash(g), live ? (double)full_mana / live : 0, met, clash_pop[0] > 0, clash_at ? (double)(t - clash_at) / GS_TPS : 0, g->met_t ? (double)(g->met_t - clash_at) / GS_TPS : 0, g->pop[0], g->pop[1], clash_mana[0], clash_mana[1], hint_s[0], hint_s[1], hint_s[2], hint_s[3], hint_s[4],
          hint_s[5], hint_s[6], hint_s[7], hint_s[8], hint_s[9], hint_s[10],
-         C(0, 0), C(0, 1), C(0, 2), C(0, 3), C(0, 4), C(0, 5), C(1, 0), C(1, 1), C(1, 2), C(1, 3), C(1, 4), C(1, 5), S(0, 0), S(0, 1), S(0, 2), S(0, 3), S(0, 4), S(1, 0), S(1, 1), S(1, 2), S(1, 3), S(1, 4), worst, live ? sum / live : 0);
+         C(0, 0), C(0, 1), C(0, 2), C(0, 3), C(0, 4), C(0, 5), C(1, 0), C(1, 1), C(1, 2), C(1, 3), C(1, 4), C(1, 5), S(0, 0), S(0, 1), S(0, 2), S(0, 3), S(0, 4), S(1, 0), S(1, 1), S(1, 2), S(1, 3), S(1, 4), worst, live ? sum / live : 0, (int)g->caller, g->rise_s ? g->rise_s - GS_CALL_T : -1);
   return 0;
 }

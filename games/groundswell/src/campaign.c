@@ -506,8 +506,9 @@ void gc_panel(const gs_world *g, cw_font serif, cw_font sans, bool over) {
     text(sans, C.open[0] ? C.open : w->story, 960, 436, 34, INK, CW_ALIGN_CENTER);
     cw_r2d_rect(cw_rect_make(760, 500, 400, 1.5f), rgba(1, 1, 1, 0.16f));
     text(sans, w->brings ? w->brings : w->foe, 960, 526, 30, w->brings ? INK : RED, CW_ALIGN_CENTER);
-    if (w->tools) snprintf(b, sizeof b, "Leave the rival no people, or be the stronger when the hill rises in %d minutes.", (w->rise + 30) / 60);
-    else snprintf(b, sizeof b, "Grow more people than the rival before the hill rises in %d minutes.", (w->rise + 30) / 60);
+    if (w->powers >> GS_P_CALL & 1) snprintf(b, sizeof b, "Leave the rival no people, or grow the stronger and cast The Call: the last battle comes.");
+    else if (w->tools) snprintf(b, sizeof b, "Leave the rival no people, or be the stronger when its god calls the last battle.");
+    else snprintf(b, sizeof b, "Grow more people than the rival before its god calls the last battle.");
     text(sans, b, 960, 578, 28, QUIET, CW_ALIGN_CENTER);
     cw_prompt_text(sans, "{raise} begin     {lower} back to the map", 0, cw_v2(960, 668), 44, INK, CW_ALIGN_CENTER);
     return;

@@ -55,10 +55,10 @@
 #define GS_ROOM 4          /* tiles between two homes, at least */
 #define GS_MIN_FIELDS 4    /* a home needs this many fields to be founded */
 #define GS_FAR 0xffff      /* a flow field's "no way there" */
-/* the Groundswell, in seconds: it is announced, it rises, everyone marches */
-#define GS_T_OMEN (14 * 60)
-#define GS_T_RISE (16 * 60)
-#define GS_T_CLASH (16 * 60 + 25)
+/* the Groundswell, in seconds: it comes only when a god casts The Call. A minute after the Call the hill rises, and it
+ * rises for so long before everyone marches */
+#define GS_CALL_T 60
+#define GS_RISE_T 25
 #define GS_MID (GS_W / 2) /* where it rises */
 
 typedef enum { GS_PLAYING, GS_OMEN, GS_RISING, GS_CLASH, GS_OVER } gs_phase;
@@ -180,7 +180,8 @@ typedef struct gs_world {
   uint8_t fire[GS_W][GS_W];     /* woods alight: the fire left in them, tenths of a second (high: it spreads) */
   uint16_t bore[GS_W][GS_W];    /* a tide's wave: ticks into it that it came by (0: not yet) */
   float sea, sea_was;           /* the sea's height (GS_SEA but for a tide), and a tick ago */
-  int32_t rise_s;               /* when the Groundswell rises (seconds) */
+  int32_t rise_s;               /* when the Groundswell rises (seconds; 0: nobody has called it) */
+  int8_t caller;                /* who called it (-1: nobody) */
   int32_t cast_t[GS_FACTIONS][GS_POWERS]; /* the tick each was last cast (0: never) */
   int casts[GS_FACTIONS][GS_POWERS], struck[GS_FACTIONS][GS_POWERS]; /* how often, and the homes it took */
   int swallowed_total, scorched_total, burned_total;
@@ -256,8 +257,10 @@ int gs_tier_of(int fields);
 /* a home is full and its people have nowhere to walk to: it wants room */
 bool gs_wants_room(const gs_world *g, int i);
 float gs_mana_rate(int people); /* mana a second */
-/* seconds to the Groundswell's rising (0 once it rises) */
+/* seconds to the Groundswell's rising (0 once it rises, and while nobody has called it) */
 int gs_seconds_left(const gs_world *g);
+/* The Call: the Groundswell rises in GS_CALL_T seconds (the power casts it; a test calls it straight) */
+void gs_call(gs_world *g, int faction);
 int gs_capacity(int tier);
 uint32_t gs_hash(const gs_world *g);
 /* debug: shape the land directly (no mana, no cascade checks beyond the slope rule) */

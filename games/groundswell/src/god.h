@@ -4,7 +4,9 @@
  * project at a time, which the game shows (intent). How good it is comes only from how fast the hand moves and works,
  * how long it rests between projects, how much it looks at before it picks one, and when it thinks of the sea and of
  * war (GOD in god.c):
- *   gentle   a slow hand, long rests, the nearest thing to do; crosses the sea late and rarely fights
+ * The last battle comes only when a god casts The Call: a rival calls it when it is the stronger by a margin, and when a
+ * match has gone on long with neither people able to finish the other.
+ *   gentle   a slow hand, long rests, the nearest thing to do; crosses the sea late and rarely fights; calls late
  *   fair     a person's pace; crosses the sea in the middle of a match, fights when it is the stronger
  *   fierce   a quick hand that hardly rests and picks well; crosses early, gathers its people before it strikes
  *   newcomer the tests' player: the hints on the screen and nothing else (gs_god.hint)
@@ -40,6 +42,9 @@ typedef struct gs_manner {
   bool rallies, grudge;         /* gathers its people first; makes no war on who has done it no harm */
   uint8_t has;                  /* its powers: which, */
   int from, gap, gather, thrift; /* from when (seconds), how long between, ticks its hand gathers one over the place, the share of its mana it puts by for one */
+  int call_from, patience, grace; /* The Call: from when (seconds) it calls the last battle if it is the stronger, when it calls it whatever the odds (0: never), and how much longer it waits when it is well behind */
+  float call_odds;              /* how much stronger it wants to be to call it */
+  bool call_held;               /* a test's: it puts mana by for the Call as ever, but the test calls it (soak --share) */
 } gs_manner;
 
 typedef struct gs_god {
@@ -76,7 +81,7 @@ float gs_god_gathers(const gs_god *d);
 void gs_god_tick(gs_god *d, gs_world *g);
 
 /* ── the hints: what a newcomer needs next, in the order the game teaches it ── */
-typedef enum { GS_HINT_NONE, GS_HINT_SHAPE, GS_HINT_FLATTEN, GS_HINT_ROOM, GS_HINT_FLAG, GS_HINT_SETTLE, GS_HINT_BRIDGE, GS_HINT_FIGHT, GS_HINT_FEW, GS_HINT_OMEN, GS_HINT_CLASH, GS_HINT_POWER, GS_HINT_DRAIN, GS_HINT_SAVE, GS_HINTS } gs_hint;
+typedef enum { GS_HINT_NONE, GS_HINT_SHAPE, GS_HINT_FLATTEN, GS_HINT_ROOM, GS_HINT_FLAG, GS_HINT_SETTLE, GS_HINT_BRIDGE, GS_HINT_FIGHT, GS_HINT_FEW, GS_HINT_OMEN, GS_HINT_CLASH, GS_HINT_POWER, GS_HINT_DRAIN, GS_HINT_SAVE, GS_HINT_CALL, GS_HINTS } gs_hint;
 typedef struct gs_hints {
   int stage;
   int32_t t;         /* the tick the stage began */

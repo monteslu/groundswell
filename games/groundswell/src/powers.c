@@ -14,7 +14,7 @@ const char *const GS_POWER_SAYS[GS_POWERS] = {
   "a hero goes out to burn their homes",
   "a mountain of fire, and lava down its sides",
   "the sea rises over all the low land",
-  "the last battle comes now",
+  "the hill rises in a minute, and the last battle with it",
 };
 const float GS_POWER_PRICE[GS_POWERS] = { 150, 300, 400, 500, 600, 800 };
 const float GS_POWER_R[GS_POWERS] = { 6.8f, 6.4f, 0, 8.4f, 0, 0 };
@@ -79,7 +79,7 @@ static bool at_work(const gs_world *g, int power, int f) {
 int gs_power_test(const gs_world *g, int f, int power, float x, float z) {
   if (power < 0 || power >= GS_POWERS || !(g->allow[f] >> power & 1)) return GS_NO_POWER;
   if (power < 0 || power >= GS_POWERS || g->phase >= GS_OVER || (g->phase == GS_CLASH && power >= GS_P_TIDE)) return GS_NO_TIME;
-  if (power == GS_P_CALL && (g->phase != GS_PLAYING || gs_seconds_left(g) < 180 || g->tick < 240 * GS_TPS)) return GS_NO_TIME;
+  if (power == GS_P_CALL && (g->phase != GS_PLAYING || g->rise_s || g->tick < 240 * GS_TPS)) return GS_NO_TIME;
   if (at_work(g, power, power == GS_P_HERO ? f : -1)) return GS_NO_TIME;
   if (power == GS_P_HERO) {
     for (int i = 0; i < g->nwk; i++)
@@ -463,7 +463,7 @@ void gs_powers_tick(gs_world *g) {
     case GS_P_MOUNT: mount_tick(g, a), lava_tick(g, a), mount = true; break;
     case GS_P_TIDE: tide_tick(g, a); break;
     case GS_P_CALL:
-      if (age == 0 && g->phase == GS_PLAYING) g->rise_s = (int32_t)(g->tick / GS_TPS) + 60;
+      if (age == 0) gs_call(g, a->f);
       break;
     default: break;
     }

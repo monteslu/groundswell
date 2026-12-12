@@ -189,7 +189,9 @@ void gsi_battle_tick(gs_world *g) {
         if (g->wk[i].alive && g->wk[i].faction != f && dist(g->wk[i].x, g->wk[i].z, h->x, h->z) < bd) bd = dist(g->wk[i].x, g->wk[i].z, h->x, h->z), near = i;
       if (near >= 0) ox = g->wk[near].x, oz = g->wk[near].z;
     }
-    if (gs_holds(g, f)) {
+    /* (both at their flags, apart, the muster over: neither will come to the other, so both go; the battle has no clock) */
+    bool apart = gs_holds(g, 1 - f) && age > MUSTER_T && h->contact < 2 && e->contact < 2;
+    if (gs_holds(g, f) && !apart) {
       float fx = (float)g->flag_x[f] + 0.5f, fz = (float)g->flag_z[f] + 0.5f;
       if (dist(h->x, h->z, fx, fz) > 14) h->x = fx, h->z = fz;
       else if (h->contact < 3) toward(&h->x, &h->z, fx, fz, sp);
@@ -248,10 +250,10 @@ void gsi_battle_tick(gs_world *g) {
     if (n) g->high += (s / (float)n - g->high) * 0.25f;
     else if (!g->met_t && a->n && b->n) g->high += (ground(g, a->x, a->z) - ground(g, b->x, b->z) - g->high) * 0.25f;
   }
-  /* it ends when there is hardly anybody to stand against the rest; or after four minutes of it, the fewer have lost */
+  /* it ends when there is hardly anybody to stand against the rest (there is no clock on it) */
   for (int f = 0; f < GS_FACTIONS; f++) {
     int me = g->pop[f], o = g->pop[1 - f];
-    if (o > 0 && ((g->met_t && me * 10 < o) || (age > 240 * GS_TPS && (me < o || (me == o && f))))) {
+    if (o > 0 && (g->met_t || age > MUSTER_T) && me * 10 < o) {
       g->winner = 1 - f;
       gsi_phase(g, GS_OVER);
       return;
@@ -351,9 +353,14 @@ void gsi_battle_walker(gs_world *g, int i) {
   if (fight && w->rank >= 0 && (w->rank <= (h->str > 2 * g->host[1 - w->faction].str ? 4 : 1) || w->hero || few)) {
     int q = gsi_nearest_enemy(g, i, w->hero ? 30 : few ? 16 : 4.0f);
     if (q >= 0 && (w->hero || few || dist(g->wk[q].x, g->wk[q].z, w->sx, w->sz) < 6)) {
-      w->state = GS_W_HUNT, w->path_n = 0;
+      w->state = GS_W_HUNT;
       face(w, atan2f(g->wk[q].x - w->x, g->wk[q].z - w->z), 0.15f);
+      if (few && w->path_i < w->path_n) { gsi_move_along(g, i); return; } /* (going round what was in the way) */
+      float d0 = dist(w->x, w->z, g->wk[q].x, g->wk[q].z);
+      w->path_n = 0;
       step(g, w, g->wk[q].x, g->wk[q].z, sp, !few && !w->hero);
+      /* stuck against a home or a bank: the way round, by the ground, so that no battle stands still for ever */
+      if (few && d0 - dist(w->x, w->z, g->wk[q].x, g->wk[q].z) < sp * 0.3f && gsi_flow_path(g, i, GS_FLOW_FOE, 12)) gsi_move_along(g, i);
       return;
     }
   }

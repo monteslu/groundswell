@@ -48,8 +48,13 @@ int gs_tier_of(int fields) {
 int gs_capacity(int tier) { return CAP[tier < 0 ? 0 : tier > GS_TIERS ? GS_TIERS : tier]; }
 float gs_mana_rate(int people) { return people <= 0 ? 0 : 0.8f + 3.2f * (1.0f - expf(-(float)people / 250.0f)) + 0.001f * (float)people; }
 int gs_seconds_left(const gs_world *g) {
+  if (!g->rise_s) return 0;
   int t = g->rise_s - (int)(g->tick / GS_TPS);
   return t > 0 ? t : 0;
+}
+void gs_call(gs_world *g, int f) {
+  if (g->phase != GS_PLAYING || g->rise_s) return;
+  g->rise_s = (int32_t)(g->tick / GS_TPS) + GS_CALL_T, g->caller = (int8_t)f;
 }
 
 /* ── the land ────────────────────────────────────────────────────────── */
@@ -377,7 +382,7 @@ void gs_new(gs_world *g, uint32_t seed) {
   memset(g->flow, 0xff, sizeof g->flow);
   g->claims_dirty = true;
   g->allow[0] = g->allow[1] = 0xff, g->tools = GS_TOOL_ALL;
-  g->winner = -1, g->sea = g->sea_was = GS_SEA, g->rise_s = GS_T_RISE;
+  g->winner = -1, g->sea = g->sea_was = GS_SEA, g->rise_s = 0, g->caller = -1;
   /* the first settlements and walkers */
   for (int f = 0; f < GS_FACTIONS; f++) {
     int x = g->start_x[f], z = g->start_z[f];
@@ -1340,7 +1345,7 @@ static void shed(gs_world *g, int px, int pz) {
 void gsi_shed(gs_world *g, int px, int pz) { shed(g, px, pz); }
 /* it spreads out from the middle, a swell that heaves the land up as it passes */
 static void rise_tick(gs_world *g) {
-  float R = (float)((int32_t)g->tick - g->phase_t) / (float)((GS_T_CLASH - GS_T_RISE) * GS_TPS) * 110.0f;
+  float R = (float)((int32_t)g->tick - g->phase_t) / (float)(GS_RISE_T * GS_TPS) * 110.0f;
   for (int z = 2; z < GS_P - 2; z++)
     for (int x = 2; x < GS_P - 2; x++) {
       int t = g->rise[z][x];
@@ -1358,11 +1363,12 @@ static void rise_tick(gs_world *g) {
 static void match_tick(gs_world *g) {
   if (!GS_MATCH) return;
   int sec = (int)(g->tick / GS_TPS);
-  if (g->phase == GS_PLAYING && sec >= g->rise_s - (GS_T_RISE - GS_T_OMEN)) phase(g, GS_OMEN);
+  /* (no clock: nothing comes till a god has called it) */
+  if (g->phase == GS_PLAYING && g->rise_s) phase(g, GS_OMEN);
   if (g->phase == GS_OMEN && sec >= g->rise_s) rise_plan(g), phase(g, GS_RISING), g->rising_t = (int32_t)g->tick;
   if (g->phase == GS_RISING) {
     if (g->tick % 6 == 0) rise_tick(g);
-    if (sec >= g->rise_s + GS_T_CLASH - GS_T_RISE) {
+    if (sec >= g->rise_s + GS_RISE_T) {
       phase(g, GS_CLASH);
       for (int i = 0; i < g->nwk; i++)
         if (g->wk[i].alive) g->wk[i].state = GS_W_IDLE, g->wk[i].leader = 0, g->wk[i].path_n = 0, g->wk[i].timer = (int)(rnd(g) % 30);

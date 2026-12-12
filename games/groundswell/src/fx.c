@@ -102,7 +102,7 @@ void fx_house_fire(float x, float z, float hw, float tall, float rate, float dt)
 float fx_boil(const gs_world *g, float x, float z) {
   float dx = x - GS_MID, dz = z - GS_MID, d = sqrtf(dx * dx + dz * dz);
   if (g->phase == GS_OMEN && gs_seconds_left(g) < 28) { float k = 1 - (float)gs_seconds_left(g) / 28, R = 4 + 11 * k; return d < R ? (0.25f + 0.75f * k) * fminf(1, (R - d) * 0.5f) : 0; }
-  if (g->phase == GS_RISING) { float R = (float)((int32_t)g->tick - g->phase_t) / (float)((GS_T_CLASH - GS_T_RISE) * GS_TPS) * 110.0f; return d < fmaxf(R, 11) + 4 && d < 40 ? fminf(1, (fmaxf(R, 11) + 4 - d) * 0.3f) * fmaxf(0, 1 - (R - d) / 45) : 0; }
+  if (g->phase == GS_RISING) { float R = (float)((int32_t)g->tick - g->phase_t) / (float)(GS_RISE_T * GS_TPS) * 110.0f; return d < fmaxf(R, 11) + 4 && d < 40 ? fminf(1, (fmaxf(R, 11) + 4 - d) * 0.3f) * fmaxf(0, 1 - (R - d) / 45) : 0; }
   return 0;
 }
 static void ember(float x, float y, float z, float vx, float vy, float vz, float life, float size) {
@@ -572,7 +572,7 @@ static void swell_fx(const gs_world *g, float dt) {
     }
   }
   if (g->phase == GS_RISING) {
-    float R = (float)((int32_t)g->tick - g->phase_t) / (float)((GS_T_CLASH - GS_T_RISE) * GS_TPS) * 110.0f;
+    float R = (float)((int32_t)g->tick - g->phase_t) / (float)(GS_RISE_T * GS_TPS) * 110.0f;
     /* gold runs up the light */
     for (int q = some(12, 40, dt); q > 0; q--) ember(GS_MID + (frand() - 0.5f) * 1.6f, gv_ground(GS_MID, GS_MID) + 0.3f, GS_MID + (frand() - 0.5f) * 1.6f, 0, 5 + 4 * frand(), 0, 1.6f, 0.16f);
     for (int q = some(10, fminf(240, 30 + R * 9), dt); q > 0; q--) {

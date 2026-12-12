@@ -1,6 +1,7 @@
 // Whole matches with no engine and no GPU (groundswell_soak): the newcomer bot (the hints on the screen and nothing
-// else, at a person's pace) against the rival god at each level, over several seeds. Every match must end, between 5
-// and 25 minutes; the newcomer wins most matches against the gentle rival. CONTROL: a player who does nothing must not
+// else, at a person's pace) against the rival god at each level, over several seeds. There is no clock: the last battle
+// comes only when a god casts The Call, so every match that went to it was called, and the table says by whom and when.
+// Every match must end, between 5 and 25 minutes; the newcomer wins most matches against the gentle rival. CONTROL: a player who does nothing must not
 // win one. With 24 seeds or more the levels are held apart: the newcomer beats gentle 4 times in 5, fair 1 in 2, fierce 1
 // in 10; the skilled bot (--player skilled) beats fair 3 in 4, fierce 2 in 5. The table is the report.
 //   node tests/groundswell-matches.mjs [--soak <path>] [--seeds n] [--player newcomer]
@@ -35,7 +36,10 @@ for (const [player, rival] of [...new Map(jobs.map((j) => [`${j.player} ${j.riva
   const rs = jobs.filter((j) => j.player === player && j.rival === rival).map((j) => j.r);
   const wins = rs.filter((r) => r.winner === 0).length, len = rs.map((r) => r.seconds).sort((a, b) => a - b), stalled = rs.filter((r) => !r.over).length;
   const full = rs.reduce((a, r) => a + r.mana_full, 0) / rs.length;
-  console.log(`     ${player} against ${rival}: ${wins} of ${rs.length} won; length ${mmss(len[0])} to ${mmss(len.at(-1))}, middle ${mmss(len[len.length >> 1])}; ${rs.filter((r) => r.clash).length} went to the last battle; ${stalled} stalled; mana at its most ${Math.round(full * 100)}% of the time`);
+  const p90 = len[Math.min(len.length - 1, Math.floor(len.length * 0.9))], called = (f) => rs.filter((r) => r.caller === f).map((r) => r.called).sort((a, b) => a - b);
+  console.log(`     ${player} against ${rival}: ${wins} of ${rs.length} won; length ${mmss(len[0])} to ${mmss(len.at(-1))}, middle ${mmss(len[len.length >> 1])}, 9 in 10 by ${mmss(p90)}; ${rs.filter((r) => r.clash).length} went to the last battle; ${stalled} stalled; mana at its most ${Math.round(full * 100)}% of the time`);
+  console.log(`       the Call: the player cast it in ${called(0).length} (${called(0).length ? `middle ${mmss(called(0)[called(0).length >> 1])}` : '-'}), the rival in ${called(1).length} (${called(1).length ? `middle ${mmss(called(1)[called(1).length >> 1])}` : '-'}), nobody in ${rs.filter((r) => r.caller < 0).length}`);
+  check(rs.every((r) => !r.clash || r.caller >= 0), `${player} against ${rival}: no last battle came uncalled`);
   const tot = (k, f) => rs.reduce((a, r) => a.map((v, i) => v + r[k][f][i]), rs[0][k][f].map(() => 0)).map((v) => (v / rs.length).toFixed(1)).join(' ');
   console.log(`       powers a match (landbreak mire champion firemount tide call): player ${tot('casts', 0)}, rival ${tot('casts', 1)}; homes they took (landbreak mire champion firemount): player ${tot('struck', 0)}, rival ${tot('struck', 1)}`);
   check(!stalled && len.at(-1) <= 25 * 60 && (player === 'idle' || len[0] >= 5 * 60), `${player} against ${rival}: every match ends, in 5 to 25 minutes`);

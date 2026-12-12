@@ -261,7 +261,8 @@ static void counts(const hud_state *h) {
   }
 }
 
-/* the two peoples' shares of the world's people, and how long until the Groundswell */
+/* the two peoples' shares of the world's people; once a god has called the last battle, how long until the hill rises
+ * (there is no clock before that) */
 static void balance(const hud_state *h) {
   const gs_world *g = h->g;
   float w = 460, x = 960 - w * 0.5f, y = 34, total = (float)(g->pop[0] + g->pop[1]);
@@ -274,9 +275,13 @@ static void balance(const hud_state *h) {
   cw_r2d_rect(cw_rect_make(959, y - 3, 2, 26), rgba(1, 1, 1, 0.8f));
   char b[64];
   int s = gs_seconds_left(g);
-  if (g->phase == GS_PLAYING || g->phase == GS_OMEN) {
-    snprintf(b, sizeof b, "The Groundswell in %d:%02d", s / 60, s % 60);
-    text(h->sans, b, 960, y + (g->phase == GS_OMEN ? 26 : 28), g->phase == GS_OMEN ? 34 : 24, g->phase == GS_OMEN ? GOLD : QUIET, CW_ALIGN_CENTER);
+  if (g->phase == GS_PLAYING) {
+    int pc = total > 0 ? (int)lroundf(100.0f * share) : 50;
+    snprintf(b, sizeof b, "%d in a hundred of the people are yours", pc);
+    text(h->sans, b, 960, y + 28, 24, QUIET, CW_ALIGN_CENTER);
+  } else if (g->phase == GS_OMEN) {
+    snprintf(b, sizeof b, "The hill rises in %d:%02d", s / 60, s % 60); /* (called: a minute's warning, no clock) */
+    text(h->sans, b, 960, y + 26, 34, GOLD, CW_ALIGN_CENTER);
   } else if (g->phase == GS_CLASH) {
     int m = gs_muster_left(g);
     if (m) snprintf(b, sizeof b, "They meet in %d:%02d", m / 60, m % 60);
@@ -361,11 +366,21 @@ bool hud_map_at(float x, float y, float *tx, float *tz) {
   return true;
 }
 static cw_vec2 map_pt(float tx, float tz) { return cw_v2(MAP_X + tx / GS_W * MAP_S, MAP_Y + tz / GS_W * MAP_S); }
+/* a panel the world shows through, its edge soft: a few rounded shadows, each a little wider and fainter */
+static void soft_panel(float x, float y, float w, float hh, float r, float a) {
+  for (int i = 5; i >= 1; i--) {
+    float e = (float)i * 5;
+    cw_r2d_round_rect(cw_rect_make(x - e, y - e, w + 2 * e, hh + 2 * e), r + e, 0, rgba(0.03f, 0.04f, 0.07f, 0.07f));
+  }
+  cw_r2d_round_rect(cw_rect_make(x, y, w, hh), r, 0, rgba(0.04f, 0.05f, 0.08f, a));
+  cw_r2d_round_rect_lines(cw_rect_make(x, y, w, hh), r, 2, 0, rgba(1, 0.92f, 0.75f, 0.30f));
+}
+/* the overview: the whole world at a glance, the land showing through it; homes and people by whose, the hill, where
+ * the view is (a frame) and the map's own cursor (raise goes there) */
 static void overview(const hud_state *h) {
   const gs_world *g = h->g;
-  cw_r2d_rect(cw_rect_make(0, 0, 1920, 1080), rgba(0.02f, 0.03f, 0.06f, 0.72f));
-  panel(MAP_X - 14, MAP_Y - 14, MAP_S + 28, MAP_S + 28, 18);
-  cw_r2d_sprite(&(cw_sprite){ .texture = h->map, .pos = cw_v2(MAP_X, MAP_Y), .size = cw_v2(MAP_S, MAP_S) });
+  soft_panel(MAP_X - 16, MAP_Y - 16, MAP_S + 32, MAP_S + 32, 20, 0.22f);
+  cw_r2d_sprite(&(cw_sprite){ .texture = h->map, .pos = cw_v2(MAP_X, MAP_Y), .size = cw_v2(MAP_S, MAP_S), .color = rgba(1, 1, 1, 0.68f) });
   for (int i = 0; i < g->nst; i++) {
     const gs_settle *s = &g->st[i];
     if (!s->alive) continue;
@@ -383,6 +398,7 @@ static void overview(const hud_state *h) {
   for (int f = 0; f < GS_FACTIONS; f++)
     if (g->flag_set[f]) pic_flag(map_pt((float)g->flag_x[f] + 0.5f, (float)g->flag_z[f] + 0.5f), 34, f ? TEAM[1] : GOLD);
   if (g->phase >= GS_OMEN) cw_r2d_circle_lines(map_pt(GS_MID, GS_MID), 34 + 6 * sinf((float)g->tick * 0.05f), 4, 0, GOLD);
+  else if (g->phase == GS_PLAYING) cw_r2d_circle_lines(map_pt(GS_MID, GS_MID), 30, 2, 0, rgba(1, 0.85f, 0.5f, 0.45f)); /* (where the hill would rise, were it called) */
   if (h->rival && h->ui->hand) {
     cw_vec2 p = map_pt(h->rival->x, h->rival->z);
     cw_r2d_circle(p, 18, 0, rgba(0.05f, 0.03f, 0.03f, 0.85f));
@@ -396,19 +412,28 @@ static void overview(const hud_state *h) {
     float ax = (i == 0 || i == 3 ? -1 : 1) * rx, az = (i < 2 ? -1 : 1) * rz;
     q[i] = cw_v2(v.x + cosf(yw) * ax + sinf(yw) * az, v.y - sinf(yw) * ax + cosf(yw) * az);
   }
-  cw_r2d_polyline(q, 4, 2.5f, true, rgba(1, 1, 1, 0.75f));
+  cw_r2d_polyline(q, 4, 5.5f, true, rgba(0, 0, 0, 0.45f));
+  cw_r2d_polyline(q, 4, 2.5f, true, rgba(1, 1, 1, 0.9f));
   cw_vec2 m = map_pt(h->map_x, h->map_z);
   cw_r2d_circle_lines(m, 12, 3, 0, GOLD);
   cw_r2d_line(cw_v2(m.x - 20, m.y), cw_v2(m.x - 8, m.y), 2, GOLD), cw_r2d_line(cw_v2(m.x + 8, m.y), cw_v2(m.x + 20, m.y), 2, GOLD);
   cw_r2d_line(cw_v2(m.x, m.y - 20), cw_v2(m.x, m.y - 8), 2, GOLD), cw_r2d_line(cw_v2(m.x, m.y + 8), cw_v2(m.x, m.y + 20), 2, GOLD);
-  text(h->serif, "The world", 60, 90, 48, INK, CW_ALIGN_LEFT);
-  static const char *const LINES[] = { "{raise} go there", "{map|lower} close" };
-  for (int i = 0; i < 2; i++) cw_prompt_text(h->sans, LINES[i], -1, cw_v2(60, 170 + (float)i * 46), 28, INK, CW_ALIGN_LEFT);
-  cw_r2d_circle(cw_v2(72, 300), 8, 0, TEAM[0]);
-  text(h->sans, "your people", 92, 286, 24, INK, CW_ALIGN_LEFT);
-  cw_r2d_circle(cw_v2(72, 336), 8, 0, TEAM[1]);
-  text(h->sans, "the rival's people", 92, 322, 24, INK, CW_ALIGN_LEFT);
-  if (h->rival) pic_hand(cw_v2(72, 374), 24, TEAM[1]), text(h->sans, "the rival's hand", 92, 360, 24, INK, CW_ALIGN_LEFT);
+  /* what it shows, and the buttons, in a panel of their own to the left */
+  soft_panel(40, 80, 380, h->rival ? 470 : 430, 18, 0.62f);
+  text(h->serif, "The world", 64, 96, 48, INK, CW_ALIGN_LEFT);
+  static const char *const LINES[] = { "{raise} go there", "{lower} or {bar} back" };
+  for (int i = 0; i < 2; i++) cw_prompt_text(h->sans, LINES[i], -1, cw_v2(64, 170 + (float)i * 46), 28, INK, CW_ALIGN_LEFT);
+  for (int f = 0; f < GS_FACTIONS; f++) {
+    float y = 284 + (float)f * 40;
+    cw_r2d_circle(cw_v2(78, y + 14), 10, 0, rgba(0, 0, 0, 0.6f)), cw_r2d_circle(cw_v2(78, y + 14), 8, 0, TEAM[f]);
+    cw_r2d_rect(cw_rect_make(98, y + 12, 4, 4), TEAM[f]), cw_r2d_rect(cw_rect_make(106, y + 16, 4, 4), TEAM[f]);
+    text(h->sans, f ? "the rival's homes, people" : "your homes, people", 120, y, 24, INK, CW_ALIGN_LEFT);
+  }
+  cw_r2d_circle_lines(cw_v2(78, 378), 11, 2, 0, g->phase >= GS_OMEN ? GOLD : rgba(1, 0.85f, 0.5f, 0.7f));
+  text(h->sans, g->phase >= GS_OMEN ? "the hill: the last battle" : "where the hill would rise", 120, 364, 24, INK, CW_ALIGN_LEFT);
+  cw_r2d_polyline((cw_vec2[4]){ { 66, 410 }, { 90, 404 }, { 92, 424 }, { 68, 430 } }, 4, 2.5f, true, rgba(1, 1, 1, 0.9f));
+  text(h->sans, "what you see now", 120, 404, 24, INK, CW_ALIGN_LEFT);
+  if (h->rival) pic_hand(cw_v2(78, 458), 24, TEAM[1]), text(h->sans, "the rival's hand", 120, 444, 24, INK, CW_ALIGN_LEFT);
 }
 
 void hud_map_pixels(const gs_world *g, uint8_t *px) {
@@ -443,7 +468,7 @@ void hud_map_pixels(const gs_world *g, uint8_t *px) {
 /* each face button's glyph (the one to press solid) with what it does now; whichever is down turns gold */
 static void pad_row(const hud_state *h) {
   const char *says[4] = { h->power >= 0 && !h->bar_focus ? "cast" : h->placing ? "plant" : h->levelling ? "level" : h->bar_focus ? "use" : "raise", (h->power >= 0 && !h->bar_focus) || h->placing ? "cancel" : h->levelling ? "done" : h->bar_focus ? "back" : "lower",
-                          h->bar_focus ? "back" : "bar", "next" };
+                          h->bar_focus ? "map" : "bar", "next" };
   const float G = 46, T = 28, H = 112;
   float w = 28;
   for (int i = 0; i < 4; i++) w += cw_prompt_action_size(h->acts[i], 0, G).x + 10 + cw_font_measure(h->sans, says[i], &(cw_text_style){ .size = T }).width + 26;
@@ -541,7 +566,7 @@ static void round_panel(const hud_state *h) {
     text(h->serif, "Two peoples, one world", 960, 222, 80, GOLD, CW_ALIGN_CENTER);
     text(h->sans, "Make level ground, and your people will settle it and grow.", 960, 330, 34, INK, CW_ALIGN_CENTER);
     text(h->sans, "Another god across the sea is doing the same. Leave it no people.", 960, 376, 34, INK, CW_ALIGN_CENTER);
-    text(h->sans, "If neither has won in sixteen minutes, the Groundswell comes: one hill, one last battle.", 960, 424, 26, QUIET, CW_ALIGN_CENTER);
+    text(h->sans, "Grow the stronger, then cast The Call: a hill rises, and one last battle ends it.", 960, 424, 26, QUIET, CW_ALIGN_CENTER);
     text(h->serif, "Your rival", 960, 516, 46, INK, CW_ALIGN_CENTER);
   }
   for (int i = 0; i < GS_LEVELS; i++) {

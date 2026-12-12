@@ -40,6 +40,15 @@ static const struct { uint8_t has; int from, gap, gather, thrift; } ARTS[GS_HAND
   [GS_NEWCOMER] = { 0x3f, 0, 30, 1 * GS_TPS, 60 },
   [GS_SKILLED] = { 0x3f, 330, 90, 1 * GS_TPS, 60 },
 };
+/* a level's Call: from when (seconds) it calls the last battle if it is the stronger, how much stronger it wants to be,
+ * and when it calls it whatever the odds, so that a match ends (0: the hints decide, the newcomer's) */
+static const struct { int from; float odds; int patience; } CALLS[GS_HANDS] = {
+  [GS_GENTLE] = { 960, 2.0f, 1140 },
+  [GS_FAIR] = { 540, 1.3f, 1020 },
+  [GS_FIERCE] = { 420, 1.2f, 900 },
+  [GS_NEWCOMER] = { 0, 0, 0 },
+  [GS_SKILLED] = { 720, 1.7f, 1200 },
+};
 float gs_god_gathers(const gs_god *d) { return d->pw < 0 || d->pw_t <= 0 ? 0 : fminf(1, (float)d->pw_t / (float)d->m.gather); }
 
 static uint32_t rnd(gs_god *d) {
@@ -54,7 +63,7 @@ void gs_god_init(gs_god *d, const gs_world *g, int faction, gs_level level) {
   memset(d, 0, sizeof *d);
   d->m = (gs_manner){ .speed = GOD[level].speed, .press = GOD[level].press, .rest = GOD[level].rest, .look = GOD[level].look, .bridge = GOD[level].bridge, .war = GOD[level].war, .odds = GOD[level].odds,
                       .fight = GOD[level].fight, .peace = GOD[level].peace, .rallies = GOD[level].rallies, .has = ARTS[level].has, .from = ARTS[level].from, .gap = ARTS[level].gap, .gather = ARTS[level].gather,
-                      .thrift = ARTS[level].thrift };
+                      .thrift = ARTS[level].thrift, .call_from = CALLS[level].from, .call_odds = CALLS[level].odds, .patience = CALLS[level].patience, .grace = 180 };
   d->f = faction, d->level = level, d->rng = g->seed * 747796405u + 2891336453u * (uint32_t)(faction + 1);
   if (!d->rng) d->rng = 7;
   d->x = d->px = (float)g->start_x[faction] + 3, d->z = d->pz = (float)g->start_z[faction] + 1;
@@ -153,7 +162,7 @@ static bool pick_bridge(gs_god *d, const gs_world *g) {
 static float worth(gs_god *d, const gs_world *g, int power, float *x, float *z) {
   int f = d->f, o = 1 - f, h, p, own;
   *x = d->x, *z = d->z;
-  if (power == GS_P_CALL) return g->pop[f] > 60 && (float)g->pop[f] > (float)g->pop[o] * (d->level >= GS_LEVELS ? 1.25f : 3.3f) ? 400.0f * (float)g->pop[f] / (float)(g->pop[o] + 1) : 0;
+  if (power == GS_P_CALL) return g->pop[f] > 60 && (float)g->pop[f] > (float)g->pop[o] * 1.25f ? 400.0f * (float)g->pop[f] / (float)(g->pop[o] + 1) : 0;
   if (power == GS_P_HERO) return g->settles[o] ? 6.0f * (float)g->pop[o] / (float)g->settles[o] : 0;
   if (power == GS_P_TIDE) {
     float n = 0;
@@ -176,6 +185,19 @@ static float worth(gs_god *d, const gs_world *g, int power, float *x, float *z) 
   }
   return best;
 }
+static float put_by(const gs_god *d, const gs_world *g);
+/* The Call: 2 now, 1 soon (it puts mana by for it), 0 not yet. Now when it is the stronger by its margin, or when the
+ * match has gone on so long that it will wait no more */
+static int call_due(const gs_god *d, const gs_world *g) {
+  const gs_manner *m = &d->m;
+  int sec = (int)(g->tick / GS_TPS), f = d->f, o = 1 - f;
+  if (!m->call_from || !(g->allow[f] >> GS_P_CALL & 1) || g->phase != GS_PLAYING || g->rise_s) return 0;
+  bool ahead = g->pop[f] > 60 && (float)g->pop[f] >= (float)g->pop[o] * m->call_odds, behind = (float)g->pop[f] < (float)g->pop[o] * 0.8f;
+  /* (well behind when its patience is out, it gives itself a while more to catch up: grace) */
+  if ((m->patience && sec >= m->patience + (behind ? m->grace : 0)) || (ahead && sec >= m->call_from)) return m->call_held ? 1 : 2;
+  if ((m->patience && sec >= m->patience + (behind ? m->grace - 60 : -120)) || (ahead && sec >= m->call_from - 150)) return 1; /* (behind, it fights on with its powers a while longer) */
+  return 0;
+}
 /* its powers, once a second: the one that would do most for its price. It casts what it can pay for, or puts by for a
  * dearer one that would be a good deal better */
 static void arts(gs_god *d, const gs_world *g) {
@@ -184,15 +206,26 @@ static void arts(gs_god *d, const gs_world *g) {
   float bv = 0, cv = 0, x, z, cx = 0, cz = 0;
   if (d->pw >= 0 || g->phase >= GS_RISING) { d->pw_want = -1; return; }
   if (d->level == GS_NEWCOMER) { /* the power the hint speaks of */
+    if (d->hint == GS_HINT_CALL && gs_power_test(g, d->f, GS_P_CALL, GS_MID, GS_MID) > 0) { d->pw = GS_P_CALL, d->pw_t = 0, d->pw_x = d->x, d->pw_z = d->z, d->pw_want = -1; return; }
     int k = d->hint_power;
     if (d->hint == GS_HINT_SAVE && d->pw_want != k) d->pw_want = k, d->want_t = (int32_t)g->tick, d->want_m = g->mana[d->f] * 0.5f;
     if (d->hint != GS_HINT_POWER || k < 0 || !(has >> k & 1) || gs_power_test(g, d->f, k, GS_MID, GS_MID) <= 0 || worth(d, g, k, &x, &z) < GS_POWER_PRICE[k] * 0.25f) return;
     d->pw = k, d->pw_t = 0, d->pw_x = x, d->pw_z = z, d->pw_want = -1;
     return;
   }
-  if (!has || sec < d->m.from || sec < d->pw_at) { d->pw_want = -1; return; }
+  int due = call_due(d, g);
+  bool saving = false; /* (for the Call: its other powers only from what is over) */
+  if (due) { /* the last battle: called over the sea where the hill will rise, or the mana put by for it */
+    int r = gs_power_test(g, d->f, GS_P_CALL, GS_MID, GS_MID);
+    if (r > 0 && due == 2) { d->pw = GS_P_CALL, d->pw_t = 0, d->pw_x = GS_MID, d->pw_z = GS_MID, d->pw_want = -1; return; }
+    if (r > 0 || r == GS_NO_MANA) {
+      if (d->pw_want != GS_P_CALL) d->pw_want = GS_P_CALL, d->want_t = (int32_t)g->tick, d->want_m = g->mana[d->f] * 0.5f;
+      saving = true;
+    }
+  }
+  if (!has || sec < d->m.from || sec < d->pw_at) { if (!saving) d->pw_want = -1; return; }
   for (int k = 0; k < GS_POWERS; k++) {
-    if (!(has >> k & 1)) continue;
+    if (!(has >> k & 1) || k == GS_P_CALL) continue; /* (the Call is not cast for what it does to them: above) */
     int r = gs_power_test(g, d->f, k, GS_MID, GS_MID);
     if (r <= 0 && r != GS_NO_MANA) continue;
     /* (mana is only worth the land it would have shaped: the dearer ones cost less than they seem. And the same again is
@@ -200,8 +233,9 @@ static void arts(gs_god *d, const gs_world *g) {
     float w = worth(d, g, k, &x, &z), since = g->casts[d->f][k] ? (float)(g->tick - (uint32_t)g->cast_t[d->f][k]) / GS_TPS : 1000, v = w / (GS_POWER_PRICE[k] + 150) * fminf(1, 0.35f + since / 300.0f) * (d->level <= GS_FAIR ? 0.5f + 0.5f * (float)(rnd(d) % 100) * 0.01f : 1.0f);
     if (w < 25) continue;
     if (v > bv) bv = v, best = k;
-    if (r > 0 && v > cv) cv = v, can = k, cx = x, cz = z;
+    if (r > 0 && v > cv && (!saving || g->mana[d->f] - GS_POWER_PRICE[k] >= put_by(d, g))) cv = v, can = k, cx = x, cz = z;
   }
+  if (saving) { if (can >= 0) d->pw = can, d->pw_t = 0, d->pw_x = cx, d->pw_z = cz; return; }
   if (can >= 0 && cv > bv * 0.7f) { d->pw = can, d->pw_t = 0, d->pw_x = cx, d->pw_z = cz, d->pw_want = -1; return; }
   if (d->pw_want < 0 && best >= 0) d->want_t = (int32_t)g->tick, d->want_m = g->mana[d->f] * 0.5f;
   d->pw_want = best;
@@ -209,7 +243,9 @@ static void arts(gs_god *d, const gs_world *g) {
 /* the mana it will not spend on the land, while it puts by for a power */
 static float put_by(const gs_god *d, const gs_world *g) {
   if (d->pw_want < 0) return 0;
-  return fminf(GS_POWER_PRICE[d->pw_want], d->want_m + gs_mana_rate(g->pop[d->f]) * (float)d->m.thrift * 0.01f * (float)((int32_t)g->tick - d->want_t) / GS_TPS);
+  if (d->pw_want == GS_P_CALL && d->m.patience && (int)(g->tick / GS_TPS) >= d->m.patience) return GS_POWER_PRICE[GS_P_CALL]; /* (its patience out: every bit of it, so that the match ends) */
+  int thrift = d->pw_want == GS_P_CALL && d->m.thrift < 60 ? 60 : d->m.thrift; /* (the Call is worth saving for) */
+  return fminf(GS_POWER_PRICE[d->pw_want], d->want_m + gs_mana_rate(g->pop[d->f]) * (float)thrift * 0.01f * (float)((int32_t)g->tick - d->want_t) / GS_TPS);
 }
 
 /* the other people have done it harm: cast on it, or taken a home of its own */
@@ -415,17 +451,24 @@ gs_hint gs_hints_next(gs_hints *h, const gs_world *g) {
   if (g->phase == GS_RISING) return GS_HINT_OMEN;
   if (g->phase == GS_OMEN && t - g->phase_t < 20 * GS_TPS) return GS_HINT_OMEN;
   /* the power this world is about: cast it, and then save for it again */
+  /* The Call: when the player's people are the stronger, the way to end it (the last battle comes no other way) */
+  if ((g->allow[0] >> GS_P_CALL & 1) && g->phase == GS_PLAYING && !g->rise_s) {
+    int ok = gs_power_test(g, 0, GS_P_CALL, GS_MID, GS_MID), since = g->casts[0][GS_P_CALL] ? 0 : 1000;
+    bool ahead = g->pop[0] > 60 && (float)g->pop[0] > (float)g->pop[1] * 1.25f;
+    if (ok > 0 && ahead && since && sec_of(g) % 60 < 40) { h->power = GS_P_CALL; return GS_HINT_CALL; }
+    bool keen = g->brings == GS_P_CALL + 1; /* (the world that brings it: saved for from the start, as each world's own power is) */
+    if (ok == GS_NO_MANA && ahead && (g->mana[0] >= 500 || (keen && sec_of(g) > 180)) && sec_of(g) % 60 < 15) { h->power = GS_P_CALL; return GS_HINT_SAVE; } /* (elsewhere the last of it: saved sooner, the land goes undone) */
+  }
   int b = (int)g->brings - 1;
-  if (b >= 0 && (g->allow[0] >> b & 1) && g->phase < GS_RISING && sec_of(g) > 20) {
+  if (b >= 0 && b != GS_P_CALL && (g->allow[0] >> b & 1) && g->phase < GS_RISING && sec_of(g) > 20) {
     int ok = gs_power_test(g, 0, b, GS_MID, GS_MID), since = g->casts[0][b] ? (t - g->cast_t[0][b]) / GS_TPS : 1000;
-    bool ahead = b != GS_P_CALL || g->pop[0] > g->pop[1] + g->pop[1] / 5;
-    if (ok > 0 && ahead && since > 45 && sec_of(g) % 60 < 40) { h->power = b; return GS_HINT_POWER; }
-    if ((ok == GS_NO_MANA || (ok == GS_NO_TIME && b == GS_P_CALL && !since)) && ahead && since > 45 && sec_of(g) > 180 && sec_of(g) % 60 < 15) { h->power = b; return GS_HINT_SAVE; }
+    if (ok > 0 && since > 45 && sec_of(g) % 60 < 40) { h->power = b; return GS_HINT_POWER; }
+    if (ok == GS_NO_MANA && since > 45 && sec_of(g) > 180 && sec_of(g) % 60 < 15) { h->power = b; return GS_HINT_SAVE; }
     h->taught |= (uint8_t)(1 << b);
   }
   /* a power the player can pay for at last: shown once each, for a while */
   for (int k = 0; k < GS_POWERS && g->phase < GS_RISING && (b < 0 || g->casts[0][b] || g->tick > 600 * GS_TPS); k++) { /* (the others once that has been cast) */
-    if (g->casts[0][k]) h->taught |= (uint8_t)(1 << k);
+    if (g->casts[0][k] || k == GS_P_CALL) h->taught |= (uint8_t)(1 << k); /* (the Call: when it is worth casting, above) */
     if ((h->taught >> k & 1) || h->stage < 4 || (h->power_t && h->teach != k)) continue;
     if (!h->power_t) {
       if (gs_power_test(g, 0, k, GS_MID, GS_MID) <= 0) continue;

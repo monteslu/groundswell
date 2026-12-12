@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.0
+
+- No more clock. The last battle comes only when a god casts The Call: a minute later the hill rises, and everyone
+  fights for it. Until somebody calls it there is no countdown; the bar at the top says what share of the world's
+  people are yours instead.
+- The rival casts The Call itself when it judges it would win, and when a match has gone on long with neither people
+  able to finish the other. A gentle rival waits long and wants to be far ahead; a fierce one calls as soon as it is
+  ahead. In every world of the voyage its god can call the last battle, whatever powers it has there.
+- The hints say when to cast The Call (when your people are the stronger, and the mana nearly there), the round's
+  panel and each world's panel say how a match ends, and the banner says who called it.
+- The last battle has no clock either: it ends when one people is a tenth of the other. Two hosts standing at their
+  flags apart, neither coming to the other, are drawn together once the muster is over, and bands hunting the last of
+  the other host go round a home or a bank in their way instead of standing against it.
+- X now goes round: the bar, then the map of the whole world, then the land again (B goes back from either). On the
+  map the stick moves its cursor fast and A takes the view there; select still opens it, and a tap on it still jumps.
+- The map is a panel the world shows through, with a soft edge: your homes and people, the rival's, where the hill will
+  rise, and a frame round what you see now.
+- New README pictures.
+
 ## 0.6.4
 
 - The Great Tide's wave is water: clear and green where it is thin, darker where it is thick, white only where it

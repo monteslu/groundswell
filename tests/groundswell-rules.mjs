@@ -7,6 +7,7 @@
 //   flag     the rally flag on the island and the rally mode: people stand at the flag and one leads within a minute
 //            and a half. CONTROL: no flag.
 //   powers   each power's strike, its answer, its price, and the control where nothing is cast
+//   no clock the Groundswell comes only when it is called: nobody calls it, and it never comes; the rival calls it itself
 //   the same world twice gives the same hash (the rules are deterministic)
 //   node tests/groundswell-rules.mjs [--soak <path>]
 import { spawnSync } from 'node:child_process';
@@ -77,8 +78,14 @@ for (const seed of [2, 3]) {
   check(t.at(-1).rubble > none.at(-1).rubble + 20, `seed ${seed}: and leaves wreckage on their fields (${t.at(-1).rubble} tiles of it, ${none.at(-1).rubble} without)`);
   check(Math.max(...none.map((x) => x.land_wet)) < 200, `seed ${seed}, control (nothing cast): the low land is dry`);
   const c = P('call', 8).w.at(-1);
-  check(c.left <= 60 && n0.left > 300, `seed ${seed}: called, the Groundswell is ${c.left} seconds off (${n0.left} without)`);
+  check(c.left > 40 && c.left <= 60 && c.phase === 1 && n1.left === 0 && n1.phase === 0, `seed ${seed}: called, the Groundswell is ${c.left} seconds off (phase ${c.phase}); not called, no countdown (${n1.left}, phase ${n1.phase})`);
 }
+// no clock: with nobody to call it, the hill never rises (twenty-five minutes; the old clock brought it at sixteen).
+// And the rival calls it itself: a fierce one, against nobody, before twenty minutes are out
+const still = run('--seed', 2, '--seconds', 1500, '--every', 60, '--player', 'idle'), quiet = still.filter((l) => 'phase' in l && !l.end);
+check(quiet.length >= 24 && quiet.every((l) => l.phase === 0) && still.at(-1).caller === -1, `nobody calls it: no Groundswell in ${quiet.length} minutes (phases ${[...new Set(quiet.map((l) => l.phase))].join(",")})`);
+const fierce = run('--seed', 2, '--seconds', 1500, '--every', 1500, '--player', 'idle', '--rival', 'fierce').at(-1);
+check(fierce.caller === 1 && fierce.called > 0 && fierce.called < 1200 && fierce.over === 1, `the fierce rival calls it itself, at ${fierce.called} seconds, and the match ends (${fierce.seconds})`);
 check(run('--scenario', 'quake', '--seed', 2, '--rival', 'fair', '--at', 5, '--seconds', 7).find((x) => 'cast' in x).cast === -5, 'a people with hardly a home is not struck');
 check(run('--scenario', 'hero', '--seed', 2, '--rival', 'fair', '--at', 200, '--seconds', 202).find((x) => 'cast' in x).cast === -6, 'no champion where there is no dry way');
 const a = run('--seed', 5, '--seconds', 400, '--rival', 'fair').at(-1), b = run('--seed', 5, '--seconds', 400, '--rival', 'fair').at(-1);

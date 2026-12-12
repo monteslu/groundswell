@@ -62,6 +62,7 @@ for (const gpu of gpus) {
       await measure(h, gpu, 'map');
       for (const w of (arg('--only', '3,7,8,9,10,11,12,14')).split(',')) {
         await h.command(`world ${w}`);
+        await h.command('calls 0'); /* (late in its match, not its last battle) */
         for (let i = 0; i < 4; i++) await h.command('warp 150');
         await h.command('step 2');
         await h.step(150);
@@ -117,6 +118,7 @@ for (const gpu of gpus) {
     }
     await h.command('seed 2');
     await h.command('rival 1');
+    await h.command('calls 0'); /* (nobody calls the last battle while the late match is warped on: it stays a match) */
     for (let i = 0; i < 5; i++) await h.command('warp 150');
     const st = await h.state();
     console.log(`  late: ${st['game.settlements']} homes, ${st['game.walkers']} walking, rival ${st['game.rival_pop']}`);
@@ -147,12 +149,17 @@ for (const gpu of gpus) {
       await h.command(`mode ${m}`);
       await measure(h, gpu, m === 1 ? 'gather' : 'fight');
     }
-    for (let i = 0; i < 1; i++) await h.command('warp 150');
-    await h.command('warp 50');
+    /* the Call, and a minute on the hill rises (there is no clock: it comes no other way) */
+    await h.command('calls 1');
+    console.log('  the Call:', JSON.stringify(await h.command('power 5 128 128 0')));
+    await h.command('warp 64');
     await h.command('goto 128 128');
     await h.step(30);
+    console.log('  phase (2: rising):', (await h.state())['game.phase']);
     await measure(h, gpu, 'rising');
+    await h.command('warp 40');
     for (let i = 0; i < 4; i++) { await h.step(300); }
+    console.log('  phase (3: the last battle):', (await h.state())['game.phase']);
     await measure(h, gpu, 'clash');
     console.log(`  missing programs: ${(await h.state())['cw.three.missing'] ?? '?'}`);
   } finally {

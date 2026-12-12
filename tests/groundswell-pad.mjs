@@ -1,8 +1,9 @@
 // Groundswell on the pad alone, on romdev (127.0.0.1:7331), GL and WebGPU: the shipped cart from its title. One
 // control at a time, the state read after each: Play opens the campaign's map, A goes ashore and B comes back, X is a single match; the d-pad moves the cursor (and the stick the same way); A
 // raises, B lowers; the shoulders step the view out and in; Y jumps to a point of interest; X goes to the bar, the d-pad moves
-// along it, A picks a mode, B comes back; the flag tool then A plants the flag; select opens the overview map and B
-// closes it; start pauses. CONTROL: the same without the press that starts play; nothing may move.
+// along it, A picks a mode, B comes back; the flag tool then A plants the flag; X goes round: the bar, then the map
+// (the stick moves its cursor fast, a long way in a second and a half, and A jumps the view there), then the land again;
+// select opens the overview map and B closes it; start pauses. CONTROL: the same without the press that starts play; nothing may move.
 //   node tests/groundswell-pad.mjs [--gpu gl|webgpu|both]
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -100,6 +101,23 @@ async function run(gpu, start) {
     s = await h.state();
     got.flag = s['game.flag'], got.flagMode = s['game.mode'];
     await h.shot(join(OUT, `${gpu}-${start ? 'play' : 'control'}-flag.png`));
+    /* the bar button goes round: the bar, the map, the land; on the map the stick and A jump the view */
+    await press('west');
+    got.cycle = [(await h.state())['ui.focus']];
+    await press('west', 4, 20);
+    s = await h.state();
+    got.cycle.push(s['ui.focus']);
+    const m0 = [s['ui.map_x'], s['ui.map_z']];
+    await stick(s['ui.map_x'] > 128 ? -1 : 1, 0, 90);
+    s = await h.state();
+    got.mapMoved = Math.round(Math.hypot(s['ui.map_x'] - m0[0], s['ui.map_z'] - m0[1]));
+    const to = [s['ui.map_x'], s['ui.map_z']];
+    await h.shot(join(OUT, `${gpu}-${start ? 'play' : 'control'}-bar-map.png`));
+    await press('south', 4, 30);
+    s = await h.state();
+    got.jumped = [s['ui.focus'], Math.round(Math.hypot(s['cursor.fx'] - to[0], s['cursor.fz'] - to[1]) * 10) / 10];
+    for (let i = 0; i < 3; i++) await press('west', 4, 12);
+    got.cycle.push((await h.state())['ui.focus']);
     await press('select', 4, 20);
     got.overview = (await h.state())['ui.focus'];
     await h.shot(join(OUT, `${gpu}-${start ? 'play' : 'control'}-map.png`));
@@ -120,7 +138,8 @@ for (const gpu of gpus) {
     ['play starts', g.playing === 1], ['Play opens the map', g.chart === 4], ['A goes ashore, B comes back', g.ashore[0] >= 1 && g.ashore[1] === 3 && g.again === 4], ['the panel picks a rival and begins', g.panel === 3 && g.picked === 1 && g.begun === 0], ['d-pad moves the cursor', g.dpadMoved > 1], ['the stick moves it', g.stickMoved > 1],
     ['A raises', g.raised > 0], ['B lowers', g.lowered > 0], ['L steps out', g.out === 2], ['R steps in', g.in === 0], ['the cursor stays put', Math.abs(g.zoomed) < 0.01],
     ['Y jumps', g.poiMoved > 0.5], ['X to the bar', g.bar === 1], ['the bar picks a mode', g.mode === 1 && g.item === 7], ['B comes back', g.back === 0],
-    ['the level tool', g.levelling === 1 && g.put === 0], ['the flag tool', g.placing === 1], ['A plants the flag and calls them', g.flag === 1 && g.flagMode === 3], ['select opens the map', g.overview === 2],
+    ['the level tool', g.levelling === 1 && g.put === 0], ['the flag tool', g.placing === 1], ['A plants the flag and calls them', g.flag === 1 && g.flagMode === 3], ['X goes round: the bar, the map, the land', g.cycle.join() === '1,2,0'], ['the map cursor goes far fast', g.mapMoved > 60], ['A on the map jumps the view there', g.jumped[0] === 0 && g.jumped[1] < 1.5],
+    ['select opens the map', g.overview === 2],
     ['B closes it', g.closed === 0], ['start pauses', g.paused === 0],
   ];
   for (const [what, ok] of tests) { if (!ok) failed++; if (!ok) console.log(`FAIL ${gpu}: ${what}`); }

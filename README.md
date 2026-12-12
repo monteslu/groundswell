@@ -5,18 +5,18 @@ anyone an order. You raise and lower the land, and your people find the flat gro
 fields, and spread. Plant the rally flag and they come to it. Across the sea another god is doing the same for its own
 people, and the world is not big enough for both.
 
-![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/surf-1.jpg)
+![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/called-1.jpg)
 
 | | |
 |---|---|
-| ![Close: the people of a homestead dance on their green](games/groundswell/art/surf-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/surf-3.jpg) |
-| ![The last battle: two peoples meet in ranks on the hill in the middle of the world](games/groundswell/art/surf-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/surf-5.jpg) |
+| ![Close: the people of a homestead dance on their green](games/groundswell/art/called-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/called-3.jpg) |
+| ![The last battle: two peoples meet in ranks on the hill in the middle of the world](games/groundswell/art/called-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/called-5.jpg) |
 
 | | |
 |---|---|
-| ![The Firemount: lava runs down a new mountain to the sea, and the woods burn](games/groundswell/art/surf-power-3.jpg) | ![The Great Tide: the sea comes in over the low land and its homes](games/groundswell/art/surf-power-4.jpg) |
-| ![The Landbreak: the ground torn open under a town](games/groundswell/art/surf-power-1.jpg) | ![The Mire: homes going under in a bog](games/groundswell/art/surf-power-2.jpg) |
-| ![The Champion: one of the enemy made a hero, sword alight, at a castle gate](games/groundswell/art/surf-power-5.jpg) | ![The Call: the hill at the heart of the sea heaves up early](games/groundswell/art/surf-power-6.jpg) |
+| ![The Firemount: lava runs down a new mountain to the sea, and the woods burn](games/groundswell/art/called-power-3.jpg) | ![The Great Tide: the sea comes in over the low land and its homes](games/groundswell/art/called-power-4.jpg) |
+| ![The Landbreak: the ground torn open under a town](games/groundswell/art/called-power-1.jpg) | ![The Mire: homes going under in a bog](games/groundswell/art/called-power-2.jpg) |
+| ![The Champion: one of the enemy made a hero, sword alight, at a castle gate](games/groundswell/art/called-power-5.jpg) | ![The Call: the hill at the heart of the sea heaves up early](games/groundswell/art/called-power-6.jpg) |
 
 It ships as one cart, `groundswell.wasc`: the same file runs on WebGPU where a host has it and on GL where it does
 not. It is played on a pad (a touch host draws one on screen).
@@ -28,10 +28,10 @@ not. It is played on a pad (a touch host draws one on screen).
 | d-pad or left stick | move the cursor (the view follows near the edges) |
 | A (hold) | raise the land, up to three levels a press |
 | B (hold) | lower the land |
-| X | the bottom bar: what your people should do, the rally flag, the Level tool, the map; B or X to come back |
+| X | goes round: the bottom bar (what your people should do, the powers, the rally flag, the Level tool), then the map of the whole world, then the land again; B comes back from either |
 | Y | jump to the next place that matters (the flag, your leader, a battle, your homes) |
 | left shoulder, right shoulder | step the view out and in: close, normal, wide |
-| select | the whole world |
+| select | the map of the whole world: the stick moves its cursor, A takes the view there |
 | start | pause |
 
 Your people settle flat ground. The flat tiles round a home at its own height are its fields, and the more fields a
@@ -77,7 +77,7 @@ whose homes), and A casts it.
 | Champion | 400 | your leader goes out to burn the rival's homes, one after another, alone | cut its road with water, bog it, or meet it all together; it goes home when there are three homes left |
 | Firemount | 500 | a mountain heaves up and pours out lava, which runs downhill and burns what it meets | raise ground in its way; clear the rock when it has cooled |
 | Great Tide | 600 | the sea rises over all the lowest land in the world, yours too, and leaves wreckage on the fields | live a step up from the shore; clear the fields |
-| The Call | 800 | the Groundswell comes within a minute and a half | have more people than the rival by then |
+| The Call | 800 | the Groundswell: the hill rises in a minute, and the last battle with it | have more people than the rival by then |
 
 The rival has them too, at the same prices: its hand hovers over the place while it gathers one, the ground there is ringed
 in red, and Y takes you to it. People run from what they see coming. A people with three homes or fewer cannot be struck.
@@ -90,18 +90,22 @@ how clever the hand is, never in what it is given.
 
 | Rival | |
 |---|---|
-| gentle | a slow hand that rests often; crosses the sea after eight minutes and seldom fights; breaks the land, and lays bogs |
-| fair | a person's pace; crosses after six minutes, and fights when it is the stronger; champions and firemounts too |
-| fierce | a quick hand that hardly rests; builds for six minutes, then crosses, and gathers its people before it strikes; every power there is |
+| gentle | a slow hand that rests often; crosses the sea after eight minutes and seldom fights; breaks the land, and lays bogs; calls the last battle late |
+| fair | a person's pace; crosses after six minutes, and fights when it is the stronger; champions and firemounts too; calls the last battle when well ahead |
+| fierce | a quick hand that hardly rests; builds for six minutes, then crosses, and gathers its people before it strikes; every power there is; calls the last battle as soon as it is ahead |
 
 Raise a bridge of land to reach it, or wait for its own. Set your people to Fight and they storm its homes; every band at
-a home's walls counts, so strike together. A home taken is yours, and some of its people with it. Leave the rival no people and you have won; lose all of yours and it has. A match cannot go on for
-ever: after sixteen minutes the Groundswell comes. A hill heaves up out of the sea in the middle of the world, every
-home empties, and both peoples march to one last battle. They draw up in ranks on either side of the hill, and meet. You
+a home's walls counts, so strike together. A home taken is yours, and some of its people with it. Leave the rival no people and you have won; lose all of yours and it has.
+
+There is no clock. The other way to end it is The Call: when your people are the stronger, cast it, and a minute later
+the Groundswell comes. The rival casts it too, when it thinks it would win, and when a match has gone on long with
+neither people able to finish the other; a gentle rival waits long, a fierce one calls as soon as it is ahead. A hill
+heaves up out of the sea in the middle of the world, every home empties, and both peoples march to one last battle. They draw up in ranks on either side of the hill, and meet. You
 can still shape the land under them: whoever stands higher strikes harder, whoever stands in water hardly strikes at
 all, and where dry ground is narrow the bigger host cannot bring all its people to bear. Plant the flag and your people
 stand there; choose Fight and they go for the rival. The first four powers can still be cast. When one people has ten
-times the other's, or after four minutes, it is over.
+times the other's, it is over: the battle has no clock either, and two hosts that will not come to each other are
+drawn together.
 
 ## Building
 

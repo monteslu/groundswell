@@ -1,14 +1,15 @@
 /* Groundswell: shape the land, and your people do the rest.
  *
  *   play     the d-pad or the left stick (alike) moves the cursor over the land, and the view follows when it nears
- *            the edge. A held raises the ground at the cursor, B held lowers it, faster the longer. X goes to the
- *            bottom bar (the follower modes, the rally flag, the level tool, the map) and back, time slowing while
- *            there. Y jumps to the next point of interest; the shoulders step the view out and in (close, normal, wide); select opens the
+ *            the edge. A held raises the ground at the cursor, B held lowers it, faster the longer. X goes round:
+ *            the bottom bar (the follower modes, the powers, the rally flag, the level tool), then the overview map (its
+ *            cursor moves fast; A jumps the view there), then the land again; B goes back to the land from either. Time
+ *            slows while there. Y jumps to the next point of interest; the shoulders step the view out and in (close, normal, wide); select opens the
  *            overview map; start pauses. A match is against the rival god (god.c), chosen as it begins. The keyboard is pad 0 (every host maps it); a touch host draws the pad, and the bar can be tapped.
  *   groundswell_auto plays itself through the same pad with the newcomer bot (god.c): the hints on the screen and nothing else.
  * Debug commands: "goto <x> <z>", "mana <n>", "level <x> <z> <r> <h>" (flatten a square), "mode <0..3>",
  * "flag <x> <z>", "quarter <n>", "seed <n>", "speed <n>" (rules ticks a frame tick), "rival <0..2|none>", "clock
- * <seconds>" (the match's clock), "fate <0|1>" (everyone else's people gone). */
+ * <seconds>" (the match's time on: it brings nothing, only The Call does), "fate <0|1>" (everyone else's people gone). */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -446,7 +447,7 @@ static const char *hint_text(void) {
   }
   if (G.placing) return "Move to where you want them, then {raise} plants the flag.  {lower} cancels.";
   if (G.levelling) return "Hold {raise} to level the square.  {lower} puts the tool away.";
-  if (G.focus == F_BAR) return "{move_left|move_right} choose   {raise} use   {lower} or {bar} back to the land";
+  if (G.focus == F_BAR) return "{move_left|move_right} choose   {raise} use   {lower} back to the land   {bar} the map";
   switch (G.hint) {
   case GS_HINT_SHAPE: return "Hold {raise} to raise the land, hold {lower} to lower it.";
   case GS_HINT_FLATTEN: return "Level and clear the ground round your homes: each tile is a field, and more fields make a bigger home.";
@@ -456,7 +457,10 @@ static const char *hint_text(void) {
   case GS_HINT_BRIDGE: return "Raise a bridge of land across the sea, toward the red arrow. Your people will follow.";
   case GS_HINT_FIGHT: return "You are stronger than the rival: choose Fight in the bar ({bar}).";
   case GS_HINT_FEW: return "The rival has more people. Level more ground for yours: {bar}, then Level.";
-  case GS_HINT_OMEN: return G.g.phase == GS_RISING ? "Save your mana: you can shape the land under the last battle." : "When the hill rises everyone will fight for it. Grow all the people you can.";
+  case GS_HINT_OMEN:
+    if (G.g.phase == GS_RISING) return "Save your mana: you can shape the land under the last battle.";
+    return G.g.caller == 1 ? "The rival has called the last battle: the hill rises in a minute. Grow all the people you can." : "You called the last battle: the hill rises in a minute. Grow all the people you can.";
+  case GS_HINT_CALL: return "You have more people than the rival. Cast The Call ({bar}), and the last battle comes.";
   case GS_HINT_POWER:
     snprintf(G.said, sizeof G.said, "You can cast %s: %s. {bar}, then choose it.", GS_POWER_NAME[G.hints.power], GS_POWER_SAYS[G.hints.power]);
     return G.said;
@@ -570,7 +574,7 @@ static void sim_tick(void) {
     if (e->kind == GS_EV_BATTLE && G.warn_a <= 0 && G.g.phase != GS_CLASH) warn("Your people are fighting the rival's.");
     if (e->kind == GS_EV_PHASE) {
       cw_input_rumble(0, 0.5f, 0.5f, 500);
-      if (e->a == GS_OMEN) banner("THE GROUNDSWELL IS COMING", gs_seconds_left(&G.g) > 70 ? "in two minutes a hill rises in the middle of the sea, and everyone fights for it" : "it has been called: the hill rises in a minute, and everyone fights for it");
+      if (e->a == GS_OMEN) banner("THE GROUNDSWELL IS COMING", G.g.caller == 1 ? "the rival has called it: in a minute a hill rises in the middle of the sea, and everyone fights for it" : "you have called it: in a minute a hill rises in the middle of the sea, and everyone fights for it");
       if (e->a == GS_RISING) banner("THE GROUNDSWELL", "the land heaves up out of the sea");
       if (e->a == GS_CLASH) banner("THE LAST BATTLE", "all the people of the world march to the hill: shape the land under them, and they will fight the better for it");
       if (e->a == GS_OVER) G.banner_a = 0;
@@ -697,17 +701,20 @@ static void fixed_update(void *u, double dt) {
       G.shape_dir = 1;
     }
     break;
-  case F_OVERVIEW:
-    if (cw_action_just_pressed(0, G.map) || jp_lower) { G.focus = F_MAP; break; }
+  case F_OVERVIEW: /* (the bar button goes round: the land, the bar, the map, the land) */
+    if (cw_action_just_pressed(0, G.map) || jp_lower || jp_bar) { G.focus = F_MAP; break; }
     if (jp_raise) { jump_to(G.map_x, G.map_z); G.focus = F_MAP; break; }
     {
-      /* the map's cursor moves on the map's own axes, quickly */
-      float sp = 40.0f / GS_TPS;
+      /* the map's cursor moves on the map's own axes, quickly, and quicker held (the world across in two seconds) */
+      static int held;
+      held = v.x * v.x + v.y * v.y > 0.01f ? held + 1 : 0;
+      float ramp = fminf(1, (float)held / 45.0f), sp = (40.0f + 90.0f * ramp * ramp) / GS_TPS;
       G.map_x = fminf(fmaxf(G.map_x + v.x * sp, 1), GS_W - 1), G.map_z = fminf(fmaxf(G.map_z + v.y * sp, 1), GS_W - 1);
     }
     break;
   case F_BAR:
-    if (jp_bar || jp_lower) { G.focus = F_MAP; break; }
+    if (jp_lower) { G.focus = F_MAP; break; }
+    if (jp_bar) { G.focus = F_OVERVIEW, G.map_x = G.cur_x, G.map_z = G.cur_z; break; }
     if (cw_action_just_pressed(0, G.mv[0])) do G.item = (G.item + HUD_ITEMS - 1) % HUD_ITEMS; while (!hud_has(&G.g, G.item));
     if (cw_action_just_pressed(0, G.mv[1])) do G.item = (G.item + 1) % HUD_ITEMS; while (!hud_has(&G.g, G.item));
     if (cw_action_just_pressed(0, G.map)) { G.focus = F_OVERVIEW, G.map_x = G.cur_x, G.map_z = G.cur_z; break; }
@@ -976,7 +983,7 @@ static void bot_filter(cw_raw_input *in, uint64_t frame, void *u) {
     }
     return;
   }
-  if (G.focus == F_BAR) { TAP(CW_PAD_WEST); return; }
+  if (G.focus == F_BAR || G.focus == F_OVERVIEW) { TAP(CW_PAD_EAST); return; } /* (back to the land: the bar button goes on to the map) */
   if (!got || (o.kind != GS_DO_SHAPE && o.kind != GS_DO_POWER)) return;
   float dx = (float)o.px - G.cur_x, dz = (float)o.pz - G.cur_z;
   if (fabsf(dx) > 0.35f || fabsf(dz) > 0.35f) {
@@ -1107,6 +1114,12 @@ static void cmd_clock(int argc, const char **argv, cw_reply *r) {
     if (t > G.g.tick) G.g.tick = t;
   }
   cw_reply_printf(r, "{\"seconds\":%u,\"phase\":%d}", G.g.tick / GS_TPS, G.g.phase);
+}
+/* a test's: whether either god may cast The Call (off: a late match stays a match, however long it is warped on) */
+static void cmd_calls(int argc, const char **argv, cw_reply *r) {
+  uint8_t bit = 1 << GS_P_CALL;
+  if (argc > 1) for (int f = 0; f < GS_FACTIONS; f++) G.g.allow[f] = atoi(argv[1]) ? (uint8_t)(G.g.allow[f] | bit) : (uint8_t)(G.g.allow[f] & ~bit);
+  cw_reply_printf(r, "{\"calls\":[%d,%d],\"phase\":%d}", G.g.allow[0] >> GS_P_CALL & 1, G.g.allow[1] >> GS_P_CALL & 1, G.g.phase);
 }
 static void cmd_fate(int argc, const char **argv, cw_reply *r) {
   int f = argc > 1 ? atoi(argv[1]) & 1 : 0;
@@ -1323,6 +1336,8 @@ static void init(void *u) {
   cw_debug_field("game.tiers", G.d_tiers, CW_DBG_I32, GS_TIERS + 1);
   cw_debug_f32("cursor.fx", &G.d_cur_x);
   cw_debug_f32("cursor.fz", &G.d_cur_z);
+  cw_debug_f32("ui.map_x", &G.map_x);
+  cw_debug_f32("ui.map_z", &G.map_z);
   cw_debug_f32("rival.x", &G.d_hand_x);
   cw_debug_f32("rival.z", &G.d_hand_z);
   cw_debug_u32("game.hash", &G.d_hash);
@@ -1338,9 +1353,10 @@ static void init(void *u) {
   cw_debug_command("churn", "churn <0|1>: the land at the cursor raised and lowered without pause (the frame cost)", cmd_churn);
   cw_debug_command("grounding", "grounding [lift]: how far the worst thing drawn stands over the shown land", cmd_grounding);
   cw_debug_command("rival", "rival <0 gentle|1 fair|2 fierce|none>: the rival god", cmd_rival);
-  cw_debug_command("clock", "clock <seconds>: the match's clock on to then", cmd_clock);
+  cw_debug_command("clock", "clock <seconds>: the match's time on to then (it brings nothing: only The Call brings the last battle)", cmd_clock);
   cw_debug_command("warp", "warp <seconds>: the match run on that long, the newcomer bot playing (150 at most)", cmd_warp);
   cw_debug_command("fate", "fate <0|1>: that people wins", cmd_fate);
+  cw_debug_command("calls", "calls <0|1>: whether either god may cast The Call", cmd_calls);
   cw_debug_command("bridge", "bridge: land joins the two first homes", cmd_bridge);
   cw_debug_command("showcase", "showcase: a town by the shore, as it plays", cmd_showcase);
   cw_debug_command("world", "world <1..20> [panel]: a world of the campaign", cmd_world);
