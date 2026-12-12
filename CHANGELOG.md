@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.1 (patch)
+
+- Where a home of yours has just fallen you can make its ground level again: your reach holds there for two minutes
+  after, though none of your people stand by it. Before, the game said to level it and the Level tool refused when
+  your people were away (a rival's Landbreak on homes whose people had gone to war). The same holds for the rival.
+  `tests/groundswell-rules.mjs` strikes homes down while their people are away and checks that their ground is still
+  in reach (and that without the rule it is not).
+- With the small map and this together, every scene of the frame cost check is under 8.33 ms on a Radeon 780M at
+  1080p: the dearest, a full world from the wide view, 8.03 ms on WebGPU and 7.64 ms on GL.
+
 ## 0.8.0
 
 - A small map of the whole world, always in view while you play: in the corner at the top right, under the controls. It
@@ -30,11 +40,6 @@
   within a second and a half of the first press), checks that the press that jumps raises nothing (and that the same
   press on the land does), that a tap on the small map goes to that tile, and that select is no second way in.
   `tests/groundswell-perf.mjs --minimap` times scenes with and without it, turn about.
-- Where a home of yours has just fallen you can make its ground level again: your reach holds there for two minutes
-  after, though none of your people stand by it. Before, the game said to level it and the Level tool refused when
-  your people were away (a rival's Landbreak on homes whose people had gone to war). The same holds for the rival.
-  `tests/groundswell-rules.mjs` strikes homes down while their people are away and checks that their ground is still
-  in reach (and that without the rule it is not).
 - New README pictures.
 
 ## 0.7.1 (patch)
