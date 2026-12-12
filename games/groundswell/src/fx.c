@@ -416,7 +416,7 @@ static void mire_fx(const gs_world *g, const gs_act *a, float dt) {
 
 /* a burst of spray: drops thrown up that fall back, in a thin mist */
 static void spray_at(float x, float y, float z, float vx, float vz, float k) {
-  cloud *c = add(x, y, z, vx + (frand() - 0.5f) * 0.9f, 1.5f + 1.5f * frand() * k, vz + (frand() - 0.5f) * 0.9f, 0.75f + 0.45f * frand(), 0.45f + 0.25f * frand(), 1.25f + 0.7f * frand(), 0.92f, 0.97f, 1.0f, 0.75f);
+  cloud *c = add(x, y, z, vx + (frand() - 0.5f) * 0.9f, 1.5f + 1.5f * frand() * k, vz + (frand() - 0.5f) * 0.9f, 0.75f + 0.45f * frand(), 0.45f + 0.25f * frand(), 1.25f + 0.7f * frand(), 0.84f, 0.89f, 0.88f, 0.50f);
   if (c) c->fall = 4.2f, c->drag = 0.3f, c->spray = true;
 }
 static void tears_frame(gs_world *g);
@@ -427,13 +427,13 @@ static void tide_fx(const gs_world *g, float dt) {
   bool in = false;
   for (int i = 0; i < GS_ACTS; i++)
     if (g->act[i].on && g->act[i].power == GS_P_TIDE) in = gs_act_age(g, &g->act[i]) < GS_TIDE_RISE + 120;
-  for (int q = some(9, in ? 700 : 120, dt) * 4; q > 0; q--) {
+  for (int q = some(9, in ? 700 : 120, dt) * 2; q > 0; q--) {
     float x = F.at[0] + OFF + (frand() - 0.5f) * F.see * 1.4f, z = F.at[2] + OFF + (frand() - 0.5f) * F.see * 1.4f;
     int tx = (int)x, tz = (int)z;
     if (tx < 2 || tz < 2 || tx > GS_W - 3 || tz > GS_W - 3 || g->w[tz][tx] < 0.02f || g->gr[tz][tx] < 0.7f) continue;
     float crest = fx_bore(g, tx, tz);
     if (crest > 0.35f) {
-      if (frand() < 0.6f) spray_at(x, F.sea * UNIT + 0.25f, z, 0, 0, 0.6f);
+      if (frand() < 0.12f) spray_at(x, F.sea * UNIT + 0.25f, z, 0, 0, 0.6f); /* (a mist over the bore, not a field of white grit) */
       continue;
     }
   }
@@ -468,7 +468,7 @@ static void wave_section(float x, float z, float dx, float dz, float h) {
     static const float DEEP[WAVE_P] = { 1.2f, 1.0f, 0.75f, 0.45f, 0.3f, 0.3f, 0.5f, 0.9f, 1.3f, 1.3f, 1.0f, 0.4f, 0.2f };
     float sp = 0.24f * fminf(1, 0.12f + w * 1.3f);
     /* (thin at its foot, in a ragged lace, and where its back runs out into the sea: no edge of it is cut with a knife) */
-    c[0] = i == WAVE_P - 1 ? 0.45f * lace - 0.30f : i == WAVE_P - 2 ? 0.40f : i == 0 ? -0.10f : i == 1 ? 0.50f : 50 + DEEP[i]; /* (50 and more: the wave's own water, which gswater.mjs keeps white under a tide) */
+    c[0] = i == WAVE_P - 1 ? 0.45f * lace - 0.30f : i == WAVE_P - 2 ? 0.40f : i == 0 ? -0.10f : i == 1 ? 0.50f : 50 + 10 * w; /* (50 and more: the wave's own water, 50 clear to 60 broken white; gswater.mjs draws it as a body of water, its thickness DEEP) */
     c[1] = dx * sp, c[2] = dz * sp, c[3] = DEEP[i];
   }
   WN++;
@@ -538,7 +538,7 @@ static void wave_frame(const gs_world *g) {
           int A = (WN - 2) * WAVE_P, B = (WN - 1) * WAVE_P;
           if (flip) { int t = A; A = B, B = t; }
           for (int i = 0; i + 1 < WAVE_P; i++) idx[k++] = (uint16_t)(A + i), idx[k++] = (uint16_t)(A + i + 1), idx[k++] = (uint16_t)(B + i), idx[k++] = (uint16_t)(B + i), idx[k++] = (uint16_t)(A + i + 1), idx[k++] = (uint16_t)(B + i + 1);
-          if (frand() < 0.16f) {
+          if (frand() < 0.025f) { /* (a few: the wave runs hundreds of sections) */
             float px = (float)x0 + 0.5f + ex[0] + gx[0] * 0.4f, pz = (float)z0 + 0.5f + ez[0] + gz[0] * 0.4f;
             spray_at(px, F.sea * UNIT + 0.7f * hh[0], pz, gx[0] * 1.8f, gz[0] * 1.8f, 1);
           }

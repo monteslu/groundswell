@@ -5,18 +5,18 @@ anyone an order. You raise and lower the land, and your people find the flat gro
 fields, and spread. Plant the rally flag and they come to it. Across the sea another god is doing the same for its own
 people, and the world is not big enough for both.
 
-![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/arms-1.jpg)
+![A town by the shore: castles, tiled houses and people at work in their fields](games/groundswell/art/surf-1.jpg)
 
 | | |
 |---|---|
-| ![Close: the people of a homestead dance on their green](games/groundswell/art/arms-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/arms-3.jpg) |
-| ![The last battle: two peoples meet in ranks on the hill in the middle of the world](games/groundswell/art/arms-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/arms-5.jpg) |
+| ![Close: the people of a homestead dance on their green](games/groundswell/art/surf-2.jpg) | ![Wide: the whole shore and its villages](games/groundswell/art/surf-3.jpg) |
+| ![The last battle: two peoples meet in ranks on the hill in the middle of the world](games/groundswell/art/surf-4.jpg) | ![The overview map of the world: two islands](games/groundswell/art/surf-5.jpg) |
 
 | | |
 |---|---|
-| ![The Firemount: lava runs down a new mountain to the sea, and the woods burn](games/groundswell/art/arms-power-3.jpg) | ![The Great Tide: the sea comes in over the low land and its homes](games/groundswell/art/arms-power-4.jpg) |
-| ![The Landbreak: the ground torn open under a town](games/groundswell/art/arms-power-1.jpg) | ![The Mire: homes going under in a bog](games/groundswell/art/arms-power-2.jpg) |
-| ![The Champion: one of the enemy made a hero, sword alight, at a castle gate](games/groundswell/art/arms-power-5.jpg) | ![The Call: the hill at the heart of the sea heaves up early](games/groundswell/art/arms-power-6.jpg) |
+| ![The Firemount: lava runs down a new mountain to the sea, and the woods burn](games/groundswell/art/surf-power-3.jpg) | ![The Great Tide: the sea comes in over the low land and its homes](games/groundswell/art/surf-power-4.jpg) |
+| ![The Landbreak: the ground torn open under a town](games/groundswell/art/surf-power-1.jpg) | ![The Mire: homes going under in a bog](games/groundswell/art/surf-power-2.jpg) |
+| ![The Champion: one of the enemy made a hero, sword alight, at a castle gate](games/groundswell/art/surf-power-5.jpg) | ![The Call: the hill at the heart of the sea heaves up early](games/groundswell/art/surf-power-6.jpg) |
 
 It ships as one cart, `groundswell.wasc`: the same file runs on WebGPU where a host has it and on GL where it does
 not. It is played on a pad (a touch host draws one on screen).
@@ -52,7 +52,7 @@ once, and costs nothing.
 
 | | |
 |---|---|
-| ![Sallow Fen: peat water and reeds, and a bog opening under the rival's homes](games/groundswell/art/voyage-fen.jpg) | ![White Shore: snow on the roofs and the pines, by a cold sea](games/groundswell/art/voyage-snow.jpg) |
+| ![Sallow Fen: peat water and reeds, and a bog opening under the rival's homes](games/groundswell/art/voyage-fen-2.jpg) | ![White Shore: snow on the roofs and the pines, by a cold sea](games/groundswell/art/voyage-snow.jpg) |
 
 | Worlds | |
 |---|---|

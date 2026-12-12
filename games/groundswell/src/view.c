@@ -2414,7 +2414,8 @@ static int seasoned(int k, float a, float b, float c, t3_color *t) {
     }
     break;
   case GW_SNOW: if ((k < 7 && b < 0.85f) || k == 11) k = 7 + (a > 0.5f); *t = rgb(t->r * 0.82f, t->g * 0.86f, t->b * 0.90f); break;
-  case GW_MARSH: if (k < 3 || (k >= 5 && k < 9)) k = b > 0.45f ? 11 : 3 + (a > 0.5f); *t = rgb(t->r * 1.05f, t->g * 0.96f, t->b * 0.86f); break;
+  case GW_MARSH:
+  case GW_LOWLAND: if (k < 3 || (k >= 5 && k < 9)) k = b > 0.45f ? 11 : 3 + (a > 0.5f); *t = rgb(t->r * 1.05f, t->g * 0.96f, t->b * 0.86f); break;
   case GW_DRY: if ((k < 9 && b < 0.85f) || k == 11) k = 9 + (a > 0.5f); *t = rgb(t->r * 1.30f, t->g * 0.98f, t->b * 0.66f); break;
   default: break;
   }
@@ -2485,7 +2486,7 @@ static void frame_trees(const gs_world *g) {
       float hsh = hash2(x * 3 + 7, z * 5 + 1), gr = g->gr[z][x], a = hash2(x, z * 7), b = hash2(x * 11, z), c = hash2(x * 13, z * 17);
       float px = (float)x + 0.5f + (a - 0.5f) * 0.7f, pz = (float)z + 0.5f + (b - 0.5f) * 0.7f;
       t3_color t = rgb(0.86f + 0.26f * a, 0.90f + 0.18f * b, 0.86f + 0.1f * c);
-      static const t3_color LOW[GW_LOOKS] = { [GW_COAST] = { 1, 1, 1 }, [GW_HIGHLAND] = { 1.35f, 1.0f, 0.95f }, [GW_WOODLAND] = { 0.85f, 0.95f, 0.8f }, [GW_AUTUMN] = { 1.65f, 1.02f, 0.62f }, [GW_SNOW] = { 2.5f, 1.05f, 1.15f }, [GW_MARSH] = { 1.15f, 1.0f, 0.7f }, [GW_DRY] = { 2.1f, 1.25f, 0.62f }, [GW_DUSK] = { 1, 1, 1 }, [GW_NIGHT] = { 1, 1, 1 } };
+      static const t3_color LOW[GW_LOOKS] = { [GW_COAST] = { 1, 1, 1 }, [GW_HIGHLAND] = { 1.35f, 1.0f, 0.95f }, [GW_WOODLAND] = { 0.85f, 0.95f, 0.8f }, [GW_AUTUMN] = { 1.65f, 1.02f, 0.62f }, [GW_SNOW] = { 2.5f, 1.05f, 1.15f }, [GW_MARSH] = { 1.15f, 1.0f, 0.7f }, [GW_DRY] = { 2.1f, 1.25f, 0.62f }, [GW_DUSK] = { 1, 1, 1 }, [GW_NIGHT] = { 1, 1, 1 }, [GW_LOWLAND] = { 0.95f, 1.0f, 0.78f } };
       t = rgb(t.r * LOW[SEASON].r, t.g * LOW[SEASON].g, t.b * LOW[SEASON].b);
       t3_color bush = SEASON == GW_SNOW ? rgb(0.9f + 0.2f * a, 0.9f + 0.1f * b, 0.95f) : t; /* (an evergreen, under the snow: the grass and the ferns are straw) */
       /* grass in tufts, near to only, off the fields and the yards */
@@ -2558,7 +2559,7 @@ static void frame_trees(const gs_world *g) {
       bool screens = TAKEN[z][x] == 3;
       float thick = vnoise((float)x * 0.10f + 40, (float)z * 0.10f), zone = vnoise((float)x * 0.045f, (float)z * 0.045f + 9);
       float tree = thick > 0.62f ? 0.50f : thick > 0.48f ? 0.28f : 0.11f;
-      static const float THICK[GW_LOOKS] = { [GW_COAST] = 1, [GW_HIGHLAND] = 0.75f, [GW_WOODLAND] = 0.88f, [GW_AUTUMN] = 1, [GW_SNOW] = 1, [GW_MARSH] = 0.75f, [GW_DRY] = 0.40f, [GW_DUSK] = 1, [GW_NIGHT] = 1 };
+      static const float THICK[GW_LOOKS] = { [GW_COAST] = 1, [GW_HIGHLAND] = 0.75f, [GW_WOODLAND] = 0.88f, [GW_AUTUMN] = 1, [GW_SNOW] = 1, [GW_MARSH] = 0.75f, [GW_DRY] = 0.40f, [GW_DUSK] = 1, [GW_NIGHT] = 1, [GW_LOWLAND] = 0.75f };
       tree *= THICK[SEASON];
       if (DENSE) tree = 0.92f, screens = false;
       if (hsh < tree && !screens) {
@@ -3148,13 +3149,25 @@ void gv_frame(const gs_world *g, const gv_ui *ui, float alpha, float dt) {
   frame_land(g, dt);
   /* the water */
   ease_flow(g, dt);
+  /* a chunk's edge is worked out from its neighbours' water as well as its own, and from how far a tide is in: so while
+   * a tide is in, when a chunk's water moves its neighbours are built again too; and every chunk whose tide is not the
+   * tide now. Else the two sides of a chunk's edge disagree, and the ground shows through the water in a long straight
+   * line. (Out of a tide the sea moves by so little that the two sides cannot be seen to differ) */
+  static uint8_t NEIGH[GS_CHUNKS][GS_CHUNKS];
+  static float BUILT_RUN[GS_CHUNKS][GS_CHUNKS];
+  const float run = fx_tide(g);
   for (int cz = 0; cz < GS_CHUNKS; cz++)
     for (int cx = 0; cx < GS_CHUNKS; cx++) {
       gs_world *gw = (gs_world *)g;
       if (!V.first && !near_view(((float)cx + 0.5f) * GS_CHUNK, ((float)cz + 0.5f) * GS_CHUNK, VIEW_R + 24)) continue; /* (what is out of sight waits) */
       if (!V.first && ((int)(V.time * 60) + cx + cz * 3) % 6 && !near_view(((float)cx + 0.5f) * GS_CHUNK, ((float)cz + 0.5f) * GS_CHUNK, VIEW_R + 3)) continue; /* (and what is just out of it takes turns) */
       if (g->phase == GS_OMEN || g->phase == GS_RISING) { float ox = ((float)cx + 0.5f) * GS_CHUNK - GS_MID, oz = ((float)cz + 0.5f) * GS_CHUNK - GS_MID; if (ox * ox + oz * oz < 44 * 44 && gs_seconds_left(g) < 28) gw->water_dirty[cz][cx] = 1; }
-      if (gw->water_dirty[cz][cx] || V.first) gw->water_dirty[cz][cx] = 0, build_water(g, cx, cz);
+      if (gw->water_dirty[cz][cx] && run > 0)
+        for (int j = -1; j <= 1; j++)
+          for (int i = -1; i <= 1; i++)
+            if ((i || j) && cz + j >= 0 && cx + i >= 0 && cz + j < GS_CHUNKS && cx + i < GS_CHUNKS) NEIGH[cz + j][cx + i] = 1;
+      if (gw->water_dirty[cz][cx] || NEIGH[cz][cx] || BUILT_RUN[cz][cx] != run || V.first)
+        gw->water_dirty[cz][cx] = 0, NEIGH[cz][cx] = 0, BUILT_RUN[cz][cx] = run, build_water(g, cx, cz);
     }
   frame_reach(g, ui, dt);
   frame_camera(g, ui, dt);

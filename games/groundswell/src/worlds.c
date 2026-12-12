@@ -42,7 +42,7 @@ const gw_world GW[GW_WORLDS] = {
   { .name = "The Kettle", .story = "Warm ground, and good soil. It smells of eggs.", .brings = "The Firemount: lava runs downhill, and they live at the bottom.", .foe = "Wrack, who saves everything for the storm",
     .shape = GW_BOWL, .look = GW_DUSK, .level = GS_FAIR, .manner = GW_FARMER, .seed = 6, .tools = ALL, .powers = Q | MI | CH | FM, .theirs = Q | MI, .rise = 780, .homes = { 2, 4 }, .mana = 640, .pace = 0.6f, .wood = 0.8f },
   { .name = "Low Country", .story = "They keep their boats tied to their doors. We should have asked why.", .brings = "The Great Tide: the sea takes all the lowest land there is.", .foe = "Wrack, who saves everything for the storm",
-    .shape = GW_FLATS, .look = GW_MARSH, .level = GS_FAIR, .manner = GW_FARMER, .seed = 19, .tools = ALL, .powers = Q | MI | CH | FM | TD, .theirs = Q | MI, .rise = 810, .homes = { 5, 3 }, .mana = 960, .pace = 1.7f, .wood = 0.7f },
+    .shape = GW_FLATS, .look = GW_LOWLAND, .level = GS_FAIR, .manner = GW_FARMER, .seed = 19, .tools = ALL, .powers = Q | MI | CH | FM | TD, .theirs = Q | MI, .rise = 810, .homes = { 5, 3 }, .mana = 960, .pace = 1.7f, .wood = 0.7f },
   { .name = "Far Lights", .story = "Their windows are the only other light in the world.", .brings = "The Call: the Groundswell comes when you say.", .foe = "Wrack, who saves everything for the storm",
     .shape = GW_FAR, .look = GW_NIGHT, .level = GS_FAIR, .manner = GW_FARMER, .seed = 27, .tools = ALL, .powers = Q | MI | CH | FM | TD | CL, .theirs = Q | MI, .rise = 900, .homes = { 5, 0 }, .mana = 330, .pace = 2.2f, .wood = 0.8f },
   { .name = "Lantern Lakes", .story = "The Wrens set a lamp on the water for everyone we have lost.", .brings = NULL, .foe = "Vane, who forgets nothing",
@@ -325,7 +325,7 @@ void gw_chart(gs_world *g, const uint8_t *state) {
         float dx = wx - (float)GW_AT[i][0], dz = wz - (float)GW_AT[i][1], in = 9.0f + (float)(i * 7 % 3) - sqrtf(dx * dx + dz * dz);
         if (in > best) best = in, at = i;
       }
-      uint8_t look = GW[at].look;
+      uint8_t look = GW[at].look == GW_LOWLAND ? GW_MARSH : GW[at].look; /* (the low country's land is laid as a marsh's) */
       float top = look == GW_HIGHLAND || look == GW_SNOW ? 1.0f : look == GW_MARSH ? 0.15f : 0.55f;
       set(g, x, z, best < 0 ? fmaxf(-3, best * 0.6f + 0.3f) : 0.8f + best * top * 0.75f + (fbm(73, (float)x * 0.2f, (float)z * 0.2f) - 0.47f) * (look == GW_MARSH ? 2.0f : 5.0f));
     }

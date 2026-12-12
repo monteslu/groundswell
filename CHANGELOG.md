@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.4
+
+- The Great Tide's wave is water: clear and green where it is thin, darker where it is thick, white only where it
+  breaks, and broken into lace there. Its spray is a fine mist lit by the sun, not a field of white grit.
+- No more long straight lines across the water after a tide: each piece of the water is drawn again when its
+  neighbours' water moves while a tide is in, and when the tide changes, so the two sides of an edge always agree.
+- Low Country is a low green country by the sea: wet meadow and marsh grass under a soft sea light, grass down to the
+  water, and the sea's own water in its dykes. It no longer looks frosted.
+- A film of still water over flat low ground lies dark with the sky in it, with no surf: Sallow Fen's banks and Low
+  Country's hollows no longer read as rime. Mist on low ground veils the grass instead of whitening it.
+- A tide's water is silted brown all through, not blue where it is deep.
+- New README pictures.
+
 ## 0.6.3
 
 - Built on cartwheel-engine 0.127.1.

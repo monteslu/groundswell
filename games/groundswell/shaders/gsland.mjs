@@ -7,7 +7,8 @@
 //   lay              a window on the world, 128 tiles wide and wrapping: red paths, green wheat (how ripe), blue tilled
 //                    ground, alpha hay
 //   unit             x a level's height (m), y how bright the reach's line is (0..1), z how much the reach shows, w seconds
-//   turf             a world's own ground (look.c): its colour, and how much of that there is; cover: x snow, y dry, z mist
+//   turf             a world's own ground (look.c): its colour, and how much of that there is; cover: x snow, y dry, z mist,
+//                    w meadow (the grass runs down to the water: no beach of sand on low ground above the sea)
 //   grassc, grassn ... the photographs: colour (sRGB) and normals
 export const name = 'gsland';
 const photo = (srgb) => ({ texture: true, wrap: 'repeat', filter: 'linear', mipmaps: true, ...(srgb ? { srgb: true } : {}) });
@@ -85,7 +86,7 @@ export function surface({ TSL, p, base, caster }) {
   let col = mix(sward, rock, bare);
   // the shore
   const sand = texture(p.sandc, P.xz.mul(0.40)).rgb.mul(vec3(1.18, 1.06, 0.86));
-  const shore = smoothstep(1.02, 0.70, L.add(nB.sub(0.5).mul(0.7))).toVar();
+  const shore = smoothstep(mix(float(1.02), float(0.62), p.cover.w), mix(float(0.70), float(0.44), p.cover.w), L.add(nB.sub(0.5).mul(0.7))).toVar();
   col = mix(col, sand.mul(mix(float(0.55), float(1.0), smoothstep(0.42, 0.70, deep))), shore.mul(float(1).sub(bare.mul(0.75)))); // (wet by the water)
   col = mix(col, vec3(0.80, 0.83, 0.88), smoothstep(8.6, 9.6, L.add(nB.sub(0.5))).mul(smoothstep(0.6, 0.85, up)).mul(p.cover.y.oneMinus())); // (no snow on a dry land's heights)
   // what is grown
@@ -126,7 +127,7 @@ export function surface({ TSL, p, base, caster }) {
   col = mix(col, vec3(0.055, 0.105, 0.105), smoothstep(0.4, -2.2, deep).mul(0.85));
   // mist on the low ground, drifting
   const mistK = smoothstep(2.6, 0.5, L.sub(web.mul(1.4))).mul(smoothstep(0.28, 0.62, nA.mul(0.55).add(nB.mul(0.45)).add(web.mul(0.5)))).mul(p.cover.z).mul(smoothstep(0.2, 0.7, L)).mul(0.42);
-  col = mix(col, vec3(0.50, 0.53, 0.50), mistK);
+  col = mix(col, col.mul(0.55).add(vec3(0.21, 0.23, 0.21)), mistK); // (a veil over the ground's own colour: never a white rime)
   // the light the ground sees of the sky
   col = col.mul(mix(float(1), clamp(gs.y, 0.60, 1.18), smoothstep(0.30, 0.55, L)));
   // the reach

@@ -45,8 +45,10 @@ export function surface({ TSL, p, base, caster }) {
   const fade = smoothstep(1.0, 0.15, rad).toVar();
   const d1 = texture(p.noise, q.mul(3.1).add(vec2(fx.w.mul(17.3), fx.w.mul(5.7)))).x, d2 = texture(p.noise, q.mul(6.1).add(vec2(fx.w.mul(3.1), fx.w.mul(11.9)))).x;
   const soft = texture(p.noise, q.mul(0.45).add(vec2(fx.w.mul(9.1), fx.w.mul(2.3)))).x;
-  const drops = smoothstep(0.60, 0.72, d1.mul(0.55).add(d2.mul(0.45)).add(fade.mul(0.10)).sub(k.mul(0.006))).mul(smoothstep(0.0, 0.5, fade)).toVar();
-  const wet = clamp(drops.mul(0.85).add(fade.mul(fade).mul(soft).mul(0.34)), 0, 1).mul(fx.y).toVar();
-  const spray = vec4(tint.mul(vec3(1.0, 0.98, 0.95)).mul(wet), wet);
+  // (fine drops, few, soft at the edge, and lit as the smoke is: sun on one side, sky in the other; never a white grit)
+  const drops = smoothstep(0.64, 0.76, d1.mul(0.55).add(d2.mul(0.45)).add(fade.mul(0.10)).sub(k.mul(0.006))).mul(smoothstep(0.0, 0.5, fade)).toVar();
+  const wet = clamp(drops.mul(0.30).add(fade.mul(fade).mul(soft).mul(0.42)), 0, 1).mul(fx.y).toVar();
+  const lightK = vec3(1.0, 0.92, 0.80).mul(s.x.mul(0.35).add(0.62)).add(vec3(0.10, 0.13, 0.16).mul(s.y));
+  const spray = vec4(base.color.rgb.mul(tint).mul(lightK).mul(wet), wet);
   return { output: fx.z.greaterThan(1.5).select(spray, mix(vec4(smoke, a), lit, fx.z.min(1))) };
 }

@@ -18,6 +18,7 @@ typedef struct look {
   float snow, dry, mist;           /* how much lies on it */
   float shallow[3], deep[3], air[3], murk; /* the water, and the sky in it */
   float lamps;                     /* how lit the windows are */
+  float meadow;                    /* the grass runs down to the water: no sand on the low ground above it */
   float hour, sky_e;               /* the sky's: the sun's place, and how bright (set at once, never eased) */
 } look;
 #define COAST_WATER .shallow = { 0.20f, 0.56f, 0.49f }, .deep = { 0.010f, 0.120f, 0.215f }, .air = { 1, 1, 1 }
@@ -47,6 +48,9 @@ static const look LOOK[GW_LOOKS] = {
   /* a full moon, and every window lit */
   [GW_NIGHT] = { .sun = { 0.56f, 0.70f, 1.0f }, .sun_e = 2.7f, .amb = { 0.50f, 0.62f, 1.0f }, .amb_e = 0.40f, .sky = { 0.40f, 0.54f, 1.0f }, .ground = { 0.22f, 0.26f, 0.40f }, .hemi = 1.15f, .expo = { 0.74f, 0.84f, 1.08f },
     .turf = { 0.085f, 0.180f, 0.070f, 0.40f }, .shallow = { 0.10f, 0.27f, 0.34f }, .deep = { 0.008f, 0.042f, 0.110f }, .air = { 0.42f, 0.56f, 0.82f }, .lamps = 1, .hour = 14.7f, .sky_e = 1.5f },
+  /* a low green country by the sea: wet meadow and marsh grass under a soft sea light, the sea's water in its dykes */
+  [GW_LOWLAND] = { .sun = { 1.0f, 0.90f, 0.70f }, .sun_e = 4.6f, .amb = { 0.92f, 0.97f, 0.94f }, .amb_e = 0.46f, .sky = { 0.66f, 0.80f, 0.96f }, .ground = { 0.40f, 0.48f, 0.28f }, .hemi = 2.1f, .expo = { 0.98f, 1.01f, 0.97f },
+    .turf = { 0.092f, 0.205f, 0.046f, 0.50f }, .mist = 0.12f, .shallow = { 0.15f, 0.44f, 0.38f }, .deep = { 0.012f, 0.090f, 0.135f }, .air = { 0.96f, 1.0f, 0.98f }, .meadow = 1, .hour = 14.6f, .sky_e = 4.3f },
 };
 enum { EASED = (int)(offsetof(look, hour) / sizeof(float)) };
 
@@ -60,7 +64,7 @@ static void lay(void) {
     cw_node_set(L.env, "sky_color", cw_val_color(k->sky[0], k->sky[1], k->sky[2], 1)), cw_node_set(L.env, "ground_color", cw_val_color(k->ground[0], k->ground[1], k->ground[2], 1));
     cw_node_set(L.env, "hemi_energy", cw_val_float(k->hemi));
   }
-  float cover[4] = { k->snow, k->dry, k->mist, 0 }, air[4] = { k->air[0], k->air[1], k->air[2], k->mist * 0.4f }, dp[4] = { k->deep[0], k->deep[1], k->deep[2], 1 };
+  float cover[4] = { k->snow, k->dry, k->mist, k->meadow }, air[4] = { k->air[0], k->air[1], k->air[2], k->mist * 0.4f }, dp[4] = { k->deep[0], k->deep[1], k->deep[2], 1 };
   cw_surface_set_global("gsland", "turf", k->turf, 4), cw_surface_set_global("gsland", "cover", cover, 4);
   cw_surface_set_global("gswater", "deep", dp, 4), cw_surface_set_global("gswater", "air", air, 4);
   cw_surface_set_global("gssway", "frost", &k->snow, 1), cw_surface_set_global("gsghost", "frost", &k->snow, 1);

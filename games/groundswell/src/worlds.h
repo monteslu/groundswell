@@ -31,7 +31,7 @@ typedef enum {
   GW_SHAPES
 } gw_shape;
 
-typedef enum { GW_COAST, GW_HIGHLAND, GW_WOODLAND, GW_AUTUMN, GW_SNOW, GW_MARSH, GW_DRY, GW_DUSK, GW_NIGHT, GW_LOOKS } gw_look;
+typedef enum { GW_COAST, GW_HIGHLAND, GW_WOODLAND, GW_AUTUMN, GW_SNOW, GW_MARSH, GW_DRY, GW_DUSK, GW_NIGHT, GW_LOWLAND, GW_LOOKS } gw_look;
 
 /* who the rival is: a level's hand, bent */
 typedef enum {
