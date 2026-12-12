@@ -826,6 +826,7 @@ static void home_mesh(t3_object *o, void *u) {
   }
   t3_instanced_mesh *im = inst(HMAT[k], m->geometry, HMATERIAL[k], MAX_HOMES, k != 7);
   HM[t][kd].part[n] = im, HM[t][kd].trim[n] = k == 8, HM[t][kd].roof[n] = k >= 3 && k <= 5, HM[t][kd].n++;
+  im->mesh.base.layers |= GV_DEPTH_FIRST;
   if (k >= 3 && k <= 5) spots_of(m->geometry, ON[t][kd].roof, &ON[t][kd].nroof, true);
   if (k >= 3 && k <= 5) { /* its roofs' edges */
     const t3_attribute *pa = m->geometry->attributes[T3_ATTR_POSITION];
@@ -839,6 +840,51 @@ static void home_mesh(t3_object *o, void *u) {
         }
   }
   if (k == 7) spots_of(m->geometry, ON[t][kd].win, &ON[t][kd].nwin, false);
+}
+/* A home is a mesh a material, and each was a draw of its own into the sun's shadow map, where the material is nothing:
+ * the first of a home's parts that cast one casts for them all, with their triangles in one geometry (the same
+ * triangles under the same instances: the same shadow), and the others cast none. A dozen draws there for every
+ * hundred before */
+static void home_shadow(int t, int kd) {
+  int nv = 0, ni = 0, first = -1;
+  for (int q = 0; q < HM[t][kd].n; q++) {
+    const t3_mesh *m = &HM[t][kd].part[q]->mesh;
+    if (!m->base.cast_shadow) continue;
+    const t3_geometry *g = m->geometry;
+    if (!g->attributes[T3_ATTR_POSITION] || !g->attributes[T3_ATTR_NORMAL] || g->attributes[T3_ATTR_POSITION]->type != T3_FLOAT32 || g->attributes[T3_ATTR_NORMAL]->type != T3_FLOAT32 ||
+        g->attributes[T3_ATTR_POSITION]->item_size != 3 || g->attributes[T3_ATTR_NORMAL]->item_size != 3 || (g->index && g->index->type == T3_FLOAT32)) return; /* (not as expected: each casts its own, as before) */
+    if (first < 0) first = q;
+    nv += g->attributes[T3_ATTR_POSITION]->count, ni += g->index ? g->index->count : g->attributes[T3_ATTR_POSITION]->count;
+  }
+  if (first < 0 || !nv) return;
+  float *pos = malloc(sizeof(float) * 3 * (size_t)nv), *nor = malloc(sizeof(float) * 3 * (size_t)nv);
+  uint32_t *idx = malloc(sizeof(uint32_t) * (size_t)ni);
+  int v = 0, k = 0, casting = 0;
+  for (int q = 0; q < HM[t][kd].n; q++) {
+    t3_mesh *m = &HM[t][kd].part[q]->mesh;
+    if (!m->base.cast_shadow) continue;
+    const t3_geometry *g = m->geometry;
+    int n = g->attributes[T3_ATTR_POSITION]->count;
+    memcpy(pos + v * 3, g->attributes[T3_ATTR_POSITION]->array, sizeof(float) * 3 * (size_t)n);
+    memcpy(nor + v * 3, g->attributes[T3_ATTR_NORMAL]->array, sizeof(float) * 3 * (size_t)n);
+    if (g->index)
+      for (int i = 0; i < g->index->count; i++) idx[k++] = (uint32_t)v + (g->index->type == T3_UINT16 ? ((const uint16_t *)g->index->array)[i] : ((const uint32_t *)g->index->array)[i]);
+    else
+      for (int i = 0; i < n; i++) idx[k++] = (uint32_t)(v + i);
+    v += n, casting++;
+    if (q != first) m->base.cast_shadow = false;
+  }
+  if (casting > 1) {
+    t3_geometry *all = t3_geometry_new();
+    t3_geometry_set_attribute(all, T3_ATTR_POSITION, t3_attribute_new(T3_FLOAT32, pos, nv, 3));
+    t3_geometry_set_attribute(all, T3_ATTR_NORMAL, t3_attribute_new(T3_FLOAT32, nor, nv, 3));
+    t3_geometry_set_index(all, t3_attribute_new(T3_UINT32, idx, ni, 1));
+    t3_geometry_compute_bounding_sphere(all);
+    all->version += 3000 + (uint32_t)(t * KINDS + kd); /* (on GL an instanced mesh tells its geometries apart by their versions) */
+    t3_mesh_set_shadow_geometry(&HM[t][kd].part[first]->mesh, all);
+    t3_release(all);
+  }
+  free(pos), free(nor), free(idx);
 }
 static t3_instanced_mesh *TOWER[2];
 static void home_models(void) {
@@ -864,6 +910,7 @@ static void home_models(void) {
       if (!g) continue;
       HLOAD.tier = t, HLOAD.kind = k;
       t3_object_traverse(g->gltf->scene, home_mesh, NULL);
+      home_shadow(t, k);
     }
   }
 }
@@ -893,7 +940,7 @@ void gv_startle(float x, float z) { START[START_I].x = x, START[START_I].z = z, 
 #define PACE(s_) (5.4f / (PERSON * (s_)))
 #define HEROES 4
 static bool OLD_POSE;
-static struct { t3_instanced_mesh *im; t3_geometry *geo[2]; } FOLK[14]; /* a person's parts, fine and coarse */
+static struct { t3_instanced_mesh *im; t3_geometry *geo[3]; } FOLK[14]; /* a person's parts: fine, coarse, and for the wide view, where a person is ten pixels tall */
 static t3_geometry *CROWD_HEAD; /* (and a head between the two) */
 static int P_BELL, P_DOORWAY, P_STICK, P_DOG, P_SHEEP, P_HEN;
 static int P_SASH, P_LADDER, P_PATCH;
@@ -2144,7 +2191,7 @@ static void frame_villagers(const gs_world *g) {
   V.armour->count = V.cape->count = V.blade->count = P_HERO;
   upload(V.armour), upload(V.cape), upload(V.blade);
   V.body->count = P_BLUE, V.smock->count = P_SMOCK, V.sash->count = P_SASH, V.gown->count = P_GOWN, V.head->count = P_N, V.arms->count = V.sleeve->count = V.legs->count = V.shins->count = P_N * 2, V.spear->count = P_SPEAR, V.hoe->count = P_HOE, V.sheaf->count = P_SHEAF, V.pack->count = P_PACK, V.bucket->count = P_BUCKET;
-  for (int i = 0; i < 14; i++) FOLK[i].im->mesh.geometry = i == 5 && P_N > 260 && Z <= 0.75f ? CROWD_HEAD : FOLK[i].geo[Z > 0.75f || P_N > 260];
+  for (int i = 0; i < 14; i++) FOLK[i].im->mesh.geometry = i == 5 && P_N > 260 && Z <= 0.75f ? CROWD_HEAD : FOLK[i].geo[Z > 1.3f ? 2 : Z > 0.75f || P_N > 260];
   V.blob->count = P_N, upload(V.blob);
   upload(V.body), upload(V.smock), upload(V.gown), upload(V.sash), upload(V.head), upload(V.arms), upload(V.sleeve), upload(V.legs), upload(V.shins), upload(V.spear), upload(V.hoe), upload(V.sheaf), upload(V.pack), upload(V.bucket);
   for (int k = 0; k < 5; k++) V.hair[k]->count = P_HAIR[k], upload(V.hair[k]);
@@ -3313,6 +3360,7 @@ void gv_init(cw_node root) {
         V.land_geo[cz][cx] = grid(CV, true);
         bound(V.land_geo[cz][cx], cx, cz);
         V.land[cz][cx] = mesh_in(n, V.land_geo[cz][cx], V.land_mat, true);
+        V.land[cz][cx]->base.layers |= GV_DEPTH_FIRST;
         t3_release(V.land_geo[cz][cx]);
       }
     /* under the world's rim: a skirt of sea bed out to the open sea's edge */
@@ -3405,6 +3453,12 @@ void gv_init(cw_node root) {
     }
     for (int i = 0; i < 14; i++) FOLK[i].geo[1]->version += 1000; /* (on GL an instanced mesh knows it has another geometry by its version alone: one of the same version would be drawn with the first one's vertices) */
     gm_crowd = true, CROWD_HEAD = gm_head(), CROWD_HEAD->version += 2000, gm_crowd = false;
+    gm_far = true;
+    for (int i = 0; i < 14; i++) { /* (the head and the hair as from the normal view: they are what is told apart of a person that small) */
+      if (i == 5 || !F[i].make) { FOLK[i].geo[2] = FOLK[i].geo[1]; continue; }
+      FOLK[i].geo[2] = F[i].make(), FOLK[i].geo[2]->version += 4000;
+    }
+    gm_far = false;
     gm_coarse = false;
   }
   V.flowers = inst_lit("Flowers", gm_flowers(), 0.9f, 600, false, true, NULL);
@@ -3455,6 +3509,7 @@ void gv_init(cw_node root) {
       for (int q = 1; q >= 0; q--) gm_coarse = q, GROW_GEO[k][q] = gm_tree(GROWS[k].kind, GROWS[k].seed);
       GROW_GEO[k][1]->version += 1000; /* (as the people's) */
       GROW[k] = inst(GROWS[k].name, GROW_GEO[k][0], LEAVES, grow_cap(k), k < FIRST_LOW || low_of(k));
+      GROW[k]->mesh.base.layers |= GV_DEPTH_FIRST;
     }
     t3_material *rm = t3_mesh_standard_material_new(0xffffff);
     rm->vertex_colors = true, rm->roughness = 1.0f;

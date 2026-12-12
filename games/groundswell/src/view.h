@@ -7,6 +7,10 @@
 #include "cartwheel/scene.h"
 #include "sim.h"
 
+/* the render layer of what may be drawn depth-only before the picture (the land, what grows on it and the homes: the
+ * big surfaces, whose pixels are dear); main.c says where that is so */
+#define GV_DEPTH_FIRST 2u
+
 
 typedef struct gv_ui {
   float cur_x, cur_z;    /* the cursor (tile units) */

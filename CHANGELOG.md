@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.7.1 (patch)
+
+- Faster frames, with the same picture. On a Radeon 780M at 1080p a full world seen from the wide view, the dearest
+  scene, went from 9.05 to 8.06 ms a frame on WebGPU and from 8.43 to 7.58 ms on GL; a town from the normal view from
+  7.79 to 7.24 ms and from 7.01 to 6.69 ms; the last battle from 8.79 to 8.00 ms and from 7.98 to 7.60 ms. Every scene
+  measured is now under 8.33 ms on both.
+  - The miniature blur is laid over the sharp picture where it is out of focus, and the band in focus is left alone:
+    before, the whole picture was read and written once more to change its top and its bottom.
+  - On WebGPU the people and the small things are no longer drawn twice (once for depth alone, once for the picture):
+    they hide little, and drawing them once is cheaper there. The land, what grows on it and the homes still are.
+  - A home is a mesh for each of its materials, and each was a draw of its own into the sun's shadow map, where the
+    material is nothing: a home now casts its shadow in one draw.
+  - In the wide view, where a person is ten pixels tall, bodies and limbs have half the facets they have from the
+    normal view (heads and hair the same): a thousand people there were nearly as many triangles as the picture has
+    pixels.
+  - Pictures taken before and after in twelve scenes, on GL and on WebGPU: from the close and the normal view at most
+    three pixels in a thousand differ, by one or two steps of 255 in a channel; from the wide view the people's
+    outlines differ by a pixel here and there (one or two pixels in a thousand plainly).
+- The fair rival uses its powers a little more often (85 seconds between two, from 110). A player who plays well now
+  wins about three matches in four against it (70 of 96, from 77 of 96; 38 of the 48 the gate plays, from 40); a
+  newcomer's matches are as they were (gentle 44 of 48, fair 17 of 48, fierce 3 of 48), and so is the fierce rival (24
+  of 48 against one who plays well). A match against it lasts a little longer for one who plays well: the middle one
+  eighteen minutes, from sixteen; nine in ten are over by twenty-one, and none passes twenty-three.
+- `tests/groundswell-matches.mjs` holds the skilled player against the fair rival to 70 to 80 in a hundred;
+  `tests/groundswell-perf.mjs --passes` prints each render pass's GPU time on WebGPU, and its last scene times the last
+  battle while it is being fought.
+
 ## 0.7.0
 
 - No more clock. The last battle comes only when a god casts The Call: a minute later the hill rises, and everyone

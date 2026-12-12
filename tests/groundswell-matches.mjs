@@ -44,7 +44,7 @@ for (const [player, rival] of [...new Map(jobs.map((j) => [`${j.player} ${j.riva
   console.log(`       powers a match (landbreak mire champion firemount tide call): player ${tot('casts', 0)}, rival ${tot('casts', 1)}; homes they took (landbreak mire champion firemount): player ${tot('struck', 0)}, rival ${tot('struck', 1)}`);
   check(!stalled && len.at(-1) <= 25 * 60 && (player === 'idle' || len[0] >= 5 * 60), `${player} against ${rival}: every match ends, in 5 to 25 minutes`);
   if (player === 'newcomer' && rival === 'gentle') check(wins >= rs.length * 0.6, `the newcomer beats the gentle rival (${wins} of ${rs.length})`);
-  const band = { 'newcomer fair': [0.28, 0.60], 'newcomer fierce': [0, 0.22], 'skilled gentle': [0.85, 1], 'skilled fair': [0.58, 0.85], 'skilled fierce': [0.28, 0.58] }[`${player} ${rival}`];
+  const band = { 'newcomer fair': [0.28, 0.60], 'newcomer fierce': [0, 0.22], 'skilled gentle': [0.85, 1], 'skilled fair': [0.70, 0.80], 'skilled fierce': [0.28, 0.58] }[`${player} ${rival}`];
   if (band && rs.length >= 24) check(wins >= rs.length * band[0] && wins <= rs.length * band[1], `${player} against ${rival}: ${wins} of ${rs.length}, within ${band.map((b) => Math.round(b * 100)).join(' to ')} in a hundred`);
   if (player === 'idle') check(wins === 0, `control: a player who does nothing wins none (${wins})`);
 }

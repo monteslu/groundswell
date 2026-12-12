@@ -35,7 +35,7 @@ static const gs_fight FIGHT[GS_HANDS] = {
  * the player's warning), and how much of what its people give it puts by for one it wants (a share of a hundred) */
 static const struct { uint8_t has; int from, gap, gather, thrift; } ARTS[GS_HANDS] = {
   [GS_GENTLE] = { 1 << GS_P_QUAKE | 1 << GS_P_MIRE, 510, 110, 7 * GS_TPS, 0 },
-  [GS_FAIR] = { 1 << GS_P_QUAKE | 1 << GS_P_MIRE | 1 << GS_P_HERO | 1 << GS_P_MOUNT, 430, 110, 5 * GS_TPS, 40 },
+  [GS_FAIR] = { 1 << GS_P_QUAKE | 1 << GS_P_MIRE | 1 << GS_P_HERO | 1 << GS_P_MOUNT, 430, 85, 5 * GS_TPS, 40 }, /* (sooner again than the gentle one: a player who plays well is answered) */
   [GS_FIERCE] = { 0x3f, 350, 25, 4 * GS_TPS, 60 },
   [GS_NEWCOMER] = { 0x3f, 0, 30, 1 * GS_TPS, 60 },
   [GS_SKILLED] = { 0x3f, 330, 90, 1 * GS_TPS, 60 },

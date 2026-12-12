@@ -22,6 +22,7 @@
 #include "cartwheel/platform.h"
 #include "cartwheel/project.h"
 #include "cartwheel/prompt.h"
+#include "cartwheel/gpu.h"
 #include "cartwheel/quality.h"
 #include "cartwheel/render2d.h"
 #include "cartwheel/render3d.h"
@@ -905,6 +906,10 @@ static void render(void *u, double alpha) {
       pall += (fx_pall() - pall) * fminf(1, dt * 2.5f);
       cw_pipeline_settings(cw_pipeline_of(cw_scene_app_tree()))->ssao_intensity = 0.8f * (1 - 0.95f * pall);
     }
+    /* what is drawn depth-only before the picture: on WebGPU the land, what grows and the homes (view.h), the people and
+     * the small things left to the picture's own pass, where they cost a third of a millisecond less in a full world and
+     * the picture is the same; on GL all of it, where that costs nothing more */
+    cw_pipeline_settings(cw_pipeline_of(cw_scene_app_tree()))->depth_prepass_layers = cw_gpu_backend() == CW_GPU_WEBGPU ? GV_DEPTH_FIRST : 0;
     gm_miniature(mini, gv_focus(&G.ui, dt), 1.0f + 0.55f * (1.0f - G.zoom) * (G.zoom < 1 ? 0.4f : 0.6f), fmaxf(mood, fminf(1, (1 - G.zoom) * 1.67f)), dt);
   }
   if (G.warn_a > 0) G.warn_a -= dt;

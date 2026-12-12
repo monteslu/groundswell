@@ -57,16 +57,18 @@ static const char *DOWN_W =
     return vec4f(c * 0.25, coc(uv));
   });
 /* the disc: twenty-eight places on a spiral, as wide as the pixel is out of focus. What is sharp gives nothing to
- * what is not, so the band's edge never bleeds */
+ * what is not, so the band's edge never bleeds. A pixel in focus is itself (all twenty-eight places are its own): it is
+ * written as it is, with none of them read (the band in focus is half the picture and more) */
 static const char *DISC_FS = S(
   uniform sampler2D u_src; uniform vec3 u_r; out vec4 o;
   void main() {
-    vec4 c0 = texture(u_src, v_uv);
+    vec4 c0 = textureLod(u_src, v_uv, 0.0);
     vec3 acc = c0.rgb * 0.5; float w = 0.5;
     float R = c0.a * u_r.z;
+    if (R <= 0.0) { o = c0; return; }
     for (int i = 0; i < 28; i++) {
       float f = float(i) + 0.5, rr = sqrt(f / 28.0) * R, a = f * 2.39996323;
-      vec4 s = texture(u_src, v_uv + vec2(cos(a), sin(a)) * rr * u_r.xy);
+      vec4 s = textureLod(u_src, v_uv + vec2(cos(a), sin(a)) * rr * u_r.xy, 0.0);
       float k = clamp(s.a * u_r.z - rr + 1.0, 0.0, 1.0);
       acc += s.rgb * k; w += k;
     }
@@ -78,6 +80,7 @@ static const char *DISC_W =
     let c0 = textureSampleLevel(u_src, cw_linear, uv, 0.0);
     var acc = c0.rgb * 0.5; var w = 0.5;
     let R = c0.a * u.u_r.z;
+    if (R <= 0.0) { return c0; }
     for (var i = 0; i < 28; i++) {
       let f = f32(i) + 0.5; let rr = sqrt(f / 28.0) * R; let a = f * 2.39996323;
       let s = textureSampleLevel(u_src, cw_linear, uv + vec2f(cos(a), sin(a)) * rr * u.u_r.xy, 0.0);
@@ -90,12 +93,13 @@ static const char *DISC_W =
 static const char *FILL_FS = S(
   uniform sampler2D u_src; uniform vec3 u_r; out vec4 o;
   void main() {
-    vec4 c0 = texture(u_src, v_uv);
+    vec4 c0 = textureLod(u_src, v_uv, 0.0);
     vec3 acc = c0.rgb; float w = 1.0;
     float R = c0.a * u_r.z * 0.30;
+    if (R <= 0.0) { o = c0; return; }
     for (int i = 0; i < 8; i++) {
       float a = float(i) * 0.785398 + 0.35;
-      vec4 s = texture(u_src, v_uv + vec2(cos(a), sin(a)) * R * u_r.xy);
+      vec4 s = textureLod(u_src, v_uv + vec2(cos(a), sin(a)) * R * u_r.xy, 0.0);
       float k = s.a + 0.02;
       acc += s.rgb * k; w += k;
     }
@@ -107,6 +111,7 @@ static const char *FILL_W =
     let c0 = textureSampleLevel(u_src, cw_linear, uv, 0.0);
     var acc = c0.rgb; var w = 1.0;
     let R = c0.a * u.u_r.z * 0.30;
+    if (R <= 0.0) { return c0; }
     for (var i = 0; i < 8; i++) {
       let a = f32(i) * 0.785398 + 0.35;
       let s = textureSampleLevel(u_src, cw_linear, uv + vec2f(cos(a), sin(a)) * R * u.u_r.xy, 0.0);
@@ -115,20 +120,22 @@ static const char *FILL_W =
     }
     return vec4f(acc / w, c0.a);
   });
+/* the blurred picture laid over the sharp one where it is out of focus, blended onto it in its own target: the band in
+ * focus is not touched, and no pixel of the sharp picture is read or written again that stays as it is */
 static const char *COMP_FS = GLSL_COC S(
-  uniform sampler2D u_src; uniform sampler2D u_blur; uniform float u_on; out vec4 o;
+  uniform sampler2D u_blur; uniform float u_on; out vec4 o;
   void main() {
-    vec4 c = texture(u_src, v_uv);
     float k = smoothstep(0.04, 0.34, coc(v_uv)) * u_on;
-    o = vec4(mix(c.rgb, texture(u_blur, v_uv).rgb, k), c.a);
+    if (k <= 0.0) discard;
+    o = vec4(textureLod(u_blur, v_uv, 0.0).rgb * k, k);
   });
 static const char *COMP_W =
-  "struct U { u_lens: vec4f, u_on: f32 };\n@group(0) @binding(0) var<uniform> u: U;\n@group(0) @binding(1) var u_src: texture_2d<f32>;\n"
-  "@group(0) @binding(2) var u_depth: texture_2d<f32>;\n@group(0) @binding(3) var u_blur: texture_2d<f32>;\n" WGSL_COC S(
+  "struct U { u_lens: vec4f, u_on: f32 };\n@group(0) @binding(0) var<uniform> u: U;\n"
+  "@group(0) @binding(1) var u_depth: texture_2d<f32>;\n@group(0) @binding(2) var u_blur: texture_2d<f32>;\n" WGSL_COC S(
   @fragment fn fs(@builtin(position) pos: vec4f, @location(0) uv: vec2f) -> @location(0) vec4f {
-    let c = textureSampleLevel(u_src, cw_linear, uv, 0.0);
     let k = smoothstep(0.04, 0.34, coc(uv)) * u.u_on;
-    return vec4f(mix(c.rgb, textureSampleLevel(u_blur, cw_linear, uv, 0.0).rgb, k), c.a);
+    if (k <= 0.0) { discard; }
+    return vec4f(textureSampleLevel(u_blur, cw_linear, uv, 0.0).rgb * k, k);
   });
 
 static unsigned program(const char *name, const char *glsl, const char *wgsl) { return (cw_gpu_backend() == CW_GPU_WEBGPU) ? cw_pass_program_wgsl(name, wgsl) : cw_pass_program(name, glsl); }
@@ -163,13 +170,16 @@ static void execute(cw_pass_ctx *ctx, void *u) {
   cw_pass_uniform3f(M.fill, "u_r", 1.0f / (float)w, 1.0f / (float)h, r);
   cw_pass_bind_texture(0, b->tex), cw_pass_uniform1i(M.fill, "u_src", 0);
   cw_pass_fullscreen();
-  cw_pass_bind_target(ctx, ctx->dst);
+  cw_pass_bind_target(ctx, ctx->src);
   cw_pass_use(M.comp);
   lens(M.comp, ctx);
   cw_pass_uniform1f(M.comp, "u_on", M.amount);
-  cw_pass_bind_texture(0, ctx->src->tex), cw_pass_bind_texture(1, ctx->depth_tex), cw_pass_bind_texture(2, a->tex);
-  cw_pass_uniform1i(M.comp, "u_src", 0), cw_pass_uniform1i(M.comp, "u_depth", 1), cw_pass_uniform1i(M.comp, "u_blur", 2);
+  cw_pass_bind_texture(0, ctx->depth_tex), cw_pass_bind_texture(1, a->tex);
+  cw_pass_uniform1i(M.comp, "u_depth", 0), cw_pass_uniform1i(M.comp, "u_blur", 1);
+  cw_pass_set_blend(CW_PASS_BLEND_PREMUL);
   cw_pass_fullscreen();
+  cw_pass_set_blend(CW_PASS_BLEND_NONE);
+  ctx->result = ctx->src; /* (the picture as it came, with the blur laid on it) */
   cw_pass_rt_release(ctx, a), cw_pass_rt_release(ctx, b);
 }
 void gm_miniature_init(cw_pipeline *p) {

@@ -50,5 +50,10 @@ Rules for changes:
 - Debug: `world <n>`, `chart [n worlds won]`, `ending`; `GROUNDSWELL_WORLD=<n>` starts in one.
 - Everything stands on the shown ground (`gv_ground`), never on the lattice's own height.
 - The rules are deterministic and run at 60 ticks a second; the view interpolates.
-- Perf bar 8.33 ms a frame on the Radeon 890M at 1080p.
+- Perf bar 8.33 ms a frame on the Radeon 890M at 1080p. `tests/groundswell-perf.mjs` is the measure (`--passes`: each pass's GPU time on WebGPU; `--parts`:
+  a part of the picture off at a time). What it has taught: a draw costs about two microseconds on the GPU whatever
+  it draws, so a thing in many small meshes is dear in every pass it is in (a home's parts cast their shadow through one
+  merged geometry, `home_shadow` in view.c); on WebGPU what is small and hides little stays off the depth prepass
+  (`GV_DEPTH_FIRST`, view.h); a full-screen pass that only changes part of the picture blends onto it in place
+  (miniature.c).
 - All text in plain words and no em-dashes.

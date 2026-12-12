@@ -29,6 +29,7 @@ static int vert(v3 p, v3 n, col c) {
 }
 bool gm_crowd; /* (a head seen close in a crowd of hundreds: the whole face, in half the facets) */
 bool gm_coarse; /* fewer facets, and nothing too small to see from the normal view */
+bool gm_far; /* with gm_coarse: fewer again, for the wide view, where a person is ten pixels tall */
 static void tri(int a, int b, int c) {
   if (M.ni + 3 > M.ci) M.ci = M.ci ? M.ci * 2 : 768, M.ix = realloc(M.ix, sizeof(uint16_t) * (size_t)M.ci);
   M.ix[M.ni++] = (uint16_t)a, M.ix[M.ni++] = (uint16_t)b, M.ix[M.ni++] = (uint16_t)c;
@@ -70,7 +71,8 @@ static void box(float cx, float y, float cz, float w, float h, float d, float ry
 }
 /* a round solid standing at y: radius r0 at its foot, r1 at its top; a lid when r1 is not a point */
 static void round_(float cx, float y, float cz, float r0, float r1, float h, int seg, float turn, col c0, col c1) {
-  if (gm_coarse && seg > 6) seg = seg / 2 < 6 ? 6 : seg / 2;
+  if (gm_far) seg = seg / 3 < 4 ? 4 : seg / 3;
+  else if (gm_coarse && seg > 6) seg = seg / 2 < 6 ? 6 : seg / 2;
   float slope = (r0 - r1) / h;
   for (int i = 0; i < seg; i++) {
     float a = turn + (float)i / (float)seg * 2 * PI, b = turn + (float)(i + 1) / (float)seg * 2 * PI;
@@ -94,8 +96,9 @@ static float hashf(int a, int b) {
 }
 /* a ball (a lump: its surface pushed in and out by rough), lit from under (c0) to above (c1) */
 static void ball(float cx, float cy, float cz, float rx, float ry, float rz, int seg, float rough, int seed, float from, col c0, col c1) {
-  if (gm_coarse) seg = seg / 2 < 5 ? 5 : seg / 2;
-  int rings = seg * 2 / 3 < 3 ? 3 : seg * 2 / 3, base = M.nv;
+  if (gm_far) seg = 4;
+  else if (gm_coarse) seg = seg / 2 < 5 ? 5 : seg / 2;
+  int rings = gm_far ? 2 : seg * 2 / 3 < 3 ? 3 : seg * 2 / 3, base = M.nv;
   for (int j = 0; j <= rings; j++)
     for (int i = 0; i <= seg; i++) {
       float v = from + (1 - from) * (float)j / (float)rings, th = (1 - v) * PI, ph = (float)(i % seg) / (float)seg * 2 * PI;
@@ -130,7 +133,13 @@ static void shape_from(int from, float sx, float sy, float sz, float cy, float l
 typedef struct { float y, rx, rz, cz, fold; float k; /* how light */ } ring_;
 static float crease(float ph, float seed) { return 0.55f * cosf(7 * ph + seed) + 0.30f * cosf(4 * ph + seed * 2.3f) + 0.15f * cosf(11 * ph + seed); }
 static void loft(const ring_ *r, int n, int seg, float seed, col c) {
-  if (gm_coarse) seg = seg * 3 / 5 < 6 ? 6 : seg * 3 / 5;
+  ring_ few[16];
+  if (gm_far) { /* a third of the facets round it, and every other ring (the first and the last always) */
+    int m = 0;
+    for (int j = 0; j < n && m < 15; j++)
+      if (j % 2 == 0 || j == n - 1) few[m++] = r[j];
+    r = few, n = m, seg = seg / 3 < 4 ? 4 : seg / 3;
+  } else if (gm_coarse) seg = seg * 3 / 5 < 6 ? 6 : seg * 3 / 5;
   int base = M.nv;
   for (int j = 0; j < n; j++)
     for (int i = 0; i <= seg; i++) {

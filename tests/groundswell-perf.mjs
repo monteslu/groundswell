@@ -11,6 +11,8 @@
 //   --worlds    only the campaign's: its map, and one world of each look late in its match, wide
 //   --clash     only the last battle, two hosts of 65 bands meeting on the hill
 //   --woods     only a wood on every tile, at the three zooms
+//   --parts [--partlist a,b]   the late wide view with a part of the picture off, each in turn
+//   --passes    on WebGPU, each render pass's GPU ms under every scene (the engine's own timers, its 16-frame means)
 //   node tests/groundswell-perf.mjs [--gpu gl|webgpu|both] [--frames n]
 import { openCart, call } from './lib/romdev.mjs';
 
@@ -29,7 +31,8 @@ const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '-');
 
 async function measure(h, gpu, what, commands = [], frames = FRAMES) {
   const before = (await h.state())['game.shaped'];
-  const r = await call('frame', { op: 'timing', frames: what === 'rising' ? 1200 : frames, warmup: 30, series: true, commands, maxSeconds: 600 }, h.session, { timeoutMs: 900000 });
+  const n = what === 'rising' ? 1200 : frames, passes = gpu === 'webgpu' && argv.includes('--passes');
+  const r = await call('frame', { op: 'timing', frames: n, warmup: 30, series: true, commands, maxSeconds: 600, ...(passes ? { passTimers: true, window: n } : {}) }, h.session, { timeoutMs: 900000 });
   const s = r.series || {};
   const sc = scaleOf(gpu);
   const toRef = (ms) => (sc && sc.b ? Math.max(0, (ms - (sc.a || 0)) / sc.b) : ms);
@@ -38,6 +41,8 @@ async function measure(h, gpu, what, commands = [], frames = FRAMES) {
   console.log(`${gpu.padEnd(6)} ${what.padEnd(9)} GPU ${f2(mean(g))} ms (p95 ${f2(pct(g, 0.95))}, worst ${f2(Math.max(...g))}) on this card${sc ? `, ${f2(mean(gr))} (p95 ${f2(pct(gr, 0.95))}, worst ${f2(Math.max(...gr))}) in 890M units` : ''}   CPU ${f2(mean(c))} ms (p95 ${f2(pct(c, 0.95))}, worst ${f2(Math.max(...c))})`);
   const odd = (a) => { const m = pct(a, 0.5), o = a.map((v, i) => [i, v]).filter(([, v]) => v > Math.max(1.5 * m, m + 1)); return o.length ? `${o.length}: ${o.slice(0, 8).map(([i, v]) => `${f2(v)} ms at ${i}`).join(', ')}` : 'none'; };
   console.log(`         frames well over the rest: GPU ${odd(g)}; CPU ${odd(c)}`);
+  const pt = passes && r.windows?.at(-1)?.passTimers;
+  if (pt) console.log(`         passes (${f2(pt.totalGpuMs)} ms in all): ${Object.entries(pt.passes || {}).filter(([, v]) => v.gpuMs > 0.005).sort((a, b) => b[1].gpuMs - a[1].gpuMs).map(([k, v]) => `${k} ${f2(v.gpuMs)}`).join(', ')}`);
   console.log(`         land points moved while timed: ${(await h.state())['game.shaped'] - before}`);
   return { g, c };
 }
@@ -127,7 +132,7 @@ for (const gpu of gpus) {
     for (const [z, n] of [[0, 'late close'], [2, 'late wide']]) { await h.command(`step ${z}`); await h.step(120); await measure(h, gpu, n); }
     if (argv.includes('--parts')) {
       await measure(h, gpu, 'late wide');
-      for (const [p, off] of [['prepass', 0], ['ssao', 0], ['trees', 0], ['bushes', 0], ['grass', 0], ['leafshade', 0], ['homes', 0], ['mini', 0], ['people', 0], ['shadow', 0], ['land', 0], ['water', 0]]) {
+      for (const [p, off] of arg('--partlist', 'prepass,ssao,trees,bushes,grass,leafshade,homes,mini,people,shadow,land,water').split(',').filter(Boolean).map((q) => [q, 0])) {
         const c = (v) => (p === 'mini' ? `mini ${v}` : `part ${p} ${v}`);
         await h.command(c(off));
         await h.step(20);
@@ -158,7 +163,8 @@ for (const gpu of gpus) {
     console.log('  phase (2: rising):', (await h.state())['game.phase']);
     await measure(h, gpu, 'rising');
     await h.command('warp 40');
-    for (let i = 0; i < 4; i++) { await h.step(300); }
+    for (let i = 0; i < 12 && (await h.state())['game.phase'] < 3; i++) await h.step(100); /* (to the muster: the battle itself is what is timed) */
+    await h.step(120);
     console.log('  phase (3: the last battle):', (await h.state())['game.phase']);
     await measure(h, gpu, 'clash');
     console.log(`  missing programs: ${(await h.state())['cw.three.missing'] ?? '?'}`);
