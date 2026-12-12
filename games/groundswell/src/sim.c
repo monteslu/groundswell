@@ -306,6 +306,7 @@ static void claims(gs_world *g);
 void gs_new(gs_world *g, uint32_t seed) {
   memset(g, 0, sizeof *g);
   g->seed = seed, g->rng = seed * 2654435761u + 12345u;
+  g->fell_s = GS_FELL_S;
   if (!g->rng) g->rng = 1;
   /* islands: the player's people's in the west, the rival's in the east, and smaller ones to grow onto; wherever two
    * come near each other the sea keeps them apart, so the first step across is somebody's choice */
@@ -513,7 +514,7 @@ void gs_showcase(gs_world *g, int cx, int cz, bool few) {
 static void ruin(gs_world *g, int i, int why, float share) {
   gs_settle *s = &g->st[i];
   if (!s->alive) return;
-  s->alive = 0;
+  s->alive = 0, s->fell = g->tick ? (int32_t)g->tick : 1;
   g->occ[s->tz][s->tx] = 0;
   g->claims_dirty = true;
   g->settle_ver++;
@@ -576,6 +577,9 @@ static void reach_of(gs_world *g, int f) {
   memset(g->reach[f], 0, sizeof g->reach[f]);
   for (int i = 0; i < g->nst; i++)
     if (g->st[i].alive && g->st[i].faction == f) stamp(g, f, 0, REACH_HOME + 5, g->st[i].tx, g->st[i].tz);
+  /* and where a home of theirs fell, for a while: its ground can be made level again though nobody stands by it */
+  for (int i = 0; i < g->nst; i++)
+    if (!g->st[i].alive && g->st[i].fell && g->st[i].faction == f && (int32_t)g->tick - g->st[i].fell < g->fell_s * GS_TPS) stamp(g, f, 0, REACH_HOME + 5, g->st[i].tx, g->st[i].tz);
   /* walkers on the same tile pair reach the same */
   static uint8_t seen[GS_W / 2][GS_W / 2];
   memset(seen, 0, sizeof seen);

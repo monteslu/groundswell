@@ -5,7 +5,8 @@
  *                 under the sea (the sea stands at GS_SEA, half a level); GS_HMIN..GS_HMAX. The two peoples start on
  *                 islands with the sea between them.
  *   the reach     a god shapes the land only where its own people are near (gs_reach): a home reaches a fair way, a
- *                 walker a little. It never shapes the other people's homes and fields, and its own homes only when
+ *                 walker a little, and the ground of a home of theirs that fell for two minutes after (GS_FELL_S),
+ *                 so that it can be made level for them again. It never shapes the other people's homes and fields, and its own homes only when
  *                 told twice (gs_shape with force).
  *   the water     a depth per tile (GS_W x GS_W), moved by virtual pipes between neighbours, the open sea all round
  *                 the world: dig a channel from the shore and the sea runs into it; raise the ground under a pond
@@ -33,6 +34,7 @@
 #include <stdint.h>
 
 #define GS_W 256          /* tiles a side */
+#define GS_FELL_S 120     /* seconds a god still reaches where a home of its people fell: the ground can be made level for them again */
 #define GS_P (GS_W + 1)   /* lattice points a side */
 #define GS_TPS 60
 #define GS_HMIN (-3)
@@ -121,6 +123,7 @@ typedef struct gs_settle {
   int32_t born, tier_t;    /* the tick it was founded, the tick its tier last changed */
   int32_t siege;           /* ticks under siege */
   int16_t sink, burn;      /* ticks in a bog; ticks alight */
+  int32_t fell;            /* not alive: the tick it fell (0: never one, or taken by the other people) */
 } gs_settle;
 
 typedef enum {
@@ -199,6 +202,7 @@ typedef struct gs_world {
   int16_t flag_x[GS_FACTIONS], flag_z[GS_FACTIONS]; /* the flag's tile */
   int32_t leader[GS_FACTIONS];  /* walker index or -1 */
   uint8_t reach[GS_FACTIONS][GS_W][GS_W]; /* how far inside a god's reach a tile is: 128 and over inside */
+  int fell_s;              /* how long a god still reaches the ground of a home of its people that fell (seconds; gs_new: GS_FELL_S) */
   int8_t site[GS_W][GS_W];        /* fields a home founded on the tile would have, -1 where none can be (a slice a tick) */
   uint16_t flow[GS_FACTIONS][GS_FLOWS][GS_W][GS_W]; /* steps to the flag, an enemy, room (GS_FAR: no way) */
   int foe_steps[GS_FACTIONS];     /* steps from the people's nearest home to an enemy over dry land (GS_FAR: none) */

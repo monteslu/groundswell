@@ -30,6 +30,11 @@
   within a second and a half of the first press), checks that the press that jumps raises nothing (and that the same
   press on the land does), that a tap on the small map goes to that tile, and that select is no second way in.
   `tests/groundswell-perf.mjs --minimap` times scenes with and without it, turn about.
+- Where a home of yours has just fallen you can make its ground level again: your reach holds there for two minutes
+  after, though none of your people stand by it. Before, the game said to level it and the Level tool refused when
+  your people were away (a rival's Landbreak on homes whose people had gone to war). The same holds for the rival.
+  `tests/groundswell-rules.mjs` strikes homes down while their people are away and checks that their ground is still
+  in reach (and that without the rule it is not).
 - New README pictures.
 
 ## 0.7.1 (patch)
